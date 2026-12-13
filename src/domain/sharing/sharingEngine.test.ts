@@ -92,4 +92,22 @@ describe('sharingEngine (Granular Family & Peer Encrypted Sharing)', () => {
       exportSharingPackage(mockItems, mockFolders, 'short', { crypto })
     ).rejects.toThrow(/at least 8 characters/);
   });
+
+  it('should reject tampered role metadata via AAD and reject future formatVersion or excessive KDF cost', async () => {
+    const pass = 'ValidSharingPassphrase123!';
+    const packageJson = await exportSharingPackage(mockItems, mockFolders, pass, {
+      role: 'view_only',
+      crypto,
+    });
+    const parsed = JSON.parse(packageJson);
+
+    const tamperedRole = JSON.stringify({ ...parsed, exportedByRole: 'owner' });
+    await expect(importSharingPackage(tamperedRole, pass, crypto)).rejects.toThrow(/Incorrect sharing passphrase/);
+
+    const futurePkg = JSON.stringify({ ...parsed, formatVersion: 42 });
+    await expect(importSharingPackage(futurePkg, pass, crypto)).rejects.toThrow(/version/i);
+
+    const dosPkg = JSON.stringify({ ...parsed, kdf: { ...parsed.kdf, memoryCost: 999_999_999 } });
+    await expect(importSharingPackage(dosPkg, pass, crypto)).rejects.toThrow(/schema validation failed/i);
+  });
 });

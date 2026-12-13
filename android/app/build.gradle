@@ -22,27 +22,30 @@ android {
     }
     signingConfigs {
         release {
-            def ksFile = file('aegisvault-release.keystore')
-            if (!ksFile.exists()) {
-                ksFile = rootProject.file('app/aegisvault-release.keystore')
+            def propsFile = rootProject.file('keystore.properties')
+            def props = new Properties()
+            if (propsFile.exists()) {
+                props.load(new FileInputStream(propsFile))
             }
-            if (!ksFile.exists()) {
-                ksFile = rootProject.file('aegisvault-release.keystore')
+            def ksPath = System.getenv('AEGIS_KEYSTORE_PATH') ?: props.getProperty('storeFile')
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('AEGIS_KEYSTORE_PASSWORD') ?: props.getProperty('storePassword')
+                keyAlias System.getenv('AEGIS_KEY_ALIAS') ?: props.getProperty('keyAlias')
+                keyPassword System.getenv('AEGIS_KEY_PASSWORD') ?: props.getProperty('keyPassword')
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
-            storeFile ksFile
-            storePassword 'aegisvault2026'
-            keyAlias 'aegisvault'
-            keyPassword 'aegisvault2026'
-            v1SigningEnabled true
-            v2SigningEnabled true
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.release
+            // Uses standard Android debug keystore (never reuse release signing keys for debug builds)
         }
         release {
-            signingConfig signingConfigs.release
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

@@ -118,4 +118,19 @@ describe('vaultExport Engine', () => {
       importEncryptedVault(futureJson, backupPassword)
     ).rejects.toThrow(UnsupportedVaultVersionError);
   });
+
+  it('should reject tampered metadata via AAD and reject oversized Argon2 memoryCost', async () => {
+    const backupPassword = 'BackupPassword123!';
+    const exportedJson = await exportEncryptedVault(mockDomain, backupPassword);
+    const parsed = JSON.parse(exportedJson);
+
+    const tamperedMeta = JSON.stringify({ ...parsed, exportedAt: '2000-01-01T00:00:00.000Z' });
+    await expect(importEncryptedVault(tamperedMeta, backupPassword)).rejects.toThrow(VaultCorruptedError);
+
+    const dosBackup = JSON.stringify({
+      ...parsed,
+      kdf: { ...parsed.kdf, memoryCost: 1_500_000_000 },
+    });
+    await expect(importEncryptedVault(dosBackup, backupPassword)).rejects.toThrow(ImportValidationFailedError);
+  });
 });

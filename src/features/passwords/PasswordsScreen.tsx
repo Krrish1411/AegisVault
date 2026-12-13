@@ -34,6 +34,7 @@ import { inMemorySearchIndex, type SortOrder } from '@/domain/organization/searc
 import { generateTotp, formatTotpCode } from '@/domain/totp/totpEngine';
 import { calculatePasswordEntropy } from '@/domain/generator/secretGenerator';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
+import { sanitizeExternalUrl } from '@/lib/security/sanitize';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { cn } from '@/lib/utils';
@@ -572,20 +573,27 @@ export function PasswordsScreen() {
                         </Badge>
                       )}
                     </div>
-                    {websiteUrl && (
-                      <a
-                        href={websiteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs text-accent hover:underline mt-1 font-medium truncate"
-                      >
-                        <Globe className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">
-                          {websiteUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+                    {websiteUrl && (() => {
+                      const safeUrl = sanitizeExternalUrl(websiteUrl);
+                      const label = websiteUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+                      return safeUrl ? (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs text-accent hover:underline mt-1 font-medium truncate"
+                        >
+                          <Globe className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{label}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-ink/60 mt-1 font-medium truncate">
+                          <Globe className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{label}</span>
                         </span>
-                        <ExternalLink className="h-3 w-3 shrink-0" />
-                      </a>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -985,22 +993,28 @@ export function PasswordsScreen() {
                     <span>Websites & Apps</span>
                   </span>
                   <div className="space-y-2">
-                    {selectedPayload.urls.map((url, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 p-2 rounded-lg bg-moss/40 border border-line/60"
-                      >
-                        <span className="text-xs font-mono text-ink truncate select-all">{url}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-accent hover:underline font-medium cursor-pointer"
-                          >
-                            <span>Launch</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                    {selectedPayload.urls.map((url, idx) => {
+                      const safeUrl = sanitizeExternalUrl(url);
+                      return (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg bg-moss/40 border border-line/60"
+                        >
+                          <span className="text-xs font-mono text-ink truncate select-all">{url}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {safeUrl ? (
+                              <a
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-accent hover:underline font-medium cursor-pointer"
+                              >
+                                <span>Launch</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : (
+                              <span className="text-[11px] font-mono text-ink/45">Blocked URI</span>
+                            )}
                           <button
                             type="button"
                             onClick={() => handleCopy(`url-${idx}`, url, 'Website URL')}
@@ -1015,7 +1029,8 @@ export function PasswordsScreen() {
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -71,27 +71,17 @@ jobs:
         run: |
           npx cap sync android
 
-      - name: Verify Signing Keystore
+      - name: Prepare Release Signing Keystore from GitHub Secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          cd android/app
-          # Check if existing keystore contains a valid PrivateKeyEntry with alias 'aegisvault'
-          if ! keytool -list -v -keystore aegisvault-release.keystore -storepass aegisvault2026 -alias aegisvault 2>&1 | grep -q "PrivateKeyEntry"; then
-            echo "⚠️ Generating standard PKCS12 release keystore via Java keytool..."
-            rm -f aegisvault-release.keystore
-            keytool -genkeypair -v \
-              -keystore aegisvault-release.keystore \
-              -storetype PKCS12 \
-              -alias aegisvault \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass aegisvault2026 \
-              -keypass aegisvault2026 \
-              -dname "CN=AegisVault, O=AegisVault, C=US"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/aegisvault-release.keystore"
+            echo "AEGIS_KEYSTORE_PATH=${RUNNER_TEMP}/aegisvault-release.keystore" >> "$GITHUB_ENV"
+            echo "✅ Release keystore decoded into ephemeral runner temp directory"
+          else
+            echo "ℹ️ No ANDROID_KEYSTORE_BASE64 secret configured; release APK will remain unsigned."
           fi
-          # Also ensure keystore is copied to android/ root directory as fallback
-          cp aegisvault-release.keystore ../aegisvault-release.keystore
-          echo "✅ Keystore verified and synchronized successfully"
 
       - name: Cache Gradle Caches
         uses: actions/cache@v4
@@ -106,7 +96,7 @@ jobs:
       - name: Make Gradle Wrapper Executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK (Signed)
+      - name: Build Debug APK
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_type == 'all' || inputs.build_type == 'debug-only' }}
         run: |
           cd android
@@ -124,8 +114,12 @@ jobs:
             exit $STATUS
           fi
 
-      - name: Build Release APK (Signed & Obfuscated)
+      - name: Build Release APK (Obfuscated & Secret-Signed)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_type == 'all' || inputs.build_type == 'release-only' }}
+        env:
+          AEGIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AEGIS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AEGIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           set +e
@@ -142,7 +136,11 @@ jobs:
             exit $STATUS
           fi
 
-      - name: Collect APK Artifacts
+      - name: Cleanup Ephemeral Keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/aegisvault-release.keystore"
+
+      - name: Collect APK Artifacts (Keystore Excluded)
         run: |
           mkdir -p build-artifacts
           if [ -f "android/app/build/outputs/apk/debug/app-debug.apk" ]; then
@@ -156,18 +154,14 @@ jobs:
             cp android/app/build/outputs/apk/release/app-release-unsigned.apk build-artifacts/AegisVault-Release-unsigned.apk
             echo "✅ Release (unsigned) APK collected"
           fi
-          if [ -f "android/app/aegisvault-release.keystore" ]; then
-            cp android/app/aegisvault-release.keystore build-artifacts/aegisvault-release.keystore
-            echo "✅ Release Keystore collected"
-          fi
           echo "--- Build artifacts ---"
           ls -lh build-artifacts/
 
-      - name: Upload Android APK & Keystore Artifacts
+      - name: Upload Android APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: AegisVault-Android-APKs-${{ github.run_number }}
-          path: build-artifacts/*
+          path: build-artifacts/*.apk
           retention-days: 30
 
       - name: Upload Build Logs on Failure
@@ -183,7 +177,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build-artifacts/*
+          files: build-artifacts/*.apk
           name: AegisVault ${{ github.ref_name }}
           draft: false
           prerelease: false

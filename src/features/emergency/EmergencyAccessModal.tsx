@@ -22,6 +22,7 @@ import {
   calculateWaitPeriodStatus,
   generateBeneficiaryCertificateHtml,
 } from '@/domain/emergency/emergencyAccessEngine';
+import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
 import { useUiStore } from '@/state/uiStore';
 import type { EmergencyContact } from '@/domain/vault/types';
 
@@ -204,16 +205,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     const grantJson = contact.grantData || '';
 
     const html = generateBeneficiaryCertificateHtml(contact, vaultName, grantJson);
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.open();
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 500);
-    }
+    openPrintableHtmlSafely(html);
   };
 
   return (

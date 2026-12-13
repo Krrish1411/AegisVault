@@ -17,8 +17,11 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.aegisvault.app.security.AegisKeystoreCrypto;
+
 /**
  * Capacitor Plugin bridging Web/TypeScript to native Android SQLite (aegisvault.db).
+ * Encrypts autofill index secrets via AndroidKeyStore before persistence.
  */
 @CapacitorPlugin(name = "AegisSqlite")
 public class AegisSqlitePlugin extends Plugin {
@@ -186,6 +189,18 @@ public class AegisSqlitePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getTotalAttachmentBytes(PluginCall call) {
+        try {
+            long totalBytes = dbHelper.getTotalAttachmentBytes();
+            JSObject ret = new JSObject();
+            ret.put("totalBytes", totalBytes);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to compute attachment bytes: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
     public void syncAutofillIndex(PluginCall call) {
         JSArray items = call.getArray("items");
         if (items == null) {
@@ -197,13 +212,16 @@ public class AegisSqlitePlugin extends Plugin {
             List<ContentValues> valuesList = new ArrayList<>();
             for (int i = 0; i < items.length(); i++) {
                 JSONObject obj = items.getJSONObject(i);
+                String rawSecret = obj.optString("secret", obj.optString("encryptedSecret", ""));
+                String encryptedSecret = AegisKeystoreCrypto.encryptAutofillSecret(rawSecret);
+
                 ContentValues cv = new ContentValues();
                 cv.put(AegisSqliteHelper.COL_AUTO_ID, obj.optString("id"));
-                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, obj.optString("domain"));
+                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, AegisSqliteHelper.normalizeHost(obj.optString("domain")));
                 cv.put(AegisSqliteHelper.COL_AUTO_PACKAGE, obj.optString("packageId"));
                 cv.put(AegisSqliteHelper.COL_AUTO_TITLE, obj.optString("title"));
                 cv.put(AegisSqliteHelper.COL_AUTO_USERNAME, obj.optString("username"));
-                cv.put(AegisSqliteHelper.COL_AUTO_ENCRYPTED_SECRET, obj.optString("encryptedSecret"));
+                cv.put(AegisSqliteHelper.COL_AUTO_ENCRYPTED_SECRET, encryptedSecret);
                 cv.put(AegisSqliteHelper.COL_AUTO_UPDATED_AT, obj.optLong("updatedAt", System.currentTimeMillis()));
                 valuesList.add(cv);
             }
@@ -225,13 +243,16 @@ public class AegisSqlitePlugin extends Plugin {
             JSArray array = new JSArray();
             if (cursor != null && cursor.moveToFirst()) {
                 do {
+                    String storedPwd = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_PASSWORD));
+                    String decryptedPwd = AegisKeystoreCrypto.decryptAutofillSecret(storedPwd);
+
                     JSObject item = new JSObject();
                     item.put("id", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_ID)));
                     item.put("domain", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_DOMAIN)));
                     item.put("packageId", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_PACKAGE)));
                     item.put("title", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_TITLE)));
                     item.put("username", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_USERNAME)));
-                    item.put("password", cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_PASSWORD)));
+                    item.put("password", decryptedPwd);
                     item.put("createdAt", cursor.getLong(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_CAP_CREATED_AT)));
                     array.put(item);
                 } while (cursor.moveToNext());

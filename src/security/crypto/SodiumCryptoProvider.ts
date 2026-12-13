@@ -133,7 +133,7 @@ export class SodiumCryptoProvider implements CryptoProvider {
   }): Uint8Array {
     this.ensureReady();
     try {
-      const padContext = (input.context + '________').slice(0, 8);
+      const padContext = input.context.padEnd(8, '_').slice(0, 8);
       const subkeyId = input.subkeyId ?? 1;
       const rootKey = toSodiumBytes(input.rootKey);
 

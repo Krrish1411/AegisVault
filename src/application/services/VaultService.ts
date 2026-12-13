@@ -31,7 +31,7 @@ export interface VaultService {
   unlockVault(input: UnlockVaultInput): Promise<void>;
   lockVault(): Promise<void>;
   recoverVault(input: RecoverVaultInput): Promise<void>;
-  changeMasterPassword(newMasterPassword: string): Promise<void>;
+  changeMasterPassword(newMasterPassword: string, currentMasterPassword?: string): Promise<void>;
   exportVault(backupPassword: string): Promise<string>;
   importVault(backupJson: string, backupPassword: string, mode?: 'replace' | 'merge'): Promise<void>;
   getDecryptedVault(): DecryptedVaultDomain | null;

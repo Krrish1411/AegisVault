@@ -28,6 +28,7 @@ import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { generateTotp, formatTotpCode } from '@/domain/totp/totpEngine';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
+import { sanitizeExternalUrl } from '@/lib/security/sanitize';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 
@@ -438,14 +439,20 @@ export function PasswordDetailSheet({
                 </span>
                 <div className="flex items-center justify-between rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm">
                   <span className="truncate text-accent">{payload.urls[0]}</span>
-                  <a
-                    href={payload.urls[0]}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="p-1 text-text-muted hover:text-text-primary"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  {(() => {
+                    const safeUrl = sanitizeExternalUrl(payload.urls[0]);
+                    return safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="p-1 text-text-muted hover:text-text-primary"
+                        aria-label="Open website"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    ) : null;
+                  })()}
                 </div>
               </div>
             )}

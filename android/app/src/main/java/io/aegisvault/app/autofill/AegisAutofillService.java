@@ -1,6 +1,8 @@
 package io.aegisvault.app.autofill;
 
+import android.app.PendingIntent;
 import android.app.assist.AssistStructure;
+import android.content.Intent;
 import android.database.Cursor;
 import android.os.Build;
 import android.os.CancellationSignal;
@@ -32,13 +34,9 @@ import io.aegisvault.app.R;
 import io.aegisvault.app.storage.AegisSqliteHelper;
 
 /**
- * High-performance, system-wide native Android AutofillService for AegisVault.
- * Resolves credentials directly from local flash SQLite (aegisvault.db) in <5ms
- * across Chrome, browsers, and native Android applications.
- *
- * Captures emails (e.g. from DuckDuckGo or typed) and passwords on form submission
- * via Android's native "Save to AegisVault?" prompt.
- * Also offers inline 1-tap Password Generation in password fields.
+ * Native Android AutofillService for AegisVault.
+ * Secrets stay Keystore-encrypted in SQLite and are decrypted only after user
+ * biometric/device verification in AutofillAuthActivity.
  */
 @RequiresApi(api = Build.VERSION_CODES.O)
 public class AegisAutofillService extends AutofillService {
@@ -105,13 +103,10 @@ public class AegisAutofillService extends AutofillService {
             traverseNode(rootNode, parseResult);
         }
 
-        // Don't autofill our own app
         if (getPackageName().equalsIgnoreCase(parseResult.packageName)) {
             callback.onSuccess(null);
             return;
         }
-
-        Log.d(TAG, "Autofill request for pkg: " + parseResult.packageName + ", domain: " + parseResult.webDomain);
 
         AutofillId usernameId = null;
         AutofillId passwordId = null;
@@ -125,14 +120,13 @@ public class AegisAutofillService extends AutofillService {
         }
 
         if (usernameId == null && passwordId == null) {
-            Log.d(TAG, "No candidate username or password fields detected");
             callback.onSuccess(null);
             return;
         }
 
         FillResponse.Builder responseBuilder = new FillResponse.Builder();
 
-        // 1. Configure SaveInfo: ensures Android prompts "Save to AegisVault?" when form is submitted
+        // 1. Configure SaveInfo for capturing new/changed logins
         try {
             List<AutofillId> requiredList = new ArrayList<>();
             List<AutofillId> optionalList = new ArrayList<>();
@@ -156,12 +150,12 @@ public class AegisAutofillService extends AutofillService {
             saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
             responseBuilder.setSaveInfo(saveInfoBuilder.build());
         } catch (Exception e) {
-            Log.w(TAG, "Failed to attach SaveInfo to FillResponse", e);
+            Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
         }
 
         int datasetCount = 0;
 
-        // 2. Query matching saved logins from local SQLite database (aegisvault.db)
+        // 2. Query matching entries strictly by package or exact/parent domain without decrypting secrets yet
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         String searchDomain = parseResult.webDomain != null ? parseResult.webDomain : "";
         Cursor cursor = db.queryAutofillForPackageOrDomain(parseResult.packageName, searchDomain);
@@ -174,9 +168,9 @@ public class AegisAutofillService extends AutofillService {
                             return;
                         }
 
+                        String recordId = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_AUTO_ID));
                         String title = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_AUTO_TITLE));
                         String username = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_AUTO_USERNAME));
-                        String secret = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_AUTO_ENCRYPTED_SECRET));
 
                         if (title == null || title.isEmpty()) {
                             title = "AegisVault Account";
@@ -184,16 +178,33 @@ public class AegisAutofillService extends AutofillService {
 
                         RemoteViews remoteViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                         remoteViews.setTextViewText(R.id.autofill_title, title);
-                        remoteViews.setTextViewText(R.id.autofill_subtitle, username != null && !username.isEmpty() ? username : "Fill Credentials");
+                        remoteViews.setTextViewText(R.id.autofill_subtitle,
+                                (username != null && !username.isEmpty() ? username + " • " : "") + "Verify to Fill");
 
-                        Dataset.Builder datasetBuilder = new Dataset.Builder();
-
-                        if (usernameId != null && username != null && !username.isEmpty()) {
-                            datasetBuilder.setValue(usernameId, AutofillValue.forText(username), remoteViews);
+                        Intent authIntent = new Intent(this, AutofillAuthActivity.class);
+                        authIntent.putExtra(AutofillAuthActivity.EXTRA_RECORD_ID, recordId);
+                        if (usernameId != null) {
+                            authIntent.putExtra(AutofillAuthActivity.EXTRA_USERNAME_ID, usernameId);
+                        }
+                        if (passwordId != null) {
+                            authIntent.putExtra(AutofillAuthActivity.EXTRA_PASSWORD_ID, passwordId);
                         }
 
-                        if (passwordId != null && secret != null && !secret.isEmpty()) {
-                            datasetBuilder.setValue(passwordId, AutofillValue.forText(secret), remoteViews);
+                        int reqCode = (recordId.hashCode() & 0x7fffffff);
+                        PendingIntent pi = PendingIntent.getActivity(
+                                this,
+                                reqCode,
+                                authIntent,
+                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                        );
+
+                        Dataset.Builder datasetBuilder = new Dataset.Builder();
+                        datasetBuilder.setAuthentication(pi.getIntentSender());
+                        if (usernameId != null) {
+                            datasetBuilder.setValue(usernameId, null, remoteViews);
+                        }
+                        if (passwordId != null) {
+                            datasetBuilder.setValue(passwordId, null, remoteViews);
                         }
 
                         responseBuilder.addDataset(datasetBuilder.build());
@@ -205,30 +216,33 @@ public class AegisAutofillService extends AutofillService {
                     } while (cursor.moveToNext());
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Error generating autofill response from cursor", e);
+                Log.e(TAG, "Error generating authenticated autofill datasets");
             } finally {
                 cursor.close();
             }
         }
 
-        // 3. Offer inline Password Generator if a password field is detected
+        // 3. Offer inline Password Generator for new password creation
         if (passwordId != null) {
             try {
                 String generatedPassword = generateSecurePassword(20);
                 RemoteViews genViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
-                genViews.setTextViewText(R.id.autofill_title, "⚡ Generate Strong Password");
-                genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault Generator (20 chars)");
+                genViews.setTextViewText(R.id.autofill_title, "Generate Strong Password");
+                genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault CSPRNG (20 chars)");
 
                 Dataset.Builder genDatasetBuilder = new Dataset.Builder();
                 genDatasetBuilder.setValue(passwordId, AutofillValue.forText(generatedPassword), genViews);
                 responseBuilder.addDataset(genDatasetBuilder.build());
                 datasetCount++;
             } catch (Exception e) {
-                Log.w(TAG, "Failed to attach generator dataset", e);
+                Log.w(TAG, "Failed to attach generator dataset");
             }
         }
 
-        Log.i(TAG, "Dispatched " + datasetCount + " autofill datasets (SaveInfo active) in <5ms");
+        if (datasetCount == 0) {
+            callback.onSuccess(null);
+            return;
+        }
         callback.onSuccess(responseBuilder.build());
     }
 
@@ -268,10 +282,9 @@ public class AegisAutofillService extends AutofillService {
                 String title = !domain.isEmpty() ? domain : (!pkg.isEmpty() ? cleanPackageName(pkg) : "Website Account");
                 AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
                 db.saveCapturedCredential(domain, pkg, title, username, password);
-                Log.i(TAG, "onSaveRequest successfully captured credentials for " + title + " (username: " + username + ")");
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error in onSaveRequest capturing credentials", e);
+            Log.e(TAG, "Error in onSaveRequest");
         } finally {
             callback.onSuccess();
         }
@@ -280,15 +293,13 @@ public class AegisAutofillService extends AutofillService {
     private void traverseNode(@Nullable AssistStructure.ViewNode node, @NonNull ParseResult result) {
         if (node == null) return;
 
-        // Check for Web Domain (Chrome, Firefox, Edge, DuckDuckGo browser, etc.)
         if (result.webDomain == null || result.webDomain.isEmpty()) {
             String domain = node.getWebDomain();
             if (domain != null && !domain.isEmpty()) {
-                result.webDomain = cleanDomain(domain);
+                result.webDomain = AegisSqliteHelper.normalizeHost(domain);
             }
         }
 
-        // Check if node is an input field
         AutofillId id = node.getAutofillId();
         if (id != null) {
             String[] hints = node.getAutofillHints();
@@ -342,7 +353,6 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        // Traverse children
         int childCount = node.getChildCount();
         for (int i = 0; i < childCount; i++) {
             traverseNode(node.getChildAt(i), result);
@@ -355,11 +365,10 @@ public class AegisAutofillService extends AutofillService {
         if (result.webDomain == null || result.webDomain.isEmpty()) {
             String domain = node.getWebDomain();
             if (domain != null && !domain.isEmpty()) {
-                result.webDomain = cleanDomain(domain);
+                result.webDomain = AegisSqliteHelper.normalizeHost(domain);
             }
         }
 
-        // Check node text / autofill value
         String textValue = null;
         AutofillValue autofillValue = node.getAutofillValue();
         if (autofillValue != null && autofillValue.isText()) {
@@ -412,7 +421,6 @@ public class AegisAutofillService extends AutofillService {
                 } else if (meta.contains("email") || meta.contains("user") || meta.contains("login") || meta.contains("account")) {
                     isUsername = true;
                 } else if (textValue.contains("@") && textValue.contains(".") && textValue.length() > 5) {
-                    // Captures DuckDuckGo aliases (@duck.com) and regular email addresses
                     isUsername = true;
                 }
             }
@@ -461,18 +469,5 @@ public class AegisAutofillService extends AutofillService {
             return last;
         }
         return pkg;
-    }
-
-    private String cleanDomain(String raw) {
-        if (raw == null) return "";
-        String domain = raw.trim().toLowerCase();
-        if (domain.startsWith("https://")) domain = domain.substring(8);
-        if (domain.startsWith("http://")) domain = domain.substring(7);
-        if (domain.startsWith("www.")) domain = domain.substring(4);
-        int slashIdx = domain.indexOf('/');
-        if (slashIdx != -1) domain = domain.substring(0, slashIdx);
-        int portIdx = domain.indexOf(':');
-        if (portIdx != -1) domain = domain.substring(0, portIdx);
-        return domain;
     }
 }

@@ -3,6 +3,7 @@ import { logger } from '@/lib/logger';
 
 export class WebClipboardPort implements ClipboardPort {
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastWrittenValue: string | null = null;
 
   async writeText(text: string, options?: ClipboardWriteOptions): Promise<void> {
     if (this.clearTimer) {
@@ -13,7 +14,6 @@ export class WebClipboardPort implements ClipboardPort {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
     } else {
-      // Fallback for older browsers
       const textarea = document.createElement('textarea');
       textarea.value = text;
       textarea.style.position = 'fixed';
@@ -24,13 +24,13 @@ export class WebClipboardPort implements ClipboardPort {
       document.body.removeChild(textarea);
     }
 
+    this.lastWrittenValue = text;
     logger.debug('Copied text to clipboard (sensitive content protected)', { component: 'WebClipboardPort' });
 
     const timeoutMs = options?.autoClearMs !== undefined ? options.autoClearMs : 20000;
     if (timeoutMs > 0) {
       this.clearTimer = setTimeout(async () => {
         try {
-          // Only clear if the clipboard still holds what we copied
           await this.clear();
           logger.debug('Clipboard auto-cleared after timeout', { component: 'WebClipboardPort' });
         } catch {
@@ -50,6 +50,29 @@ export class WebClipboardPort implements ClipboardPort {
   }
 
   async clear(): Promise<void> {
+    if (this.clearTimer) {
+      clearTimeout(this.clearTimer);
+      this.clearTimer = null;
+    }
+
+    if (this.lastWrittenValue === null) {
+      return;
+    }
+
+    const expected = this.lastWrittenValue;
+    this.lastWrittenValue = null;
+
+    if (navigator.clipboard?.readText) {
+      try {
+        const current = await navigator.clipboard.readText();
+        if (current !== expected) {
+          return;
+        }
+      } catch {
+        // readText permission may not be granted; proceed with clearing best-effort
+      }
+    }
+
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText('');
     }

@@ -1,4 +1,5 @@
 import type { VaultItemEnvelope } from '@/domain/vault/types';
+import { escapeHtml } from '@/lib/security/sanitize';
 
 export interface EmergencyKitConfig {
   readonly vaultName: string;
@@ -12,11 +13,13 @@ export interface EmergencyKitConfig {
  * Generates an emergency kit printable document for cold storage & next-of-kin access.
  */
 export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
-  const dateStr = new Date().toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const dateStr = escapeHtml(
+    new Date().toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
+  );
 
   const renderedItems = config.selectedItems
     .map((item, index) => {
@@ -24,15 +27,16 @@ export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
       const keys = Object.entries(payload)
         .filter(([k, v]) => Boolean(v) && !['notes', 'secret'].includes(k))
         .map(
-          ([k, v]) => `<div><strong>${k}:</strong> <span class="mono">${String(v)}</span></div>`
+          ([k, v]) =>
+            `<div><strong>${escapeHtml(k)}:</strong> <span class="mono">${escapeHtml(String(v))}</span></div>`
         )
         .join('');
 
       return `
         <div class="item-card">
-          <div class="item-title">${index + 1}. ${item.title} <span class="item-type">(${item.type.replace('_', ' ').toUpperCase()})</span></div>
+          <div class="item-title">${index + 1}. ${escapeHtml(item.title)} <span class="item-type">(${escapeHtml(item.type.replace('_', ' ').toUpperCase())})</span></div>
           ${keys}
-          ${payload.notes ? `<div class="notes"><em>Notes:</em> ${payload.notes}</div>` : ''}
+          ${payload.notes ? `<div class="notes"><em>Notes:</em> ${escapeHtml(payload.notes)}</div>` : ''}
         </div>
       `;
     })
@@ -42,7 +46,8 @@ export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>AegisVault Emergency Access Kit — ${config.vaultName}</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+  <title>AegisVault Emergency Access Kit — ${escapeHtml(config.vaultName)}</title>
   <style>
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -180,7 +185,7 @@ export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
 
   <div class="alert-box">
     <strong>INSTRUCTIONS FOR EXECUTOR / TRUSTED CONTACT:</strong><br>
-    This document contains critical offline recovery instructions for <strong>${config.ownerName || config.vaultName}</strong>.
+    This document contains critical offline recovery instructions for <strong>${escapeHtml(config.ownerName || config.vaultName)}</strong>.
     Store this document in a secure, fireproof physical safe or bank safety deposit box. Do NOT photocopy, scan, or email this document.
   </div>
 
@@ -188,7 +193,7 @@ export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
     config.instructions
       ? `
     <div class="section-title">Emergency Access Instructions</div>
-    <p style="font-size: 13px; color: #334155; line-height: 1.6; white-space: pre-wrap;">${config.instructions}</p>
+    <p style="font-size: 13px; color: #334155; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(config.instructions)}</p>
   `
       : ''
   }
@@ -202,7 +207,7 @@ export function generateEmergencyKitHtml(config: EmergencyKitConfig): string {
       ${config.recoveryPhrase
         .trim()
         .split(/\s+/)
-        .map((w, idx) => `<div class="word-cell"><span>${idx + 1}.</span><strong>${w}</strong></div>`)
+        .map((w, idx) => `<div class="word-cell"><span>${idx + 1}.</span><strong>${escapeHtml(w)}</strong></div>`)
         .join('')}
     </div>
   `

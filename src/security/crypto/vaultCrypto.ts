@@ -1,6 +1,7 @@
 import { SodiumCryptoProvider, cryptoProvider } from './SodiumCryptoProvider';
 import type { EncryptedVaultContainer, KdfParams } from './types';
 import type { DecryptedVaultDomain } from '@/domain/vault/types';
+import { DOMAIN_CONTEXTS } from './domain-separation';
 import {
   FORMAT_VERSION,
   CRYPTO_PROFILE,
@@ -28,6 +29,37 @@ export const DEFAULT_ARGON2ID_PARAMS: KdfParams = {
   timeCost: 2, // 2 iterations
   parallelism: 1,
 };
+
+export function buildKeyWrapAad(
+  formatVersion: number,
+  cryptoProfile: string,
+  kdf: { salt: string; memoryCost: number; timeCost: number; parallelism: number },
+  crypto: SodiumCryptoProvider
+): Uint8Array {
+  return crypto.fromString(
+    `aegis-wrap-v1|${formatVersion}|${cryptoProfile}|${kdf.salt}|${kdf.memoryCost}|${kdf.timeCost}|${kdf.parallelism}`
+  );
+}
+
+export function buildPayloadAad(
+  formatVersion: number,
+  cryptoProfile: string,
+  crypto: SodiumCryptoProvider
+): Uint8Array {
+  return crypto.fromString(`aegis-payload-v1|${formatVersion}|${cryptoProfile}`);
+}
+
+export function deriveVaultPayloadKey(
+  vaultKey: Uint8Array,
+  crypto: SodiumCryptoProvider
+): Uint8Array {
+  return crypto.deriveSubkey({
+    rootKey: vaultKey,
+    context: DOMAIN_CONTEXTS.VAULT_ENCRYPTION,
+    length: 32,
+    subkeyId: 1,
+  });
+}
 
 /**
  * Derives a key from a BIP39 recovery phrase using Argon2id.
@@ -60,18 +92,25 @@ export async function wrapVaultKeyWithRecovery(
   await crypto.init();
   const salt = crypto.randomBytes(16);
   const recoveryKey = await deriveRecoveryKey(recoveryPhrase, salt, crypto);
+  const saltB64 = crypto.toBase64(salt);
+  const aad = crypto.fromString(`aegis-recovery-v1|${saltB64}`);
 
-  const wrapResult = crypto.aeadEncrypt({
-    plaintext: vaultKey,
-    key: recoveryKey,
-  });
+  try {
+    const wrapResult = crypto.aeadEncrypt({
+      plaintext: vaultKey,
+      key: recoveryKey,
+      aad,
+    });
 
-  return {
-    scheme: 'xchacha20poly1305-ietf',
-    salt: crypto.toBase64(salt),
-    nonce: crypto.toBase64(wrapResult.nonce),
-    wrappedVaultKey: crypto.toBase64(wrapResult.ciphertext),
-  };
+    return {
+      scheme: 'xchacha20poly1305-ietf',
+      salt: saltB64,
+      nonce: crypto.toBase64(wrapResult.nonce),
+      wrappedVaultKey: crypto.toBase64(wrapResult.ciphertext),
+    };
+  } finally {
+    crypto.memzero(recoveryKey);
+  }
 }
 
 /**
@@ -85,17 +124,75 @@ export async function unwrapVaultKeyWithRecovery(
   await crypto.init();
   const salt = crypto.fromBase64(recoveryWrap.salt);
   const recoveryKey = await deriveRecoveryKey(recoveryPhrase, salt, crypto);
+  const aad = crypto.fromString(`aegis-recovery-v1|${recoveryWrap.salt}`);
 
   try {
     const nonce = crypto.fromBase64(recoveryWrap.nonce);
     const ciphertext = crypto.fromBase64(recoveryWrap.wrappedVaultKey);
-    return crypto.aeadDecrypt({
-      ciphertext,
-      nonce,
-      key: recoveryKey,
-    });
+    try {
+      return crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: recoveryKey,
+        aad,
+      });
+    } catch {
+      // Compatibility fallback for legacy v1 recovery wraps created without AAD
+      return crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: recoveryKey,
+      });
+    }
   } catch (err) {
     throw new AuthenticationFailedError('Invalid recovery phrase or corrupted recovery wrapping', err);
+  } finally {
+    crypto.memzero(recoveryKey);
+  }
+}
+
+/**
+ * Shared authenticated payload decryption with domain-separated subkey + AAD and v1 legacy fallback.
+ */
+export async function decryptVaultPayloadWithKey(
+  container: EncryptedVaultContainer,
+  vaultKey: Uint8Array,
+  crypto: SodiumCryptoProvider = cryptoProvider
+): Promise<DecryptedVaultDomain> {
+  await crypto.init();
+  const payloadNonce = crypto.fromBase64(container.payload.nonce);
+  const payloadCiphertext = crypto.fromBase64(container.payload.ciphertext);
+  const payloadKey = deriveVaultPayloadKey(vaultKey, crypto);
+  const payloadAad = buildPayloadAad(container.formatVersion, container.cryptoProfile, crypto);
+
+  let decryptedBytes: Uint8Array;
+  try {
+    try {
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext: payloadCiphertext,
+        nonce: payloadNonce,
+        key: payloadKey,
+        aad: payloadAad,
+      });
+    } catch {
+      // Legacy v1 compatibility (pre-AAD / pre-subkey containers)
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext: payloadCiphertext,
+        nonce: payloadNonce,
+        key: vaultKey,
+      });
+    }
+  } catch (err) {
+    throw new VaultCorruptedError('Authenticated payload decryption failed. Vault may have been tampered with.', err);
+  } finally {
+    crypto.memzero(payloadKey);
+  }
+
+  try {
+    const decryptedJson = crypto.toString(decryptedBytes);
+    return validateDecryptedVault(decryptedJson);
+  } finally {
+    crypto.memzero(decryptedBytes);
   }
 }
 
@@ -112,66 +209,81 @@ export async function createEncryptedVault(
   await crypto.init();
   const activeRecoveryPhrase = recoveryPhrase ? recoveryPhrase.trim() : generateRecoveryPhrase();
 
-  // 1. Generate 256-bit random Vault Key (VEK)
   const vaultKey = crypto.randomBytes(32);
-
-  // 2. Generate 16-byte random salt for Argon2id
   const salt = crypto.randomBytes(16);
+  const saltB64 = crypto.toBase64(salt);
 
-  // 3. Derive 256-bit Password-Derived Key (PDK)
   const passwordKey = await crypto.deriveKeyFromPassword({
     password: masterPassword,
     salt,
     params: kdfParams,
   });
 
-  // 4. Wrap Vault Key using XChaCha20-Poly1305 with PDK
-  const wrappedKeyResult = crypto.aeadEncrypt({
-    plaintext: vaultKey,
-    key: passwordKey,
-  });
+  const payloadKey = deriveVaultPayloadKey(vaultKey, crypto);
+  try {
+    const wrapAad = buildKeyWrapAad(
+      FORMAT_VERSION,
+      CRYPTO_PROFILE,
+      {
+        salt: saltB64,
+        memoryCost: kdfParams.memoryCost,
+        timeCost: kdfParams.timeCost,
+        parallelism: kdfParams.parallelism,
+      },
+      crypto
+    );
 
-  // 5. Wrap Vault Key with BIP39 Recovery Phrase
-  const recoveryWrap = await wrapVaultKeyWithRecovery(vaultKey, activeRecoveryPhrase, crypto);
+    const wrappedKeyResult = crypto.aeadEncrypt({
+      plaintext: vaultKey,
+      key: passwordKey,
+      aad: wrapAad,
+    });
 
-  // 6. Encrypt domain payload using Vault Key
-  const serialized = serializeDecryptedVault(initialDomain);
-  const payloadBytes = crypto.fromString(serialized);
-  const payloadResult = crypto.aeadEncrypt({
-    plaintext: payloadBytes,
-    key: vaultKey,
-  });
+    const recoveryWrap = await wrapVaultKeyWithRecovery(vaultKey, activeRecoveryPhrase, crypto);
 
-  // 7. Build container
-  const container: EncryptedVaultContainer = {
-    formatVersion: FORMAT_VERSION,
-    cryptoProfile: CRYPTO_PROFILE,
-    kdf: {
-      algorithm: 'argon2id',
-      salt: crypto.toBase64(salt),
-      memoryCost: kdfParams.memoryCost,
-      timeCost: kdfParams.timeCost,
-      parallelism: kdfParams.parallelism,
-    },
-    keyWrap: {
-      scheme: 'xchacha20poly1305-ietf',
-      nonce: crypto.toBase64(wrappedKeyResult.nonce),
-      wrappedVaultKey: crypto.toBase64(wrappedKeyResult.ciphertext),
-    },
-    payload: {
-      nonce: crypto.toBase64(payloadResult.nonce),
-      ciphertext: crypto.toBase64(payloadResult.ciphertext),
-    },
-    recoveryWrap,
-  };
+    const serialized = serializeDecryptedVault(initialDomain);
+    const payloadBytes = crypto.fromString(serialized);
+    const payloadAad = buildPayloadAad(FORMAT_VERSION, CRYPTO_PROFILE, crypto);
+    const payloadResult = crypto.aeadEncrypt({
+      plaintext: payloadBytes,
+      key: payloadKey,
+      aad: payloadAad,
+    });
+    crypto.memzero(payloadBytes);
 
-  validateEncryptedContainer(container);
+    const container: EncryptedVaultContainer = {
+      formatVersion: FORMAT_VERSION,
+      cryptoProfile: CRYPTO_PROFILE,
+      kdf: {
+        algorithm: 'argon2id',
+        salt: saltB64,
+        memoryCost: kdfParams.memoryCost,
+        timeCost: kdfParams.timeCost,
+        parallelism: kdfParams.parallelism,
+      },
+      keyWrap: {
+        scheme: 'xchacha20poly1305-ietf',
+        nonce: crypto.toBase64(wrappedKeyResult.nonce),
+        wrappedVaultKey: crypto.toBase64(wrappedKeyResult.ciphertext),
+      },
+      payload: {
+        nonce: crypto.toBase64(payloadResult.nonce),
+        ciphertext: crypto.toBase64(payloadResult.ciphertext),
+      },
+      recoveryWrap,
+    };
 
-  return {
-    container,
-    vaultKey,
-    recoveryPhrase: activeRecoveryPhrase,
-  };
+    validateEncryptedContainer(container);
+
+    return {
+      container,
+      vaultKey,
+      recoveryPhrase: activeRecoveryPhrase,
+    };
+  } finally {
+    crypto.memzero(passwordKey);
+    crypto.memzero(payloadKey);
+  }
 }
 
 /**
@@ -184,14 +296,12 @@ export async function unlockEncryptedVault(
 ): Promise<{ domain: DecryptedVaultDomain; vaultKey: Uint8Array }> {
   await crypto.init();
 
-  // 1. Validate container structure
   const container = validateEncryptedContainer(rawContainer);
 
   if (container.formatVersion > FORMAT_VERSION) {
     throw new UnsupportedVaultVersionError(container.formatVersion);
   }
 
-  // 2. Derive Password-Derived Key (PDK) from salt and master password
   const salt = crypto.fromBase64(container.kdf.salt);
   let passwordKey: Uint8Array;
   try {
@@ -204,42 +314,42 @@ export async function unlockEncryptedVault(
     throw new AuthenticationFailedError('Failed to derive key from password', err);
   }
 
-  // 3. Unwrap Vault Encryption Key (VEK)
   let vaultKey: Uint8Array;
   try {
     const wrapNonce = crypto.fromBase64(container.keyWrap.nonce);
     const wrapCiphertext = crypto.fromBase64(container.keyWrap.wrappedVaultKey);
-    vaultKey = crypto.aeadDecrypt({
-      ciphertext: wrapCiphertext,
-      nonce: wrapNonce,
-      key: passwordKey,
-    });
+    const wrapAad = buildKeyWrapAad(container.formatVersion, container.cryptoProfile, container.kdf, crypto);
+    try {
+      vaultKey = crypto.aeadDecrypt({
+        ciphertext: wrapCiphertext,
+        nonce: wrapNonce,
+        key: passwordKey,
+        aad: wrapAad,
+      });
+    } catch {
+      // Legacy v1 compatibility fallback (pre-AAD wrap)
+      vaultKey = crypto.aeadDecrypt({
+        ciphertext: wrapCiphertext,
+        nonce: wrapNonce,
+        key: passwordKey,
+      });
+    }
   } catch (err) {
     throw new AuthenticationFailedError('Incorrect master password or corrupted key wrapping', err);
+  } finally {
+    crypto.memzero(passwordKey);
   }
 
-  // 4. Decrypt payload using Vault Key
-  let decryptedJson: string;
   try {
-    const payloadNonce = crypto.fromBase64(container.payload.nonce);
-    const payloadCiphertext = crypto.fromBase64(container.payload.ciphertext);
-    const decryptedBytes = crypto.aeadDecrypt({
-      ciphertext: payloadCiphertext,
-      nonce: payloadNonce,
-      key: vaultKey,
-    });
-    decryptedJson = crypto.toString(decryptedBytes);
+    const domain = await decryptVaultPayloadWithKey(container, vaultKey, crypto);
+    return {
+      domain,
+      vaultKey,
+    };
   } catch (err) {
-    throw new VaultCorruptedError('Authenticated payload decryption failed. Vault may have been tampered with.', err);
+    crypto.memzero(vaultKey);
+    throw err;
   }
-
-  // 5. Parse and validate decrypted domain
-  const domain = validateDecryptedVault(decryptedJson);
-
-  return {
-    domain,
-    vaultKey,
-  };
 }
 
 /**
@@ -261,30 +371,18 @@ export async function unlockEncryptedVaultWithRecovery(
     throw new CryptoOperationFailedError('No recovery key wrapping found in this vault container');
   }
 
-  // 1. Unwrap Vault Key using Recovery Key
   const vaultKey = await unwrapVaultKeyWithRecovery(container.recoveryWrap, recoveryPhrase, crypto);
 
-  // 2. Decrypt domain payload using unwrapped Vault Key
-  let decryptedJson: string;
   try {
-    const payloadNonce = crypto.fromBase64(container.payload.nonce);
-    const payloadCiphertext = crypto.fromBase64(container.payload.ciphertext);
-    const decryptedBytes = crypto.aeadDecrypt({
-      ciphertext: payloadCiphertext,
-      nonce: payloadNonce,
-      key: vaultKey,
-    });
-    decryptedJson = crypto.toString(decryptedBytes);
+    const domain = await decryptVaultPayloadWithKey(container, vaultKey, crypto);
+    return {
+      domain,
+      vaultKey,
+    };
   } catch (err) {
-    throw new VaultCorruptedError('Authenticated payload decryption failed during recovery unlock', err);
+    crypto.memzero(vaultKey);
+    throw err;
   }
-
-  const domain = validateDecryptedVault(decryptedJson);
-
-  return {
-    domain,
-    vaultKey,
-  };
 }
 
 /**
@@ -301,39 +399,57 @@ export async function rewrapVaultKeyWithNewPassword(
   await crypto.init();
 
   const newSalt = crypto.randomBytes(16);
+  const newSaltB64 = crypto.toBase64(newSalt);
   const newPasswordKey = await crypto.deriveKeyFromPassword({
     password: newMasterPassword,
     salt: newSalt,
     params: kdfParams,
   });
 
-  const wrappedKeyResult = crypto.aeadEncrypt({
-    plaintext: vaultKey,
-    key: newPasswordKey,
-  });
+  try {
+    const wrapAad = buildKeyWrapAad(
+      currentContainer.formatVersion,
+      currentContainer.cryptoProfile,
+      {
+        salt: newSaltB64,
+        memoryCost: kdfParams.memoryCost,
+        timeCost: kdfParams.timeCost,
+        parallelism: kdfParams.parallelism,
+      },
+      crypto
+    );
 
-  const nextContainer: EncryptedVaultContainer = {
-    ...currentContainer,
-    kdf: {
-      algorithm: 'argon2id',
-      salt: crypto.toBase64(newSalt),
-      memoryCost: kdfParams.memoryCost,
-      timeCost: kdfParams.timeCost,
-      parallelism: kdfParams.parallelism,
-    },
-    keyWrap: {
-      scheme: 'xchacha20poly1305-ietf',
-      nonce: crypto.toBase64(wrappedKeyResult.nonce),
-      wrappedVaultKey: crypto.toBase64(wrappedKeyResult.ciphertext),
-    },
-  };
+    const wrappedKeyResult = crypto.aeadEncrypt({
+      plaintext: vaultKey,
+      key: newPasswordKey,
+      aad: wrapAad,
+    });
 
-  validateEncryptedContainer(nextContainer);
-  return nextContainer;
+    const nextContainer: EncryptedVaultContainer = {
+      ...currentContainer,
+      kdf: {
+        algorithm: 'argon2id',
+        salt: newSaltB64,
+        memoryCost: kdfParams.memoryCost,
+        timeCost: kdfParams.timeCost,
+        parallelism: kdfParams.parallelism,
+      },
+      keyWrap: {
+        scheme: 'xchacha20poly1305-ietf',
+        nonce: crypto.toBase64(wrappedKeyResult.nonce),
+        wrappedVaultKey: crypto.toBase64(wrappedKeyResult.ciphertext),
+      },
+    };
+
+    validateEncryptedContainer(nextContainer);
+    return nextContainer;
+  } finally {
+    crypto.memzero(newPasswordKey);
+  }
 }
 
 /**
- * Re-encrypts an updated domain model with the existing Vault Key, preserving key wrap metadata.
+ * Re-encrypts an updated domain model with a domain-separated subkey, preserving key wrap metadata.
  */
 export async function reencryptVaultPayload(
   domain: DecryptedVaultDomain,
@@ -343,23 +459,32 @@ export async function reencryptVaultPayload(
 ): Promise<EncryptedVaultContainer> {
   await crypto.init();
 
+  const payloadKey = deriveVaultPayloadKey(vaultKey, crypto);
   const serialized = serializeDecryptedVault(domain);
   const payloadBytes = crypto.fromString(serialized);
-  const payloadResult = crypto.aeadEncrypt({
-    plaintext: payloadBytes,
-    key: vaultKey,
-  });
 
-  const nextContainer: EncryptedVaultContainer = {
-    ...currentContainer,
-    formatVersion: FORMAT_VERSION,
-    cryptoProfile: CRYPTO_PROFILE,
-    payload: {
-      nonce: crypto.toBase64(payloadResult.nonce),
-      ciphertext: crypto.toBase64(payloadResult.ciphertext),
-    },
-  };
+  try {
+    const payloadAad = buildPayloadAad(FORMAT_VERSION, CRYPTO_PROFILE, crypto);
+    const payloadResult = crypto.aeadEncrypt({
+      plaintext: payloadBytes,
+      key: payloadKey,
+      aad: payloadAad,
+    });
 
-  validateEncryptedContainer(nextContainer);
-  return nextContainer;
+    const nextContainer: EncryptedVaultContainer = {
+      ...currentContainer,
+      formatVersion: FORMAT_VERSION,
+      cryptoProfile: CRYPTO_PROFILE,
+      payload: {
+        nonce: crypto.toBase64(payloadResult.nonce),
+        ciphertext: crypto.toBase64(payloadResult.ciphertext),
+      },
+    };
+
+    validateEncryptedContainer(nextContainer);
+    return nextContainer;
+  } finally {
+    crypto.memzero(payloadBytes);
+    crypto.memzero(payloadKey);
+  }
 }

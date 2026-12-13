@@ -17,7 +17,7 @@ import type {
 } from '@/domain/vault/types';
 import { createEmergencyGrantPackage } from '@/domain/emergency/emergencyAccessEngine';
 import { DEFAULT_VAULT_SETTINGS } from '@/domain/vault/types';
-import type { VaultRepository, EncryptedAttachmentRecord } from '@/storage/ports/VaultRepository';
+import type { VaultRepository } from '@/storage/ports/VaultRepository';
 import { sqliteVaultRepository, SqliteVaultRepository, type CapturedCredentialRecord } from '@/storage/sqlite/SqliteVaultRepository';
 import {
   createEncryptedVault,
@@ -25,6 +25,7 @@ import {
   unlockEncryptedVaultWithRecovery,
   rewrapVaultKeyWithNewPassword,
   reencryptVaultPayload,
+  decryptVaultPayloadWithKey,
 } from '@/security/crypto/vaultCrypto';
 import { SodiumCryptoProvider } from '@/security/crypto/SodiumCryptoProvider';
 import { generateRecoveryPhrase } from '@/security/crypto/bip39';
@@ -42,7 +43,11 @@ import {
   clearBiometricUnlock,
   isBiometricSupportedOnDevice,
 } from '@/security/crypto/biometricAuth';
-import { exportEncryptedVault, importEncryptedVault } from '@/security/export/vaultExport';
+import {
+  exportEncryptedVault,
+  importEncryptedVault,
+  type PortableAttachmentInput,
+} from '@/security/export/vaultExport';
 import { FORMAT_VERSION, CRYPTO_PROFILE } from '@/security/serialization/vaultSerializer';
 import { inMemorySearchIndex } from '@/domain/organization/searchIndex';
 import { validateFolderMove, getDescendantFolderIds } from '@/domain/organization/folderTree';
@@ -51,6 +56,7 @@ import {
   decryptAttachmentBlob,
   validateAttachmentSize,
 } from '@/domain/attachments/attachmentEngine';
+import { webClipboard } from '@/platform/web/WebClipboardPort';
 import {
   VaultNotFoundError,
   AuthenticationFailedError,
@@ -80,6 +86,25 @@ export class AppVaultService implements VaultService {
   private async syncNativeAutofillIndex(domain: DecryptedVaultDomain): Promise<void> {
     if ('syncAutofillIndex' in this.repository && typeof (this.repository as SqliteVaultRepository).syncAutofillIndex === 'function') {
       await (this.repository as SqliteVaultRepository).syncAutofillIndex(domain);
+    }
+  }
+
+  private async activateUnlockedSession(
+    domain: DecryptedVaultDomain,
+    vaultKey: Uint8Array,
+    options: { syncAutofill?: boolean } = {}
+  ): Promise<void> {
+    this.inMemoryDomain = domain;
+    this.inMemoryVaultKey = vaultKey;
+    inMemorySearchIndex.buildIndex(domain);
+
+    const session = useSessionStore.getState();
+    session.syncFromVaultSettings(domain.settings);
+    session.unlock(domain.metadata.name);
+    this.notify();
+
+    if (options.syncAutofill !== false) {
+      await this.syncNativeAutofillIndex(domain);
     }
   }
 
@@ -182,13 +207,8 @@ export class AppVaultService implements VaultService {
     );
     await this.repository.create(container);
 
-    // Set in-memory session and index
-    this.inMemoryDomain = initialDomain;
-    this.inMemoryVaultKey = vaultKey;
-    inMemorySearchIndex.buildIndex(initialDomain);
-
-    useSessionStore.getState().unlock(input.vaultName);
-    this.notify();
+    // Set in-memory session, sync settings, and build search index
+    await this.activateUnlockedSession(initialDomain, vaultKey, { syncAutofill: false });
     logger.info('Vault created and initialized successfully with BIP39 recovery wrap', {
       component: 'AppVaultService',
       vaultId,
@@ -206,14 +226,7 @@ export class AppVaultService implements VaultService {
     }
 
     const { domain, vaultKey } = await unlockEncryptedVault(input.masterPassword, container);
-
-    this.inMemoryDomain = domain;
-    this.inMemoryVaultKey = vaultKey;
-    inMemorySearchIndex.buildIndex(domain);
-
-    useSessionStore.getState().unlock(domain.metadata.name);
-    this.notify();
-    await this.syncNativeAutofillIndex(domain);
+    await this.activateUnlockedSession(domain, vaultKey);
     logger.info('Vault unlocked successfully', { component: 'AppVaultService', vaultId: domain.metadata.id });
   }
 
@@ -224,37 +237,16 @@ export class AppVaultService implements VaultService {
     }
 
     const vaultKey = await unwrapWithQuickPin(pin);
-
-    // Decrypt domain payload using unwrapped vaultKey in < 20ms
-    await this.cryptoProvider.init();
-    const nonce = this.cryptoProvider.fromBase64(container.payload.nonce);
-    const ciphertext = this.cryptoProvider.fromBase64(container.payload.ciphertext);
-
-    let decryptedBytes: Uint8Array;
+    let domain: DecryptedVaultDomain;
     try {
-      decryptedBytes = this.cryptoProvider.aeadDecrypt({
-        ciphertext,
-        nonce,
-        key: vaultKey,
-      });
+      domain = await decryptVaultPayloadWithKey(container, vaultKey, this.cryptoProvider);
     } catch (err) {
       this.cryptoProvider.memzero(vaultKey);
-      throw new VaultCorruptedError('Failed to decrypt vault payload with quick PIN key', err);
+      throw err;
     }
 
-    const domainJson = this.cryptoProvider.toString(decryptedBytes);
-    this.cryptoProvider.memzero(decryptedBytes);
-
-    const { validateDecryptedVault } = await import('@/security/serialization/vaultSerializer');
-    const domain = validateDecryptedVault(domainJson);
-
-    this.inMemoryDomain = domain;
-    this.inMemoryVaultKey = vaultKey;
-    inMemorySearchIndex.buildIndex(domain);
-
-    useSessionStore.getState().unlock(domain.metadata.name);
-    this.notify();
-    logger.info('Vault unlocked via Quick PIN in &lt; 20ms', { component: 'AppVaultService', vaultId: domain.metadata.id });
+    await this.activateUnlockedSession(domain, vaultKey);
+    logger.info('Vault unlocked via Quick PIN', { component: 'AppVaultService', vaultId: domain.metadata.id });
   }
 
   async setupQuickPin(pin: string): Promise<void> {
@@ -283,37 +275,15 @@ export class AppVaultService implements VaultService {
     }
 
     const vaultKey = await unlockWithBiometric();
-
-    // Decrypt domain payload using unwrapped vaultKey in < 20ms
-    await this.cryptoProvider.init();
-    const nonce = this.cryptoProvider.fromBase64(container.payload.nonce);
-    const ciphertext = this.cryptoProvider.fromBase64(container.payload.ciphertext);
-
-    let decryptedBytes: Uint8Array;
+    let domain: DecryptedVaultDomain;
     try {
-      decryptedBytes = this.cryptoProvider.aeadDecrypt({
-        ciphertext,
-        nonce,
-        key: vaultKey,
-      });
+      domain = await decryptVaultPayloadWithKey(container, vaultKey, this.cryptoProvider);
     } catch (err) {
       this.cryptoProvider.memzero(vaultKey);
-      throw new VaultCorruptedError('Failed to decrypt vault payload with biometric key', err);
+      throw err;
     }
 
-    const domainJson = this.cryptoProvider.toString(decryptedBytes);
-    this.cryptoProvider.memzero(decryptedBytes);
-
-    const { validateDecryptedVault } = await import('@/security/serialization/vaultSerializer');
-    const domain = validateDecryptedVault(domainJson);
-
-    this.inMemoryDomain = domain;
-    this.inMemoryVaultKey = vaultKey;
-    inMemorySearchIndex.buildIndex(domain);
-
-    useSessionStore.getState().unlock(domain.metadata.name);
-    this.notify();
-    await this.syncNativeAutofillIndex(domain);
+    await this.activateUnlockedSession(domain, vaultKey);
     logger.info('Vault unlocked via Pure Biometrics', { component: 'AppVaultService', vaultId: domain.metadata.id });
   }
 
@@ -345,6 +315,12 @@ export class AppVaultService implements VaultService {
     this.inMemoryDomain = null;
     inMemorySearchIndex.clear();
 
+    try {
+      await webClipboard.clear();
+    } catch {
+      // Best-effort clipboard wipe
+    }
+
     useSessionStore.getState().lock();
     this.notify();
     logger.info('Vault locked, decrypted memory cleared', { component: 'AppVaultService' });
@@ -372,23 +348,23 @@ export class AppVaultService implements VaultService {
     // 3. Atomically persist updated container
     await this.repository.replaceAtomically(rewrappedContainer);
 
-    this.inMemoryDomain = domain;
-    this.inMemoryVaultKey = vaultKey;
-    inMemorySearchIndex.buildIndex(domain);
-
-    useSessionStore.getState().unlock(domain.metadata.name);
-    this.notify();
+    await this.activateUnlockedSession(domain, vaultKey);
     logger.info('Vault recovered successfully with BIP39 recovery phrase and re-wrapped with new master password', {
       component: 'AppVaultService',
       vaultId: domain.metadata.id,
     });
   }
 
-  async changeMasterPassword(newMasterPassword: string): Promise<void> {
+  async changeMasterPassword(newMasterPassword: string, currentMasterPassword?: string): Promise<void> {
     const { domain, vaultKey } = this.ensureUnlocked();
     const currentContainer = await this.repository.read();
     if (!currentContainer) {
       throw new VaultNotFoundError();
+    }
+
+    if (currentMasterPassword !== undefined) {
+      const verified = await unlockEncryptedVault(currentMasterPassword, currentContainer);
+      this.cryptoProvider.memzero(verified.vaultKey);
     }
 
     const now = new Date().toISOString();
@@ -428,21 +404,23 @@ export class AppVaultService implements VaultService {
 
   async exportVault(backupPassword: string): Promise<string> {
     const { domain } = this.ensureUnlocked();
-    let attachmentRecords: EncryptedAttachmentRecord[] | undefined = undefined;
+    let portableAttachments: PortableAttachmentInput[] | undefined = undefined;
     if (domain.attachments?.length && this.repository.readAttachment) {
-      attachmentRecords = [];
+      portableAttachments = [];
       for (const att of domain.attachments) {
         try {
-          const record = await this.repository.readAttachment(att.id);
-          if (record) {
-            attachmentRecords.push(record);
-          }
+          const { data } = await this.getDecryptedAttachment(att.id);
+          portableAttachments.push({
+            id: att.id,
+            data,
+            updatedAt: new Date(att.createdAt).getTime() || Date.now(),
+          });
         } catch {
           // ignore unreadable
         }
       }
     }
-    return await exportEncryptedVault(domain, backupPassword, undefined, attachmentRecords);
+    return await exportEncryptedVault(domain, backupPassword, undefined, undefined, portableAttachments);
   }
 
   async importVault(
@@ -459,8 +437,31 @@ export class AppVaultService implements VaultService {
     // 1. Decrypt and strictly validate the imported backup
     const importedDomain = await importEncryptedVault(backupJson, backupPassword);
 
-    // Restore any bundled attachments to repository storage
-    if (importedDomain.bundledAttachments?.length && this.repository.saveAttachment) {
+    // Restore portable attachments re-encrypted under target vaultKey
+    await this.cryptoProvider.init();
+    if (importedDomain.restoredAttachmentBlobs?.length && this.repository.saveAttachment) {
+      for (const blob of importedDomain.restoredAttachmentBlobs) {
+        try {
+          const reencrypted = await encryptAttachmentBlob(blob.data, vaultKey, this.cryptoProvider);
+          await this.repository.saveAttachment({
+            id: blob.id,
+            nonce: reencrypted.nonce,
+            ciphertext: reencrypted.ciphertext,
+            sizeBytes: blob.data.byteLength,
+            checksumSha256: reencrypted.checksumSha256,
+            updatedAt: blob.updatedAt,
+          });
+        } catch (err) {
+          logger.warn(`Failed to re-encrypt and restore attachment ${blob.id}`, {
+            component: 'AppVaultService',
+            error: err,
+          });
+        } finally {
+          this.cryptoProvider.memzero(blob.data);
+        }
+      }
+    } else if (importedDomain.bundledAttachments?.length && this.repository.saveAttachment) {
+      // Legacy backup fallback
       for (const att of importedDomain.bundledAttachments) {
         try {
           await this.repository.saveAttachment(att);
@@ -473,11 +474,17 @@ export class AppVaultService implements VaultService {
     const now = new Date().toISOString();
     let nextDomain: DecryptedVaultDomain;
 
+    const {
+      bundledAttachments: _ignoredBundled,
+      restoredAttachmentBlobs: _ignoredBlobs,
+      ...cleanImportedDomain
+    } = importedDomain;
+
     if (mode === 'replace') {
       nextDomain = {
-        ...importedDomain,
+        ...cleanImportedDomain,
         metadata: {
-          ...importedDomain.metadata,
+          ...cleanImportedDomain.metadata,
           updatedAt: now,
         },
         auditEvents: [
@@ -486,16 +493,19 @@ export class AppVaultService implements VaultService {
             action: 'vault_imported_replace',
             timestamp: now,
           },
-          ...importedDomain.auditEvents,
+          ...cleanImportedDomain.auditEvents,
         ],
       };
     } else {
-      // Merge mode: Add items that do not exist by ID
+      // Merge mode: Add items, folders, and attachments that do not exist by ID
       const existingIds = new Set(domain.items.map((i) => i.id));
-      const newItems = importedDomain.items.filter((i) => !existingIds.has(i.id));
+      const newItems = cleanImportedDomain.items.filter((i) => !existingIds.has(i.id));
 
       const existingFolderIds = new Set(domain.folders.map((f) => f.id));
-      const newFolders = importedDomain.folders.filter((f) => !existingFolderIds.has(f.id));
+      const newFolders = cleanImportedDomain.folders.filter((f) => !existingFolderIds.has(f.id));
+
+      const existingAttIds = new Set((domain.attachments ?? []).map((a) => a.id));
+      const newAttachments = (cleanImportedDomain.attachments ?? []).filter((a) => !existingAttIds.has(a.id));
 
       nextDomain = {
         ...domain,
@@ -505,6 +515,7 @@ export class AppVaultService implements VaultService {
         },
         items: [...domain.items, ...newItems],
         folders: [...domain.folders, ...newFolders],
+        attachments: [...(domain.attachments ?? []), ...newAttachments],
         auditEvents: [
           {
             id: `audit-${Date.now()}-import-merge`,
@@ -525,7 +536,9 @@ export class AppVaultService implements VaultService {
 
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
+    useSessionStore.getState().syncFromVaultSettings(nextDomain.settings);
     this.notify();
+    await this.syncNativeAutofillIndex(nextDomain);
 
     logger.info(`Vault backup imported successfully (${mode} mode)`, {
       component: 'AppVaultService',
@@ -656,6 +669,7 @@ export class AppVaultService implements VaultService {
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
     this.notify();
+    await this.syncNativeAutofillIndex(nextDomain);
 
     logger.info('Vault item deleted', { component: 'AppVaultService', itemId });
   }
@@ -944,6 +958,7 @@ export class AppVaultService implements VaultService {
     await this.repository.replaceAtomically(nextContainer);
 
     this.inMemoryDomain = nextDomain;
+    useSessionStore.getState().syncFromVaultSettings(nextSettings);
     logger.info('Vault settings updated', { component: 'AppVaultService' });
   }
 
@@ -1407,6 +1422,7 @@ export class AppVaultService implements VaultService {
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
     this.notify();
+    await this.syncNativeAutofillIndex(nextDomain);
 
     logger.warn('Cleared vault items', {
       component: 'AppVaultService',
@@ -1423,6 +1439,13 @@ export class AppVaultService implements VaultService {
     }
     this.inMemoryDomain = null;
     inMemorySearchIndex.clear();
+    clearQuickPin();
+    clearBiometricUnlock();
+    try {
+      await webClipboard.clear();
+    } catch {
+      // Best-effort clipboard wipe
+    }
     await this.repository.delete();
     useSessionStore.getState().reset();
     this.notify();

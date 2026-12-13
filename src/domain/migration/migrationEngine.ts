@@ -1,4 +1,5 @@
 import { SodiumCryptoProvider, cryptoProvider } from '@/security/crypto/SodiumCryptoProvider';
+import { buildKeyWrapAad } from '@/security/crypto/vaultCrypto';
 import type { EncryptedVaultContainer, KdfParams } from '@/security/crypto/types';
 import {
   uint8ArrayToBase64,
@@ -148,48 +149,80 @@ export async function upgradeVaultKdfParams(
 
   const wrappedVaultKeyBytes = base64ToUint8Array(container.keyWrap.wrappedVaultKey);
   const wrapNonceBytes = base64ToUint8Array(container.keyWrap.nonce);
+  const oldWrapAad = buildKeyWrapAad(container.formatVersion, container.cryptoProfile, container.kdf, crypto);
 
   let vaultKey: Uint8Array;
   try {
-    vaultKey = crypto.aeadDecrypt({
-      ciphertext: wrappedVaultKeyBytes,
-      nonce: wrapNonceBytes,
-      key: oldDerivedKey,
-    });
+    try {
+      vaultKey = crypto.aeadDecrypt({
+        ciphertext: wrappedVaultKeyBytes,
+        nonce: wrapNonceBytes,
+        key: oldDerivedKey,
+        aad: oldWrapAad,
+      });
+    } catch {
+      vaultKey = crypto.aeadDecrypt({
+        ciphertext: wrappedVaultKeyBytes,
+        nonce: wrapNonceBytes,
+        key: oldDerivedKey,
+      });
+    }
   } catch (err) {
+    crypto.memzero(oldDerivedKey);
     throw new CryptoOperationFailedError('Failed to unwrap vault key during KDF upgrade', err);
+  } finally {
+    crypto.memzero(oldDerivedKey);
   }
 
   // 2. Generate fresh salt and derive key with new KDF parameters
   const newSalt = crypto.randomBytes(16);
+  const newSaltB64 = uint8ArrayToBase64(newSalt);
   const newDerivedKey = await crypto.deriveKeyFromPassword({
     password: masterPassword,
     salt: newSalt,
     params: newParams,
   });
 
-  // 3. Re-wrap the exact same Vault Encryption Key with new derived key
-  const newWrapNonce = crypto.randomBytes(24);
-  const newWrappedResult = crypto.aeadEncrypt({
-    plaintext: vaultKey,
-    key: newDerivedKey,
-    nonce: newWrapNonce,
-  });
+  // 3. Re-wrap the exact same Vault Encryption Key with new derived key and AAD
+  try {
+    const newWrapNonce = crypto.randomBytes(24);
+    const newWrapAad = buildKeyWrapAad(
+      container.formatVersion,
+      container.cryptoProfile,
+      {
+        salt: newSaltB64,
+        memoryCost: newParams.memoryCost,
+        timeCost: newParams.timeCost,
+        parallelism: newParams.parallelism,
+      },
+      crypto
+    );
 
-  // 4. Return updated container with untouched payload ciphertext
-  return {
-    ...container,
-    kdf: {
-      algorithm: newParams.algorithm,
-      salt: uint8ArrayToBase64(newSalt),
-      memoryCost: newParams.memoryCost,
-      timeCost: newParams.timeCost,
-      parallelism: newParams.parallelism,
-    },
-    keyWrap: {
-      scheme: 'xchacha20poly1305-keywrap-v1',
-      nonce: uint8ArrayToBase64(newWrapNonce),
-      wrappedVaultKey: uint8ArrayToBase64(newWrappedResult.ciphertext),
-    },
-  };
+    const newWrappedResult = crypto.aeadEncrypt({
+      plaintext: vaultKey,
+      key: newDerivedKey,
+      nonce: newWrapNonce,
+      aad: newWrapAad,
+    });
+
+    // 4. Return updated container with untouched payload ciphertext
+    return {
+      ...container,
+      kdf: {
+        algorithm: newParams.algorithm,
+        salt: newSaltB64,
+        memoryCost: newParams.memoryCost,
+        timeCost: newParams.timeCost,
+        parallelism: newParams.parallelism,
+      },
+      keyWrap: {
+        scheme: 'xchacha20poly1305-ietf',
+        nonce: uint8ArrayToBase64(newWrapNonce),
+        wrappedVaultKey: uint8ArrayToBase64(newWrappedResult.ciphertext),
+      },
+    };
+  } finally {
+    crypto.memzero(newDerivedKey);
+    crypto.memzero(vaultKey);
+  }
 }

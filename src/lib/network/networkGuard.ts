@@ -4,7 +4,7 @@ import { logger } from '../logger';
 /**
  * Network Policy and Guard for AegisVault.
  * Ensures that AegisVault adheres to offline-first principles.
- * Accidental network calls can be trapped, logged, and blocked in test/production environments.
+ * Intercepts global fetch, XMLHttpRequest, and navigator.sendBeacon in browser environments.
  */
 
 export interface NetworkGuardOptions {
@@ -18,13 +18,15 @@ class NetworkGuard {
   private active = false;
   private violations: string[] = [];
   private originalFetch: typeof window.fetch | null = null;
+  private originalXhrOpen: typeof XMLHttpRequest.prototype.open | null = null;
+  private originalSendBeacon: ((url: string | URL, data?: BodyInit | null) => boolean) | null = null;
   private options: NetworkGuardOptions = {
     allowLocalhost: true,
     strictBlock: true,
   };
 
   /**
-   * Installs interceptors on global fetch and XHR if in browser environment.
+   * Installs interceptors on global fetch, XMLHttpRequest, and sendBeacon if in browser environment.
    */
   install(options?: NetworkGuardOptions): void {
     if (this.active) return;
@@ -41,7 +43,7 @@ class NetworkGuard {
           return this.originalFetch!(input, init);
         }
 
-        this.recordViolation(urlString);
+        this.recordViolation(urlString, 'fetch_intercept');
 
         if (this.options.strictBlock) {
           throw new NetworkRestrictedError(urlString);
@@ -51,6 +53,46 @@ class NetworkGuard {
           component: 'NetworkGuard',
         });
         return this.originalFetch!(input, init);
+      };
+    }
+
+    if (typeof XMLHttpRequest !== 'undefined' && typeof XMLHttpRequest.prototype.open === 'function') {
+      this.originalXhrOpen = XMLHttpRequest.prototype.open;
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
+      const guard = this;
+      const origOpen = this.originalXhrOpen;
+
+      XMLHttpRequest.prototype.open = function (
+        method: string,
+        url: string | URL,
+        asyncFlag: boolean = true,
+        username?: string | null,
+        password?: string | null
+      ) {
+        const urlString = typeof url === 'string' ? url : url.toString();
+        if (!guard.isUrlAllowed(urlString)) {
+          guard.recordViolation(urlString, 'xhr_intercept');
+          if (guard.options.strictBlock) {
+            throw new NetworkRestrictedError(urlString);
+          }
+        }
+        return origOpen.call(this, method, url, asyncFlag, username ?? null, password ?? null);
+      };
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      this.originalSendBeacon = navigator.sendBeacon.bind(navigator);
+      const origBeacon = this.originalSendBeacon;
+
+      navigator.sendBeacon = (url: string | URL, data?: BodyInit | null): boolean => {
+        const urlString = typeof url === 'string' ? url : url.toString();
+        if (!this.isUrlAllowed(urlString)) {
+          this.recordViolation(urlString, 'beacon_intercept');
+          if (this.options.strictBlock) {
+            throw new NetworkRestrictedError(urlString);
+          }
+        }
+        return origBeacon(url, data);
       };
     }
 
@@ -66,6 +108,14 @@ class NetworkGuard {
     if (typeof window !== 'undefined' && this.originalFetch) {
       window.fetch = this.originalFetch;
       this.originalFetch = null;
+    }
+    if (typeof XMLHttpRequest !== 'undefined' && this.originalXhrOpen) {
+      XMLHttpRequest.prototype.open = this.originalXhrOpen;
+      this.originalXhrOpen = null;
+    }
+    if (typeof navigator !== 'undefined' && this.originalSendBeacon) {
+      navigator.sendBeacon = this.originalSendBeacon;
+      this.originalSendBeacon = null;
     }
     this.active = false;
   }
@@ -117,11 +167,11 @@ class NetworkGuard {
     return false;
   }
 
-  private recordViolation(url: string): void {
+  private recordViolation(url: string, operation: string): void {
     this.violations.push(url);
     logger.error(`Accidental network request blocked: ${url}`, undefined, {
       component: 'NetworkGuard',
-      operation: 'fetch_intercept',
+      operation,
     });
     this.options.onViolation?.(url);
   }

@@ -27,6 +27,7 @@ import {
   type StorageQuotaEstimate,
 } from '@/domain/attachments/attachmentEngine';
 import { appVaultService } from '@/application/services/AppVaultService';
+import { createSafeAttachmentPreview, type SafeAttachmentPreview } from '@/lib/security/sanitize';
 import { useUiStore } from '@/state/uiStore';
 import type { AttachmentMetadata } from '@/domain/vault/types';
 
@@ -47,6 +48,7 @@ export function DocumentsScreen() {
 
   // Preview Modal State
   const [previewMeta, setPreviewMeta] = React.useState<AttachmentMetadata | null>(null);
+  const [previewKind, setPreviewKind] = React.useState<SafeAttachmentPreview['kind']>('unsupported');
   const [previewBlobUrl, setPreviewBlobUrl] = React.useState<string | null>(null);
   const [previewTextContent, setPreviewTextContent] = React.useState<string | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = React.useState(false);
@@ -78,6 +80,7 @@ export function DocumentsScreen() {
       URL.revokeObjectURL(previewBlobUrl);
       setPreviewBlobUrl(null);
     }
+    setPreviewKind('unsupported');
     setPreviewTextContent(null);
     setPreviewMeta(null);
   };
@@ -135,14 +138,12 @@ export function DocumentsScreen() {
 
     try {
       const { data } = await appVaultService.getDecryptedAttachment(meta.id);
-
-      if (meta.mediaType.startsWith('text/') || meta.filename.endsWith('.txt') || meta.filename.endsWith('.json') || meta.filename.endsWith('.csv')) {
-        const text = new TextDecoder().decode(data);
-        setPreviewTextContent(text);
-      } else {
-        const blob = new Blob([data as unknown as BlobPart], { type: meta.mediaType });
-        const url = URL.createObjectURL(blob);
-        setPreviewBlobUrl(url);
+      const preview = createSafeAttachmentPreview(data, meta);
+      setPreviewKind(preview.kind);
+      if (preview.kind === 'text') {
+        setPreviewTextContent(preview.textContent ?? '');
+      } else if (preview.blobUrl) {
+        setPreviewBlobUrl(preview.blobUrl);
       }
     } catch (err) {
       addToast({
@@ -499,19 +500,19 @@ export function DocumentsScreen() {
             <div className="p-12 text-center text-text-muted text-xs">
               Decrypting document with 256-bit cipher...
             </div>
-          ) : previewTextContent !== null ? (
+          ) : previewKind === 'text' && previewTextContent !== null ? (
             <div className="max-h-[60vh] overflow-y-auto rounded-md border border-border bg-surface-subtle p-3 text-xs font-mono text-text-primary whitespace-pre-wrap leading-relaxed">
               {previewTextContent}
             </div>
-          ) : previewBlobUrl && previewMeta?.mediaType.startsWith('image/') ? (
+          ) : previewKind === 'image' && previewBlobUrl ? (
             <div className="flex justify-center max-h-[60vh] overflow-hidden rounded-md border border-border bg-surface-subtle p-2">
               <img
                 src={previewBlobUrl}
-                alt={previewMeta.filename}
+                alt={previewMeta?.filename ?? 'Attachment preview'}
                 className="max-h-[55vh] object-contain rounded"
               />
             </div>
-          ) : previewBlobUrl && (previewMeta?.mediaType === 'application/pdf' || previewMeta?.filename.endsWith('.pdf')) ? (
+          ) : previewKind === 'pdf' && previewBlobUrl ? (
             <div className="h-[60vh] w-full rounded-md border border-border bg-surface-subtle">
               <iframe src={previewBlobUrl} className="w-full h-full rounded-md" title="PDF Preview" />
             </div>

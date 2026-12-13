@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { VaultSettings } from '@/domain/vault/types';
 
 export type SessionStateStatus = 'uninitialized' | 'locked' | 'unlocked';
 
@@ -15,6 +16,7 @@ interface SessionState {
   setAutoLockMinutes: (minutes: number) => void;
   setLockOnVisibilityHidden: (enabled: boolean) => void;
   setClipboardClearSeconds: (seconds: number) => void;
+  syncFromVaultSettings: (settings: Partial<VaultSettings>) => void;
   recordActivity: () => void;
   lock: () => void;
   unlock: (vaultName?: string) => void;
@@ -26,14 +28,20 @@ export const useSessionStore = create<SessionState>((set) => ({
   vaultName: null,
   lastActiveTimestamp: Date.now(),
   autoLockMinutes: 5,
-  lockOnVisibilityHidden: false,
-  clipboardClearSeconds: 20,
+  lockOnVisibilityHidden: true,
+  clipboardClearSeconds: 30,
 
   setStatus: (status) => set({ status, lastActiveTimestamp: Date.now() }),
   setVaultName: (vaultName) => set({ vaultName }),
   setAutoLockMinutes: (autoLockMinutes) => set({ autoLockMinutes }),
   setLockOnVisibilityHidden: (lockOnVisibilityHidden) => set({ lockOnVisibilityHidden }),
   setClipboardClearSeconds: (clipboardClearSeconds) => set({ clipboardClearSeconds }),
+  syncFromVaultSettings: (settings) =>
+    set((state) => ({
+      autoLockMinutes: settings.autoLockMinutes ?? state.autoLockMinutes,
+      lockOnVisibilityHidden: settings.lockOnVisibilityHidden ?? state.lockOnVisibilityHidden,
+      clipboardClearSeconds: settings.clearClipboardSeconds ?? state.clipboardClearSeconds,
+    })),
   recordActivity: () => set({ lastActiveTimestamp: Date.now() }),
 
   lock: () => {

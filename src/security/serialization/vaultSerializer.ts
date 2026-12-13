@@ -6,17 +6,25 @@ import { ImportValidationFailedError } from '@/lib/errors/VaultError';
 export const FORMAT_VERSION = 1;
 export const CRYPTO_PROFILE = 'aegis-v1';
 
+// Bounded Argon2id parameter limits to prevent untrusted backup/import memory & CPU DoS
+export const MIN_ARGON2_MEMORY_BYTES = 8 * 1024 * 1024; // 8 MB
+export const MAX_ARGON2_MEMORY_BYTES = 256 * 1024 * 1024; // 256 MB
+export const MAX_ARGON2_TIME_COST = 10;
+export const MAX_ARGON2_PARALLELISM = 4;
+
+export const BoundedArgon2KdfSchema = z.object({
+  algorithm: z.literal('argon2id'),
+  salt: z.string().min(1).max(256),
+  memoryCost: z.number().int().min(MIN_ARGON2_MEMORY_BYTES).max(MAX_ARGON2_MEMORY_BYTES),
+  timeCost: z.number().int().min(1).max(MAX_ARGON2_TIME_COST),
+  parallelism: z.number().int().min(1).max(MAX_ARGON2_PARALLELISM),
+});
+
 // Zod schema for encrypted vault container
 export const EncryptedVaultContainerSchema = z.object({
   formatVersion: z.number().int().positive(),
   cryptoProfile: z.string().min(1),
-  kdf: z.object({
-    algorithm: z.literal('argon2id'),
-    salt: z.string().min(1),
-    memoryCost: z.number().int().positive(),
-    timeCost: z.number().int().positive(),
-    parallelism: z.number().int().positive(),
-  }),
+  kdf: BoundedArgon2KdfSchema,
   keyWrap: z.object({
     scheme: z.string().min(1),
     nonce: z.string().min(1),
@@ -29,7 +37,7 @@ export const EncryptedVaultContainerSchema = z.object({
   recoveryWrap: z
     .object({
       scheme: z.string().min(1),
-      salt: z.string().min(1),
+      salt: z.string().min(1).max(256),
       nonce: z.string().min(1),
       wrappedVaultKey: z.string().min(1),
       verificationHash: z.string().optional(),

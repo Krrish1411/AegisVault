@@ -232,4 +232,33 @@ describe('emergencyAccessEngine (Zero-Knowledge Emergency Access & Digital Legac
     expect(html).toContain('grant_v1');
     expect(html).toContain('OFFICIAL EMERGENCY ACCESS GRANT CERTIFICATE');
   });
+
+  it('should reject waitPeriodDays tampering via AAD, reject future formatVersion, and escape XSS in certificates', async () => {
+    const pin = 'EmergencyPin#789';
+    const grantJson = await createEmergencyGrantPackage(
+      mockItems,
+      mockContact,
+      'Primary <script>alert(1)</script> Vault',
+      pin,
+      crypto
+    );
+
+    const parsed = JSON.parse(grantJson);
+    const tamperedWait = JSON.stringify({ ...parsed, waitPeriodDays: 0 });
+    await expect(
+      unlockEmergencyGrant(tamperedWait, pin, { status: 'active' }, crypto)
+    ).rejects.toThrow(/Incorrect Emergency PIN|corrupted/i);
+
+    const futureGrant = JSON.stringify({ ...parsed, formatVersion: 99 });
+    expect(() => inspectEmergencyGrant(futureGrant)).toThrow(/version/i);
+
+    const xssContact: EmergencyContact = {
+      ...mockContact,
+      name: '<img src=x onerror=alert(1)>',
+    };
+    const safeHtml = generateBeneficiaryCertificateHtml(xssContact, 'Vault<script>', grantJson);
+    expect(safeHtml).not.toContain('<img src=x');
+    expect(safeHtml).not.toContain('<script>');
+    expect(safeHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
 });

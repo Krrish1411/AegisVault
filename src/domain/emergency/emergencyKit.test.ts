@@ -38,4 +38,24 @@ describe('emergencyKit (Cold Storage Printable Emergency Kit)', () => {
     expect(html).toContain('Emergency Savings Account');
     expect(html).toContain('HDFC Bank');
   });
+
+  it('should escape HTML injection payloads in vault name, instructions, and items', () => {
+    const html = generateEmergencyKitHtml({
+      vaultName: '<script>alert("xss")</script>',
+      ownerName: '<img src=x onerror=alert(1)>',
+      instructions: '<b>Read</b> <script>evil()</script>',
+      selectedItems: [
+        {
+          ...mockItems[0]!,
+          title: '<svg onload=alert(1)>Bank',
+          payload: { notes: '<script>steal()</script>' },
+        },
+      ],
+    });
+
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img src=x');
+    expect(html).not.toContain('<svg onload');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+  });
 });

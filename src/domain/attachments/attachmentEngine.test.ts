@@ -58,4 +58,14 @@ describe('attachmentEngine', () => {
       decryptAttachmentBlob(corruptedRecord, vaultKey, cryptoProvider)
     ).rejects.toThrow();
   });
+
+  it('should compute storage checksum over ciphertext rather than plaintext', async () => {
+    const vaultKey = cryptoProvider.randomBytes(32);
+    const plaintext = new TextEncoder().encode('KNOWN_PUBLIC_TEMPLATE_FILE');
+
+    const plaintextHash = await calculateSha256(plaintext);
+    const encrypted = await encryptAttachmentBlob(plaintext, vaultKey, cryptoProvider);
+
+    expect(encrypted.checksumSha256).not.toBe(plaintextHash);
+  });
 });

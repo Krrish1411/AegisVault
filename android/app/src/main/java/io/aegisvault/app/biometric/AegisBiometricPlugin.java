@@ -1,9 +1,13 @@
 package io.aegisvault.app.biometric;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
+import android.util.Base64;
 import android.util.Log;
 import android.view.autofill.AutofillManager;
 
@@ -19,17 +23,34 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.Arrays;
 import java.util.concurrent.Executor;
 
+import javax.crypto.Cipher;
+
+import io.aegisvault.app.security.AegisKeystoreCrypto;
+
 /**
- * Pure Biometric & System Integration Plugin for AegisVault.
- * Exclusively uses strong hardware biometrics (Fingerprint / Face Unlock).
- * No device PIN fallback.
+ * Hardware-backed Biometric & System Integration Plugin for AegisVault.
+ * Exclusively binds BIOMETRIC_STRONG hardware biometrics to an AndroidKeyStore Cipher
+ * via BiometricPrompt.CryptoObject. No vault keys are ever stored in WebView localStorage.
  */
 @CapacitorPlugin(name = "AegisBiometric")
 public class AegisBiometricPlugin extends Plugin {
 
     private static final String TAG = "AegisBiometricPlugin";
+    private static final String PREFS_NAME = "aegis_biometric_keystore_prefs";
+    private static final String PREF_WRAPPED_VAULT_KEY = "wrapped_vault_key_b64";
+    private static final String PREF_WRAPPED_IV = "wrapped_vault_key_iv_b64";
+
+    private SharedPreferences getBioPrefs() {
+        return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private void purgeStoredBiometricMaterial() {
+        getBioPrefs().edit().clear().apply();
+        AegisKeystoreCrypto.deleteBiometricKey();
+    }
 
     @PluginMethod
     public void checkBiometricAvailability(PluginCall call) {
@@ -39,7 +60,7 @@ public class AegisBiometricPlugin extends Plugin {
             int canAuth = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
 
             boolean available = (canAuth == BiometricManager.BIOMETRIC_SUCCESS);
-            String reason = "BIOMETRIC_SUCCESS";
+            String reason;
 
             switch (canAuth) {
                 case BiometricManager.BIOMETRIC_SUCCESS:
@@ -62,31 +83,168 @@ public class AegisBiometricPlugin extends Plugin {
 
             ret.put("available", available);
             ret.put("reason", reason);
-            ret.put("biometryType", "biometric");
+            ret.put("biometryType", available ? "biometric" : "none");
             call.resolve(ret);
         } catch (Exception e) {
             Log.e(TAG, "Error checking biometric availability", e);
             ret.put("available", false);
-            ret.put("reason", e.getMessage());
+            ret.put("reason", "UNKNOWN");
             ret.put("biometryType", "none");
             call.resolve(ret);
         }
     }
 
     @PluginMethod
-    public void promptBiometric(PluginCall call) {
+    public void hasBiometricVaultKey(PluginCall call) {
+        SharedPreferences prefs = getBioPrefs();
+        boolean configured = prefs.contains(PREF_WRAPPED_VAULT_KEY) && prefs.contains(PREF_WRAPPED_IV);
+        JSObject ret = new JSObject();
+        ret.put("configured", configured);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void clearBiometricVaultKey(PluginCall call) {
+        purgeStoredBiometricMaterial();
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void wrapSecretWithBiometric(PluginCall call) {
+        String secretBase64 = call.getString("secretBase64");
+        if (secretBase64 == null || secretBase64.isEmpty()) {
+            call.reject("secretBase64 is required");
+            return;
+        }
+
         getActivity().runOnUiThread(() -> {
             try {
                 if (!(getActivity() instanceof FragmentActivity)) {
-                    call.reject("Activity must be a FragmentActivity to display BiometricPrompt");
+                    call.reject("Activity must be a FragmentActivity");
+                    return;
+                }
+
+                Cipher cipher = AegisKeystoreCrypto.initBiometricEncryptCipher();
+                FragmentActivity activity = (FragmentActivity) getActivity();
+                Executor executor = ContextCompat.getMainExecutor(activity);
+
+                String title = call.getString("title", "Enable Biometric Unlock");
+                String subtitle = call.getString("subtitle", "Verify fingerprint or face to seal vault key in Android Keystore");
+                String negativeButtonText = call.getString("negativeButtonText", "Cancel");
+
+                BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(title)
+                        .setSubtitle(subtitle)
+                        .setNegativeButtonText(negativeButtonText)
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        .build();
+
+                BiometricPrompt biometricPrompt = new BiometricPrompt(activity, executor,
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                super.onAuthenticationSucceeded(result);
+                                byte[] rawSecret = null;
+                                try {
+                                    Cipher authCipher = result.getCryptoObject() != null
+                                            ? result.getCryptoObject().getCipher()
+                                            : null;
+                                    if (authCipher == null) {
+                                        call.reject("Hardware CryptoObject missing");
+                                        return;
+                                    }
+
+                                    rawSecret = Base64.decode(secretBase64, Base64.NO_WRAP);
+                                    byte[] encrypted = authCipher.doFinal(rawSecret);
+                                    byte[] iv = authCipher.getIV();
+
+                                    getBioPrefs().edit()
+                                            .putString(PREF_WRAPPED_VAULT_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                                            .putString(PREF_WRAPPED_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                                            .apply();
+
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", true);
+                                    call.resolve(ret);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Failed encrypting vault key under biometric CryptoObject", e);
+                                    purgeStoredBiometricMaterial();
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", false);
+                                    ret.put("error", "Hardware biometric encryption failed");
+                                    call.resolve(ret);
+                                } finally {
+                                    if (rawSecret != null) {
+                                        Arrays.fill(rawSecret, (byte) 0);
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                super.onAuthenticationError(errorCode, errString);
+                                JSObject ret = new JSObject();
+                                ret.put("success", false);
+                                ret.put("error", errString.toString());
+                                ret.put("errorCode", errorCode);
+                                call.resolve(ret);
+                            }
+                        });
+
+                biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(cipher));
+            } catch (Exception e) {
+                Log.e(TAG, "Exception during wrapSecretWithBiometric", e);
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("error", e.getMessage());
+                call.resolve(ret);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void unwrapSecretWithBiometric(PluginCall call) {
+        SharedPreferences prefs = getBioPrefs();
+        String encryptedB64 = prefs.getString(PREF_WRAPPED_VAULT_KEY, null);
+        String ivB64 = prefs.getString(PREF_WRAPPED_IV, null);
+
+        if (encryptedB64 == null || ivB64 == null) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("error", "Biometric unlock is not configured on this device");
+            call.resolve(ret);
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!(getActivity() instanceof FragmentActivity)) {
+                    call.reject("Activity must be a FragmentActivity");
+                    return;
+                }
+
+                byte[] iv = Base64.decode(ivB64, Base64.NO_WRAP);
+                byte[] encryptedBytes = Base64.decode(encryptedB64, Base64.NO_WRAP);
+                Cipher cipher;
+                try {
+                    cipher = AegisKeystoreCrypto.initBiometricDecryptCipher(iv);
+                } catch (KeyPermanentlyInvalidatedException e) {
+                    purgeStoredBiometricMaterial();
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("invalidated", true);
+                    ret.put("error", "Device biometrics changed. Please unlock with your Master Password and re-enable biometrics.");
+                    call.resolve(ret);
                     return;
                 }
 
                 FragmentActivity activity = (FragmentActivity) getActivity();
                 Executor executor = ContextCompat.getMainExecutor(activity);
 
-                String title = call.getString("title", "AegisVault Biometric Unlock");
-                String subtitle = call.getString("subtitle", "Verify your fingerprint or face to proceed");
+                String title = call.getString("title", "AegisVault Unlock");
+                String subtitle = call.getString("subtitle", "Verify fingerprint or face to decrypt your vault");
                 String negativeButtonText = call.getString("negativeButtonText", "Use Master Password");
 
                 BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
@@ -101,36 +259,63 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                                 super.onAuthenticationSucceeded(result);
-                                Log.i(TAG, "Biometric authentication succeeded");
-                                JSObject ret = new JSObject();
-                                ret.put("success", true);
-                                call.resolve(ret);
+                                byte[] decrypted = null;
+                                try {
+                                    Cipher authCipher = result.getCryptoObject() != null
+                                            ? result.getCryptoObject().getCipher()
+                                            : null;
+                                    if (authCipher == null) {
+                                        call.reject("Hardware CryptoObject missing");
+                                        return;
+                                    }
+
+                                    decrypted = authCipher.doFinal(encryptedBytes);
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", true);
+                                    ret.put("secretBase64", Base64.encodeToString(decrypted, Base64.NO_WRAP));
+                                    call.resolve(ret);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Failed decrypting vault key under biometric CryptoObject", e);
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", false);
+                                    ret.put("error", "Biometric key unwrap failed");
+                                    call.resolve(ret);
+                                } finally {
+                                    if (decrypted != null) {
+                                        Arrays.fill(decrypted, (byte) 0);
+                                    }
+                                }
                             }
 
                             @Override
                             public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                                 super.onAuthenticationError(errorCode, errString);
-                                Log.w(TAG, "Biometric error: " + errorCode + " - " + errString);
                                 JSObject ret = new JSObject();
                                 ret.put("success", false);
                                 ret.put("error", errString.toString());
                                 ret.put("errorCode", errorCode);
                                 call.resolve(ret);
                             }
-
-                            @Override
-                            public void onAuthenticationFailed() {
-                                super.onAuthenticationFailed();
-                                Log.d(TAG, "Biometric attempt rejected (wrong finger/face)");
-                            }
                         });
 
-                biometricPrompt.authenticate(promptInfo);
+                biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(cipher));
             } catch (Exception e) {
-                Log.e(TAG, "Exception during promptBiometric", e);
-                call.reject("Biometric prompt error: " + e.getMessage());
+                Log.e(TAG, "Exception during unwrapSecretWithBiometric", e);
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("error", e.getMessage());
+                call.resolve(ret);
             }
         });
+    }
+
+    @PluginMethod
+    public void promptBiometric(PluginCall call) {
+        // Legacy prompt-only method kept fail-closed to prevent UI-only auth bypass
+        JSObject ret = new JSObject();
+        ret.put("success", false);
+        ret.put("error", "Use hardware-bound wrapSecretWithBiometric / unwrapSecretWithBiometric");
+        call.resolve(ret);
     }
 
     @PluginMethod

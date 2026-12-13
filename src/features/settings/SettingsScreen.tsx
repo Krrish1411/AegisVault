@@ -268,13 +268,15 @@ export function SettingsScreen() {
                         {hasBiometric ? 'Active' : 'Disabled'}
                       </Badge>
                       <span className="text-[10px] text-accent font-medium">
-                        {biometricSupported ? '• Hardware Ready' : ''}
+                        {biometricSupported ? '• Hardware Ready' : '• Android Keystore Required'}
                       </span>
                     </div>
                     <p className="text-xs text-text-secondary">
                       {hasBiometric
                         ? 'Hardware-grade biometric unlock active (BIOMETRIC_STRONG). Zero PINs needed.'
-                        : 'Unlock vault with fingerprint or 3D face recognition instead of typing full master password'}
+                        : biometricSupported
+                          ? 'Unlock vault with fingerprint or 3D face recognition instead of typing full master password'
+                          : 'Hardware biometric unlock is available on the native Android app with enrolled biometrics'}
                     </p>
                   </div>
                 </div>
@@ -284,9 +286,14 @@ export function SettingsScreen() {
                     size="sm"
                     variant={hasBiometric ? 'outline' : 'default'}
                     onClick={handleToggleBiometric}
+                    disabled={!hasBiometric && !biometricSupported}
                     className="text-xs shrink-0"
                   >
-                    {hasBiometric ? 'Disable Biometrics' : 'Enable Biometrics'}
+                    {hasBiometric
+                      ? 'Disable Biometrics'
+                      : biometricSupported
+                        ? 'Enable Biometrics'
+                        : 'Android App Required'}
                   </Button>
                 </div>
               </div>
@@ -531,8 +538,13 @@ export function SettingsScreen() {
                       key={item.val}
                       size="sm"
                       variant={autoLockMinutes === item.val ? 'default' : 'outline'}
-                      onClick={() => {
+                      onClick={async () => {
                         setAutoLockMinutes(item.val);
+                        try {
+                          await appVaultService.updateSettings({ autoLockMinutes: item.val });
+                        } catch {
+                          // fallback if locked
+                        }
                         addToast({
                           title: 'Auto-lock updated',
                           description:
@@ -562,8 +574,8 @@ export function SettingsScreen() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
                     { label: '10s', val: 10 },
-                    { label: '20s (Default)', val: 20 },
-                    { label: '30s', val: 30 },
+                    { label: '20s', val: 20 },
+                    { label: '30s (Default)', val: 30 },
                     { label: '60s', val: 60 },
                     { label: 'Never', val: 0 },
                   ].map((item) => (
@@ -571,8 +583,13 @@ export function SettingsScreen() {
                       key={item.val}
                       size="sm"
                       variant={clipboardClearSeconds === item.val ? 'default' : 'outline'}
-                      onClick={() => {
+                      onClick={async () => {
                         setClipboardClearSeconds(item.val);
+                        try {
+                          await appVaultService.updateSettings({ clearClipboardSeconds: item.val });
+                        } catch {
+                          // fallback if locked
+                        }
                         addToast({
                           title: 'Clipboard timeout updated',
                           description:
@@ -604,12 +621,18 @@ export function SettingsScreen() {
                 <input
                   type="checkbox"
                   checked={lockOnVisibilityHidden}
-                  onChange={(e) => {
-                    setLockOnVisibilityHidden(e.target.checked);
+                  onChange={async (e) => {
+                    const enabled = e.target.checked;
+                    setLockOnVisibilityHidden(enabled);
+                    try {
+                      await appVaultService.updateSettings({ lockOnVisibilityHidden: enabled });
+                    } catch {
+                      // fallback if locked
+                    }
                     addToast({
                       title: 'Visibility protection updated',
-                      description: e.target.checked
-                        ? 'Vault will lock immediately when switching tabs.'
+                      description: enabled
+                        ? 'Vault will lock immediately when switching tabs or minimizing.'
                         : 'Tab switch locking disabled.',
                     });
                   }}

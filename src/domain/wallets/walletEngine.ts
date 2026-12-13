@@ -1,5 +1,6 @@
 import { validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
+import { escapeHtml } from '@/lib/security/sanitize';
 
 export type SeedWordCount = 12 | 15 | 18 | 21 | 24;
 
@@ -84,6 +85,7 @@ export function generateEmergencyPrintableHtml(input: {
 <html>
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
   <title>AegisVault — Emergency Cold Recovery Sheet</title>
   <style>
     body { font-family: monospace; padding: 40px; color: #111; max-width: 650px; margin: 0 auto; line-height: 1.5; }
@@ -97,8 +99,8 @@ export function generateEmergencyPrintableHtml(input: {
 <body>
   <div class="header">
     <div class="title">AEGISVAULT — EMERGENCY RECOVERY MATERIAL</div>
-    <div>Record: ${input.title} | Type: ${input.type.toUpperCase()}</div>
-    <div>Generated: ${input.dateCreated}</div>
+    <div>Record: ${escapeHtml(input.title)} | Type: ${escapeHtml(input.type.toUpperCase())}</div>
+    <div>Generated: ${escapeHtml(input.dateCreated)}</div>
   </div>
 
   <div class="warning">
@@ -107,10 +109,10 @@ export function generateEmergencyPrintableHtml(input: {
 
   <div class="secret-box">
     <strong>RECOVERY DATA:</strong><br><br>
-    ${input.secretData}
+    ${escapeHtml(input.secretData)}
   </div>
 
-  ${input.instructions ? `<div><strong>ADDITIONAL INSTRUCTIONS:</strong><br>${input.instructions}</div>` : ''}
+  ${input.instructions ? `<div><strong>ADDITIONAL INSTRUCTIONS:</strong><br>${escapeHtml(input.instructions)}</div>` : ''}
 
   <div class="footer">
     AegisVault Zero-Knowledge Cryptographic Vault • Generated locally on device with zero cloud transmission.

@@ -251,7 +251,7 @@ export function UnlockScreen() {
                       </div>
                       <SecretInput
                         id="device-pin"
-                        placeholder="Enter 4-12 digit PIN..."
+                        placeholder="Enter 6–12 digit PIN…"
                         value={pin}
                         onChange={(e) => {
                           setPin(e.target.value);

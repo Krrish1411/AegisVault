@@ -7,13 +7,20 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.util.Log;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import io.aegisvault.app.security.AegisKeystoreCrypto;
 
 /**
  * High-performance SQLite database helper for AegisVault.
- * Stores 100% encrypted ciphertext containers and index records.
- * Accessible natively by both the app and background AutofillService.
+ * Stores encrypted vault containers, encrypted attachments, and Keystore-encrypted
+ * autofill/captured credentials (zero plaintext secrets at rest).
  */
 public class AegisSqliteHelper extends SQLiteOpenHelper {
 
@@ -36,7 +43,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_ATT_CHECKSUM = "checksum_sha256";
     public static final String COL_ATT_UPDATED_AT = "updated_at";
 
-    // Table: autofill_index (for <5ms native autofill lookups)
+    // Table: autofill_index (secrets AES-GCM encrypted via AndroidKeyStore)
     public static final String TABLE_AUTOFILL = "autofill_index";
     public static final String COL_AUTO_ID = "id";
     public static final String COL_AUTO_DOMAIN = "domain";
@@ -46,7 +53,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_AUTO_ENCRYPTED_SECRET = "encrypted_secret";
     public static final String COL_AUTO_UPDATED_AT = "updated_at";
 
-    // Table: captured_credentials (captured by AutofillService on website form submission)
+    // Table: captured_credentials (passwords AES-GCM encrypted via AndroidKeyStore)
     public static final String TABLE_CAPTURED = "captured_credentials";
     public static final String COL_CAP_ID = "id";
     public static final String COL_CAP_DOMAIN = "domain";
@@ -56,7 +63,16 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_CAP_PASSWORD = "password";
     public static final String COL_CAP_CREATED_AT = "created_at";
 
-    private static final int DATABASE_VERSION = 2;
+    private static final int DATABASE_VERSION = 3;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Set<String> PUBLIC_MULTI_TLDS = new HashSet<>(Arrays.asList(
+            "co.uk", "org.uk", "ac.uk", "gov.uk",
+            "co.in", "org.in", "net.in", "gov.in", "ac.in",
+            "com.au", "net.au", "org.au",
+            "co.jp", "ne.jp", "or.jp",
+            "com.br", "com.mx", "co.za"
+    ));
+
     private static AegisSqliteHelper sInstance;
 
     public static synchronized AegisSqliteHelper getInstance(Context context) {
@@ -127,6 +143,11 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
                     COL_CAP_PASSWORD + " TEXT, " +
                     COL_CAP_CREATED_AT + " INTEGER NOT NULL" +
                     ");");
+        }
+        if (oldVersion < 3) {
+            // Wipe legacy unencrypted autofill & captured records; repopulated encrypted on next unlock
+            db.delete(TABLE_AUTOFILL, null, null);
+            db.delete(TABLE_CAPTURED, null, null);
         }
     }
 
@@ -210,6 +231,16 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         return result;
     }
 
+    public long getTotalAttachmentBytes() {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor cursor = db.rawQuery("SELECT COALESCE(SUM(" + COL_ATT_SIZE + "), 0) FROM " + TABLE_ATTACHMENTS, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getLong(0);
+            }
+        }
+        return 0L;
+    }
+
     // Autofill Index Operations
     public void clearAndSyncAutofillIndex(List<ContentValues> items) {
         SQLiteDatabase db = getWritableDatabase();
@@ -225,56 +256,150 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         }
     }
 
+    /**
+     * Normalizes a host string to lowercase without scheme, www., port, or trailing slash.
+     */
+    public static String normalizeHost(String raw) {
+        if (raw == null) return "";
+        String host = raw.trim().toLowerCase(Locale.ROOT);
+        if (host.startsWith("https://")) host = host.substring(8);
+        if (host.startsWith("http://")) host = host.substring(7);
+        int slashIdx = host.indexOf('/');
+        if (slashIdx != -1) host = host.substring(0, slashIdx);
+        int portIdx = host.indexOf(':');
+        if (portIdx != -1) host = host.substring(0, portIdx);
+        if (host.startsWith("www.")) host = host.substring(4);
+        return host;
+    }
+
+    /**
+     * Builds exact and safe parent domain candidates (never allowing substring spoofing like evil-google.com).
+     */
+    private static List<String> buildCandidateHosts(String rawDomain) {
+        List<String> candidates = new ArrayList<>();
+        String host = normalizeHost(rawDomain);
+        if (host.isEmpty()) return candidates;
+
+        candidates.add(host);
+        String[] parts = host.split("\\.");
+        // Add registrable parent domains (at least 2 labels, excluding known public multi-part TLDs)
+        for (int i = 1; i <= parts.length - 2; i++) {
+            StringBuilder sb = new StringBuilder();
+            for (int j = i; j < parts.length; j++) {
+                if (j > i) sb.append('.');
+                sb.append(parts[j]);
+            }
+            String candidate = sb.toString();
+            if (!PUBLIC_MULTI_TLDS.contains(candidate) && !candidates.contains(candidate)) {
+                candidates.add(candidate);
+            }
+        }
+        return candidates;
+    }
+
+    /**
+     * Strict package + host lookup without wildcard LIKE matching.
+     */
     public Cursor queryAutofillForPackageOrDomain(String packageId, String domain) {
         SQLiteDatabase db = getReadableDatabase();
-        if (domain != null && !domain.isEmpty() && packageId != null && !packageId.isEmpty()) {
-            return db.query(TABLE_AUTOFILL, null,
-                    COL_AUTO_PACKAGE + " = ? OR " + COL_AUTO_DOMAIN + " LIKE ?",
-                    new String[]{packageId, "%" + domain + "%"}, null, null, null);
-        } else if (packageId != null && !packageId.isEmpty()) {
-            return db.query(TABLE_AUTOFILL, null,
-                    COL_AUTO_PACKAGE + " = ?",
-                    new String[]{packageId}, null, null, null);
-        } else if (domain != null && !domain.isEmpty()) {
-            return db.query(TABLE_AUTOFILL, null,
-                    COL_AUTO_DOMAIN + " LIKE ?",
-                    new String[]{"%" + domain + "%"}, null, null, null);
+        List<String> candidateHosts = buildCandidateHosts(domain);
+        boolean hasPkg = packageId != null && !packageId.trim().isEmpty();
+
+        if (!hasPkg && candidateHosts.isEmpty()) {
+            return null;
+        }
+
+        StringBuilder where = new StringBuilder();
+        List<String> args = new ArrayList<>();
+
+        if (hasPkg) {
+            where.append(COL_AUTO_PACKAGE).append(" = ?");
+            args.add(packageId.trim());
+        }
+
+        if (!candidateHosts.isEmpty()) {
+            if (hasPkg) where.append(" OR ");
+            where.append(COL_AUTO_DOMAIN).append(" IN (");
+            for (int i = 0; i < candidateHosts.size(); i++) {
+                if (i > 0) where.append(',');
+                where.append('?');
+                args.add(candidateHosts.get(i));
+            }
+            where.append(')');
+        }
+
+        // Only return metadata columns for the locked FillResponse; secret stays encrypted until auth
+        return db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
+                where.toString(),
+                args.toArray(new String[0]),
+                null,
+                null,
+                null
+        );
+    }
+
+    public AutofillCredentialRecord getAutofillRecordForAuth(String id) {
+        if (id == null || id.isEmpty()) return null;
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor cursor = db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_ID, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_ENCRYPTED_SECRET},
+                COL_AUTO_ID + " = ?",
+                new String[]{id},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                AutofillCredentialRecord rec = new AutofillCredentialRecord();
+                rec.id = cursor.getString(0);
+                rec.domain = cursor.getString(1);
+                rec.packageId = cursor.getString(2);
+                rec.title = cursor.getString(3);
+                rec.username = cursor.getString(4);
+                rec.encryptedSecret = cursor.getString(5);
+                return rec;
+            }
         }
         return null;
     }
 
-    // Captured Credential Operations (Form Submission & Save Pop-Up)
+    public static class AutofillCredentialRecord {
+        public String id;
+        public String domain;
+        public String packageId;
+        public String title;
+        public String username;
+        public String encryptedSecret;
+    }
+
+    // Captured Credential Operations (Encrypted at rest; requires user review inside unlocked vault)
     public void saveCapturedCredential(String domain, String packageId, String title, String username, String password) {
         if ((username == null || username.trim().isEmpty()) && (password == null || password.trim().isEmpty())) {
             return;
         }
         SQLiteDatabase db = getWritableDatabase();
         long now = System.currentTimeMillis();
-        String id = "cap-" + now + "-" + (int)(Math.random() * 10000);
+        byte[] randBytes = new byte[6];
+        SECURE_RANDOM.nextBytes(randBytes);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : randBytes) {
+            hex.append(String.format(Locale.ROOT, "%02x", b));
+        }
+        String id = "cap-" + now + "-" + hex;
 
-        // 1. Insert into captured_credentials table for in-app review
+        String encryptedPassword = AegisKeystoreCrypto.encryptAutofillSecret(password != null ? password : "");
+
         ContentValues capCv = new ContentValues();
         capCv.put(COL_CAP_ID, id);
-        capCv.put(COL_CAP_DOMAIN, domain != null ? domain : "");
+        capCv.put(COL_CAP_DOMAIN, normalizeHost(domain));
         capCv.put(COL_CAP_PACKAGE, packageId != null ? packageId : "");
-        capCv.put(COL_CAP_TITLE, title != null && !title.isEmpty() ? title : (domain != null && !domain.isEmpty() ? domain : "Captured Login"));
+        capCv.put(COL_CAP_TITLE, title != null && !title.isEmpty() ? title : (domain != null && !domain.isEmpty() ? normalizeHost(domain) : "Captured Login"));
         capCv.put(COL_CAP_USERNAME, username != null ? username : "");
-        capCv.put(COL_CAP_PASSWORD, password != null ? password : "");
+        capCv.put(COL_CAP_PASSWORD, encryptedPassword);
         capCv.put(COL_CAP_CREATED_AT, now);
         db.insertWithOnConflict(TABLE_CAPTURED, null, capCv, SQLiteDatabase.CONFLICT_REPLACE);
 
-        // 2. Also insert or update autofill_index so it is immediately autofillable in <5ms
-        ContentValues autoCv = new ContentValues();
-        autoCv.put(COL_AUTO_ID, id);
-        autoCv.put(COL_AUTO_DOMAIN, domain != null ? domain : "");
-        autoCv.put(COL_AUTO_PACKAGE, packageId != null ? packageId : "");
-        autoCv.put(COL_AUTO_TITLE, title != null && !title.isEmpty() ? title : (domain != null && !domain.isEmpty() ? domain : "Captured Login"));
-        autoCv.put(COL_AUTO_USERNAME, username != null ? username : "");
-        autoCv.put(COL_AUTO_ENCRYPTED_SECRET, password != null ? password : "");
-        autoCv.put(COL_AUTO_UPDATED_AT, now);
-        db.insertWithOnConflict(TABLE_AUTOFILL, null, autoCv, SQLiteDatabase.CONFLICT_REPLACE);
-
-        Log.i(TAG, "Saved captured credential for domain: " + domain + ", user: " + username);
+        Log.i(TAG, "Captured credential encrypted and queued for vault owner review");
     }
 
     public Cursor getCapturedCredentials() {

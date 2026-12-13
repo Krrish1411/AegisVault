@@ -1,4 +1,5 @@
 import type { CryptoProvider } from '@/security/crypto/CryptoProvider';
+import { DOMAIN_CONTEXTS } from '@/security/crypto/domain-separation';
 import { ValidationError, VaultCorruptedError } from '@/lib/errors/VaultError';
 
 export const MAX_ATTACHMENT_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB single-file limit
@@ -74,7 +75,8 @@ export async function calculateSha256(data: Uint8Array): Promise<string> {
 }
 
 /**
- * Encrypts an attachment blob using authenticated XChaCha20-Poly1305.
+ * Encrypts an attachment blob using a domain-separated XChaCha20-Poly1305 subkey.
+ * Computes integrity checksum over ciphertext so storage never leaks plaintext fingerprints.
  */
 export async function encryptAttachmentBlob(
   data: Uint8Array,
@@ -83,37 +85,66 @@ export async function encryptAttachmentBlob(
 ): Promise<{ nonce: string; ciphertext: string; checksumSha256: string }> {
   validateAttachmentSize(data.byteLength);
 
-  const checksumSha256 = await calculateSha256(data);
-  const result = cryptoProvider.aeadEncrypt({
-    plaintext: data,
-    key: vaultKey,
+  const attachmentKey = cryptoProvider.deriveSubkey({
+    rootKey: vaultKey,
+    context: DOMAIN_CONTEXTS.ATTACHMENT_ENCRYPTION,
+    length: 32,
+    subkeyId: 2,
   });
 
-  return {
-    nonce: uint8ArrayToBase64(result.nonce),
-    ciphertext: uint8ArrayToBase64(result.ciphertext),
-    checksumSha256,
-  };
+  try {
+    const result = cryptoProvider.aeadEncrypt({
+      plaintext: data,
+      key: attachmentKey,
+    });
+    const checksumSha256 = await calculateSha256(result.ciphertext);
+
+    return {
+      nonce: uint8ArrayToBase64(result.nonce),
+      ciphertext: uint8ArrayToBase64(result.ciphertext),
+      checksumSha256,
+    };
+  } finally {
+    cryptoProvider.memzero(attachmentKey);
+  }
 }
 
 /**
- * Decrypts an authenticated encrypted attachment blob.
+ * Decrypts an authenticated encrypted attachment blob using domain-separated subkey
+ * with compatibility fallback for legacy v1 blobs.
  */
 export async function decryptAttachmentBlob(
   record: { nonce: string; ciphertext: string },
   vaultKey: Uint8Array,
   cryptoProvider: CryptoProvider
 ): Promise<Uint8Array> {
+  const attachmentKey = cryptoProvider.deriveSubkey({
+    rootKey: vaultKey,
+    context: DOMAIN_CONTEXTS.ATTACHMENT_ENCRYPTION,
+    length: 32,
+    subkeyId: 2,
+  });
+
   try {
     const nonceBytes = base64ToUint8Array(record.nonce);
     const ciphertextBytes = base64ToUint8Array(record.ciphertext);
-    return cryptoProvider.aeadDecrypt({
-      ciphertext: ciphertextBytes,
-      nonce: nonceBytes,
-      key: vaultKey,
-    });
+    try {
+      return cryptoProvider.aeadDecrypt({
+        ciphertext: ciphertextBytes,
+        nonce: nonceBytes,
+        key: attachmentKey,
+      });
+    } catch {
+      return cryptoProvider.aeadDecrypt({
+        ciphertext: ciphertextBytes,
+        nonce: nonceBytes,
+        key: vaultKey,
+      });
+    }
   } catch (err) {
     throw new VaultCorruptedError('Failed to decrypt attachment content or checksum mismatch', err);
+  } finally {
+    cryptoProvider.memzero(attachmentKey);
   }
 }
 

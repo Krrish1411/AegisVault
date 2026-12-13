@@ -35,7 +35,7 @@ describe('QuickPinModal UI', () => {
     fireEvent.change(confirmInput, { target: { value: '12' } });
     fireEvent.click(submitBtn);
 
-    expect(await screen.findByText('PIN must be between 4 and 12 digits')).toBeInTheDocument();
+    expect(await screen.findByText('PIN must be between 6 and 12 digits')).toBeInTheDocument();
   });
 
   it('successfully configures Quick PIN and updates state', async () => {
@@ -50,8 +50,8 @@ describe('QuickPinModal UI', () => {
     const confirmInput = screen.getByLabelText(/Confirm Device PIN/i);
     const submitBtn = screen.getByRole('button', { name: /Save PIN/i });
 
-    fireEvent.change(pinInput, { target: { value: '1234' } });
-    fireEvent.change(confirmInput, { target: { value: '1234' } });
+    fireEvent.change(pinInput, { target: { value: '739152' } });
+    fireEvent.change(confirmInput, { target: { value: '739152' } });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {

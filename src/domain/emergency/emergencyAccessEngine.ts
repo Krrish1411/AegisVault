@@ -2,13 +2,16 @@ import { z } from 'zod';
 import { SodiumCryptoProvider, cryptoProvider } from '@/security/crypto/SodiumCryptoProvider';
 import { DEFAULT_ARGON2ID_PARAMS } from '@/security/crypto/vaultCrypto';
 import { uint8ArrayToBase64, base64ToUint8Array } from '@/domain/attachments/attachmentEngine';
+import { escapeHtml } from '@/lib/security/sanitize';
 import {
+  BoundedArgon2KdfSchema,
   VaultItemEnvelopeSchema,
   FORMAT_VERSION,
 } from '@/security/serialization/vaultSerializer';
 import {
   AuthenticationFailedError,
   ImportValidationFailedError,
+  UnsupportedVaultVersionError,
   ValidationError,
 } from '@/lib/errors/VaultError';
 import type { VaultItemEnvelope, EmergencyContact } from '@/domain/vault/types';
@@ -46,13 +49,7 @@ export const EmergencyGrantPackageSchema = z.object({
   accessLevel: z.enum(['full', 'selected']),
   waitPeriodDays: z.number().int().min(0),
   createdAt: z.string(),
-  kdf: z.object({
-    algorithm: z.literal('argon2id'),
-    salt: z.string().min(1),
-    memoryCost: z.number().int().positive(),
-    timeCost: z.number().int().positive(),
-    parallelism: z.number().int().positive(),
-  }),
+  kdf: BoundedArgon2KdfSchema,
   payload: z.object({
     nonce: z.string().min(1),
     ciphertext: z.string().min(1),
@@ -83,6 +80,18 @@ export interface WaitPeriodStatus {
   readonly remainingDays: number;
   readonly requestDate?: string | undefined;
   readonly unlockDate?: string | undefined;
+}
+
+function buildEmergencyAad(
+  pkg: Pick<
+    EmergencyGrantPackage,
+    'formatVersion' | 'aegisEmergencyType' | 'grantId' | 'vaultName' | 'contactEmail' | 'accessLevel' | 'waitPeriodDays' | 'createdAt' | 'kdf'
+  >,
+  crypto: SodiumCryptoProvider
+): Uint8Array {
+  return crypto.fromString(
+    `aegis-emergency-v1|${pkg.formatVersion}|${pkg.aegisEmergencyType}|${pkg.grantId}|${pkg.vaultName}|${pkg.contactEmail}|${pkg.accessLevel}|${pkg.waitPeriodDays}|${pkg.createdAt}|${pkg.kdf.salt}|${pkg.kdf.memoryCost}|${pkg.kdf.timeCost}|${pkg.kdf.parallelism}`
+  );
 }
 
 /**
@@ -170,6 +179,9 @@ export async function createEmergencyGrantPackage(
   await crypto.init();
 
   const salt = crypto.randomBytes(16);
+  const saltB64 = uint8ArrayToBase64(salt);
+  const createdAt = new Date().toISOString();
+
   const derivedKey = await crypto.deriveKeyFromPassword({
     password: cleanPin,
     salt,
@@ -181,39 +193,61 @@ export async function createEmergencyGrantPackage(
     vaultName,
     contactName: contact.name,
     items,
-    exportedAt: new Date().toISOString(),
+    exportedAt: createdAt,
   };
 
   const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
-  const encrypted = crypto.aeadEncrypt({
-    plaintext: payloadBytes,
-    key: derivedKey,
-  });
-
-  const pkg: EmergencyGrantPackage = {
-    formatVersion: FORMAT_VERSION,
-    aegisEmergencyType: 'grant_v1',
-    grantId: contact.id,
-    vaultName,
-    contactName: contact.name,
-    contactEmail: contact.email,
-    accessLevel: contact.accessLevel,
-    waitPeriodDays: contact.waitPeriodDays,
-    createdAt: new Date().toISOString(),
-    kdf: {
-      algorithm: 'argon2id',
-      salt: uint8ArrayToBase64(salt),
+  try {
+    const kdf = {
+      algorithm: 'argon2id' as const,
+      salt: saltB64,
       memoryCost: DEFAULT_ARGON2ID_PARAMS.memoryCost,
       timeCost: DEFAULT_ARGON2ID_PARAMS.timeCost,
       parallelism: DEFAULT_ARGON2ID_PARAMS.parallelism,
-    },
-    payload: {
-      nonce: uint8ArrayToBase64(encrypted.nonce),
-      ciphertext: uint8ArrayToBase64(encrypted.ciphertext),
-    },
-  };
+    };
+    const aad = buildEmergencyAad(
+      {
+        formatVersion: FORMAT_VERSION,
+        aegisEmergencyType: 'grant_v1',
+        grantId: contact.id,
+        vaultName,
+        contactEmail: contact.email,
+        accessLevel: contact.accessLevel,
+        waitPeriodDays: contact.waitPeriodDays,
+        createdAt,
+        kdf,
+      },
+      crypto
+    );
 
-  return JSON.stringify(pkg, null, 2);
+    const encrypted = crypto.aeadEncrypt({
+      plaintext: payloadBytes,
+      key: derivedKey,
+      aad,
+    });
+
+    const pkg: EmergencyGrantPackage = {
+      formatVersion: FORMAT_VERSION,
+      aegisEmergencyType: 'grant_v1',
+      grantId: contact.id,
+      vaultName,
+      contactName: contact.name,
+      contactEmail: contact.email,
+      accessLevel: contact.accessLevel,
+      waitPeriodDays: contact.waitPeriodDays,
+      createdAt,
+      kdf,
+      payload: {
+        nonce: uint8ArrayToBase64(encrypted.nonce),
+        ciphertext: uint8ArrayToBase64(encrypted.ciphertext),
+      },
+    };
+
+    return JSON.stringify(pkg, null, 2);
+  } finally {
+    crypto.memzero(payloadBytes);
+    crypto.memzero(derivedKey);
+  }
 }
 
 /**
@@ -232,6 +266,10 @@ export function inspectEmergencyGrant(grantJson: string): EmergencyGrantPackage 
     throw new ImportValidationFailedError(
       `Invalid emergency grant package schema: ${parseResult.error.issues.map((i) => i.message).join(', ')}`
     );
+  }
+
+  if (parseResult.data.formatVersion > FORMAT_VERSION) {
+    throw new UnsupportedVaultVersionError(parseResult.data.formatVersion);
   }
 
   return parseResult.data;
@@ -290,13 +328,27 @@ export async function unlockEmergencyGrant(
 
   let decryptedBytes: Uint8Array;
   try {
-    decryptedBytes = crypto.aeadDecrypt({
-      ciphertext: base64ToUint8Array(pkg.payload.ciphertext),
-      nonce: base64ToUint8Array(pkg.payload.nonce),
-      key: derivedKey,
-    });
+    const ciphertext = base64ToUint8Array(pkg.payload.ciphertext);
+    const nonce = base64ToUint8Array(pkg.payload.nonce);
+    const aad = buildEmergencyAad(pkg, crypto);
+    try {
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: derivedKey,
+        aad,
+      });
+    } catch {
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: derivedKey,
+      });
+    }
   } catch {
     throw new AuthenticationFailedError('Incorrect Emergency PIN or corrupted grant package.');
+  } finally {
+    crypto.memzero(derivedKey);
   }
 
   let unencrypted: unknown;
@@ -305,6 +357,8 @@ export async function unlockEmergencyGrant(
     unencrypted = JSON.parse(text);
   } catch (err) {
     throw new ImportValidationFailedError('Failed to parse decrypted emergency data', err);
+  } finally {
+    crypto.memzero(decryptedBytes);
   }
 
   const validatedPayload = UnencryptedEmergencyPayloadSchema.safeParse(unencrypted);
@@ -323,23 +377,27 @@ export async function unlockEmergencyGrant(
 
 /**
  * Generates an exportable/printable Emergency Access Beneficiary Certificate.
+ * All interpolated values are escaped and protected by strict CSP.
  */
 export function generateBeneficiaryCertificateHtml(
   contact: EmergencyContact,
   vaultName: string,
   grantJson: string
 ): string {
-  const dateStr = new Date().toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const dateStr = escapeHtml(
+    new Date().toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
+  );
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>AegisVault Emergency Grant Certificate — ${contact.name}</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+  <title>AegisVault Emergency Grant Certificate — ${escapeHtml(contact.name)}</title>
   <style>
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -446,7 +504,7 @@ export function generateBeneficiaryCertificateHtml(
 
   <div class="notice">
     <strong>INSTRUCTIONS FOR BENEFICIARY:</strong><br>
-    You have been designated as a trusted emergency contact for vault <strong>${vaultName}</strong>.
+    You have been designated as a trusted emergency contact for vault <strong>${escapeHtml(vaultName)}</strong>.
     To claim access, open any AegisVault instance, select <strong>Emergency Access</strong>, and enter this grant token along with the secret Emergency PIN provided separately to you.
   </div>
 
@@ -457,27 +515,27 @@ export function generateBeneficiaryCertificateHtml(
     <div class="grid-2">
       <div>
         <div class="field-label">Beneficiary Name</div>
-        <div class="field-value">${contact.name}</div>
+        <div class="field-value">${escapeHtml(contact.name)}</div>
       </div>
       <div>
         <div class="field-label">Beneficiary Email</div>
-        <div class="field-value">${contact.email}</div>
+        <div class="field-value">${escapeHtml(contact.email)}</div>
       </div>
       <div>
         <div class="field-label">Vault Name</div>
-        <div class="field-value">${vaultName}</div>
+        <div class="field-value">${escapeHtml(vaultName)}</div>
       </div>
       <div>
         <div class="field-label">Access Level</div>
-        <div class="field-value" style="text-transform: capitalize;">${contact.accessLevel} Access</div>
+        <div class="field-value" style="text-transform: capitalize;">${escapeHtml(contact.accessLevel)} Access</div>
       </div>
       <div>
         <div class="field-label">Waiting Period</div>
-        <div class="field-value">${contact.waitPeriodDays === 0 ? 'Immediate Access' : `${contact.waitPeriodDays} Days Notice`}</div>
+        <div class="field-value">${contact.waitPeriodDays === 0 ? 'Immediate Access' : `${escapeHtml(contact.waitPeriodDays)} Days Notice`}</div>
       </div>
       <div>
         <div class="field-label">Grant ID</div>
-        <div class="field-value mono">${contact.id}</div>
+        <div class="field-value mono">${escapeHtml(contact.id)}</div>
       </div>
     </div>
   </div>
@@ -485,7 +543,7 @@ export function generateBeneficiaryCertificateHtml(
   <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; color: #475569;">
     Encrypted Grant Data Token
   </div>
-  <div class="token-box">${grantJson}</div>
+  <div class="token-box">${escapeHtml(grantJson)}</div>
 
   <div style="margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 10px; color: #94a3b8; text-align: center;">
     AegisVault Zero-Knowledge Cryptographic Suite • Encrypted with XChaCha20-Poly1305 & Argon2id

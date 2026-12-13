@@ -13,7 +13,7 @@ export interface AutofillIndexItem {
   packageId?: string | undefined;
   title: string;
   username?: string | undefined;
-  encryptedSecret: string;
+  secret: string;
   updatedAt: number;
 }
 
@@ -38,6 +38,7 @@ interface AegisSqlitePluginType {
   readAttachment(options: { id: string }): Promise<EncryptedAttachmentRecord | null>;
   deleteAttachment(options: { id: string }): Promise<{ success: boolean }>;
   listAttachmentIds(): Promise<{ ids: string[] }>;
+  getTotalAttachmentBytes(): Promise<{ totalBytes: number }>;
   syncAutofillIndex(options: { items: AutofillIndexItem[] }): Promise<{ success: boolean; syncedCount: number }>;
   getCapturedCredentials(): Promise<{ credentials: CapturedCredentialRecord[] }>;
   dismissCapturedCredential(options: { id: string }): Promise<{ success: boolean }>;
@@ -293,6 +294,15 @@ export class SqliteVaultRepository implements VaultRepository {
   }
 
   async getTotalAttachmentBytes(): Promise<number> {
+    if (this.isNativeAvailable) {
+      try {
+        const res = await NativeAegisSqlite.getTotalAttachmentBytes();
+        return res.totalBytes ?? 0;
+      } catch {
+        // fallthrough to fallback
+      }
+    }
+
     if (this.fallbackRepo.getTotalAttachmentBytes) {
       return await this.fallbackRepo.getTotalAttachmentBytes();
     }
@@ -300,8 +310,7 @@ export class SqliteVaultRepository implements VaultRepository {
   }
 
   /**
-   * Synchronizes active vault logins and credentials into the native SQLite autofill_index
-   * table so Android AutofillService can query them in <5ms without starting a WebView.
+   * Synchronizes active vault logins into the native AndroidKeyStore-encrypted SQLite autofill_index.
    */
   async syncAutofillIndex(domain: DecryptedVaultDomain): Promise<void> {
     if (!this.isNativeAvailable) return;
@@ -315,11 +324,20 @@ export class SqliteVaultRepository implements VaultRepository {
         if (item.type === 'login' || item.type === 'bank_login' || item.type === 'application' || item.type === 'email') {
           const payload = (item.payload ?? {}) as Partial<LoginPayload>;
           const domainUrl = payload.urls?.[0] ?? '';
-          const cleanDomain = domainUrl
-            .replace(/https?:\/\//, '')
-            .replace(/www\./, '')
-            .split('/')[0]
-            ?.toLowerCase() || '';
+          let cleanDomain = '';
+          if (domainUrl) {
+            try {
+              const normalizedInput = /^https?:\/\//i.test(domainUrl) ? domainUrl : `https://${domainUrl}`;
+              cleanDomain = new URL(normalizedInput).hostname.replace(/^www\./, '').toLowerCase();
+            } catch {
+              cleanDomain = domainUrl
+                .replace(/^https?:\/\//i, '')
+                .replace(/^www\./i, '')
+                .split('/')[0]
+                ?.split(':')[0]
+                ?.toLowerCase() || '';
+            }
+          }
 
           items.push({
             id: item.id,
@@ -327,7 +345,7 @@ export class SqliteVaultRepository implements VaultRepository {
             packageId: (item.payload as Record<string, unknown>).packageId as string | undefined,
             title: item.title,
             username: payload.username,
-            encryptedSecret: payload.password ?? '',
+            secret: payload.password ?? '',
             updatedAt: Date.now(),
           });
         }

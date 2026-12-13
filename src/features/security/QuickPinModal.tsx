@@ -34,8 +34,8 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
     e.preventDefault();
     const cleanPin = pin.trim();
 
-    if (cleanPin.length < 4 || cleanPin.length > 12) {
-      setError('PIN must be between 4 and 12 digits');
+    if (cleanPin.length < 6 || cleanPin.length > 12) {
+      setError('PIN must be between 6 and 12 digits');
       return;
     }
 
@@ -57,7 +57,7 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
 
       addToast({
         title: 'Quick PIN Enabled',
-        description: 'Instant <0.05s device unlock configured. Protected with 3-strike lockout.',
+        description: 'Argon2id device Quick PIN configured with 3-attempt lockout.',
         variant: 'success',
       });
 
@@ -88,12 +88,12 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
       open={open}
       onOpenChange={onOpenChange}
       title={hasExistingPin ? 'Manage Quick Device PIN' : 'Enable Quick Device PIN'}
-      description="Configure a 4-12 digit PIN to decrypt your vault in <0.05s on this device while keeping master encryption intact."
+      description="Configure a 6–12 digit PIN hardened with Argon2id for fast unlock on your personal device."
     >
       <form onSubmit={handleSave} className="space-y-4 pt-2">
         <div className="space-y-1.5">
           <label htmlFor="quick-pin" className="text-xs font-semibold text-ink/75">
-            New Device PIN (4–12 Digits)
+            New Device PIN (6–12 Digits)
           </label>
           <SecretInput
             id="quick-pin"
@@ -102,7 +102,7 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
               setPin(e.target.value);
               if (error) setError(undefined);
             }}
-            placeholder="Enter numeric PIN..."
+            placeholder="Enter 6–12 digit numeric PIN…"
             disabled={isSaving}
             inputMode="numeric"
             pattern="[0-9]*"
@@ -122,7 +122,7 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
               setConfirmPin(e.target.value);
               if (error) setError(undefined);
             }}
-            placeholder="Re-enter numeric PIN..."
+            placeholder="Re-enter numeric PIN…"
             disabled={isSaving}
             inputMode="numeric"
             pattern="[0-9]*"
@@ -134,11 +134,11 @@ export function QuickPinModal({ open, onOpenChange, onPinChanged }: QuickPinModa
         <div className="rounded-xl border border-line bg-surface-subtle p-3 space-y-1.5 text-xs text-text-secondary">
           <div className="flex items-center gap-1.5 font-semibold text-text-primary">
             <ShieldCheck className="h-4 w-4 text-accent shrink-0" />
-            <span>Hardware-Grade Security</span>
+            <span>Argon2id Device Convenience Unlock</span>
           </div>
           <p>
-            Your PIN is fortified with 100,000 rounds of PBKDF2 and XChaCha20-Poly1305.
-            After 3 incorrect attempts, device credentials are automatically purged.
+            Protected with 32 MB Argon2id, XChaCha20-Poly1305, and automatic wipe after 3 failed attempts.
+            For maximum offline resistance on shared computers, prefer your full Master Password.
           </p>
         </div>
 

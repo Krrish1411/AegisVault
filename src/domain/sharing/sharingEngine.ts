@@ -3,12 +3,14 @@ import { SodiumCryptoProvider, cryptoProvider } from '@/security/crypto/SodiumCr
 import { DEFAULT_ARGON2ID_PARAMS } from '@/security/crypto/vaultCrypto';
 import { uint8ArrayToBase64, base64ToUint8Array } from '@/domain/attachments/attachmentEngine';
 import {
+  BoundedArgon2KdfSchema,
   VaultItemEnvelopeSchema,
   FORMAT_VERSION,
 } from '@/security/serialization/vaultSerializer';
 import {
   AuthenticationFailedError,
   ImportValidationFailedError,
+  UnsupportedVaultVersionError,
   ValidationError,
 } from '@/lib/errors/VaultError';
 import type { VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
@@ -38,13 +40,7 @@ export const EncryptedSharingPackageSchema = z.object({
   packageType: z.enum(['full_vault', 'folder', 'items', 'emergency_kit']),
   createdAt: z.string(),
   exportedByRole: z.enum(['owner', 'admin', 'member', 'view_only', 'restricted']),
-  kdf: z.object({
-    algorithm: z.literal('argon2id'),
-    salt: z.string().min(1),
-    memoryCost: z.number().int().positive(),
-    timeCost: z.number().int().positive(),
-    parallelism: z.number().int().positive(),
-  }),
+  kdf: BoundedArgon2KdfSchema,
   payload: z.object({
     nonce: z.string().min(1),
     ciphertext: z.string().min(1),
@@ -71,6 +67,15 @@ const UnencryptedSharingPayloadSchema = z.object({
   exportedAt: z.string(),
 });
 
+function buildSharingAad(
+  pkg: Pick<EncryptedSharingPackage, 'formatVersion' | 'packageType' | 'createdAt' | 'exportedByRole' | 'kdf'>,
+  crypto: SodiumCryptoProvider
+): Uint8Array {
+  return crypto.fromString(
+    `aegis-share-v1|${pkg.formatVersion}|${pkg.packageType}|${pkg.createdAt}|${pkg.exportedByRole}|${pkg.kdf.salt}|${pkg.kdf.memoryCost}|${pkg.kdf.timeCost}|${pkg.kdf.parallelism}`
+  );
+}
+
 /**
  * Creates an encrypted sharing package with custom sharing passphrase (does NOT require master password).
  */
@@ -93,6 +98,11 @@ export async function exportSharingPackage(
   await crypto.init();
 
   const salt = crypto.randomBytes(16);
+  const saltB64 = uint8ArrayToBase64(salt);
+  const createdAt = new Date().toISOString();
+  const packageType = options.packageType ?? 'items';
+  const exportedByRole = options.role ?? 'member';
+
   const derivedKey = await crypto.deriveKeyFromPassword({
     password: cleanPassphrase,
     salt,
@@ -102,34 +112,46 @@ export async function exportSharingPackage(
   const payload: UnencryptedSharingPayload = {
     items,
     folders,
-    exportedAt: new Date().toISOString(),
+    exportedAt: createdAt,
   };
 
   const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
-  const encrypted = crypto.aeadEncrypt({
-    plaintext: payloadBytes,
-    key: derivedKey,
-  });
-
-  const pkg: EncryptedSharingPackage = {
-    formatVersion: FORMAT_VERSION,
-    packageType: options.packageType ?? 'items',
-    createdAt: new Date().toISOString(),
-    exportedByRole: options.role ?? 'member',
-    kdf: {
-      algorithm: 'argon2id',
-      salt: uint8ArrayToBase64(salt),
+  try {
+    const kdf = {
+      algorithm: 'argon2id' as const,
+      salt: saltB64,
       memoryCost: DEFAULT_ARGON2ID_PARAMS.memoryCost,
       timeCost: DEFAULT_ARGON2ID_PARAMS.timeCost,
       parallelism: DEFAULT_ARGON2ID_PARAMS.parallelism,
-    },
-    payload: {
-      nonce: uint8ArrayToBase64(encrypted.nonce),
-      ciphertext: uint8ArrayToBase64(encrypted.ciphertext),
-    },
-  };
+    };
+    const aad = buildSharingAad(
+      { formatVersion: FORMAT_VERSION, packageType, createdAt, exportedByRole, kdf },
+      crypto
+    );
 
-  return JSON.stringify(pkg, null, 2);
+    const encrypted = crypto.aeadEncrypt({
+      plaintext: payloadBytes,
+      key: derivedKey,
+      aad,
+    });
+
+    const pkg: EncryptedSharingPackage = {
+      formatVersion: FORMAT_VERSION,
+      packageType,
+      createdAt,
+      exportedByRole,
+      kdf,
+      payload: {
+        nonce: uint8ArrayToBase64(encrypted.nonce),
+        ciphertext: uint8ArrayToBase64(encrypted.ciphertext),
+      },
+    };
+
+    return JSON.stringify(pkg, null, 2);
+  } finally {
+    crypto.memzero(payloadBytes);
+    crypto.memzero(derivedKey);
+  }
 }
 
 /**
@@ -162,6 +184,10 @@ export async function importSharingPackage(
   }
 
   const pkg = parseResult.data;
+  if (pkg.formatVersion > FORMAT_VERSION) {
+    throw new UnsupportedVaultVersionError(pkg.formatVersion);
+  }
+
   const saltBytes = base64ToUint8Array(pkg.kdf.salt);
 
   const derivedKey = await crypto.deriveKeyFromPassword({
@@ -177,13 +203,27 @@ export async function importSharingPackage(
 
   let decryptedBytes: Uint8Array;
   try {
-    decryptedBytes = crypto.aeadDecrypt({
-      ciphertext: base64ToUint8Array(pkg.payload.ciphertext),
-      nonce: base64ToUint8Array(pkg.payload.nonce),
-      key: derivedKey,
-    });
+    const ciphertext = base64ToUint8Array(pkg.payload.ciphertext);
+    const nonce = base64ToUint8Array(pkg.payload.nonce);
+    const aad = buildSharingAad(pkg, crypto);
+    try {
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: derivedKey,
+        aad,
+      });
+    } catch {
+      decryptedBytes = crypto.aeadDecrypt({
+        ciphertext,
+        nonce,
+        key: derivedKey,
+      });
+    }
   } catch {
     throw new AuthenticationFailedError('Incorrect sharing passphrase or corrupted sharing package');
+  } finally {
+    crypto.memzero(derivedKey);
   }
 
   let unencrypted: unknown;
@@ -192,6 +232,8 @@ export async function importSharingPackage(
     unencrypted = JSON.parse(text);
   } catch (err) {
     throw new ImportValidationFailedError('Failed to parse decrypted sharing payload', err);
+  } finally {
+    crypto.memzero(decryptedBytes);
   }
 
   const validatedPayload = UnencryptedSharingPayloadSchema.safeParse(unencrypted);

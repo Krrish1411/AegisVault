@@ -117,4 +117,20 @@ describe('vaultCrypto Operations', () => {
     expect(domain.items[1]?.title).toBe('GitHub');
     expect((domain.items[1]?.payload as Record<string, string>)['password']).toBe('GitHubSecretToken999');
   });
+
+  it('should reject container metadata tampering (kdf/profile) and unbounded memoryCost DoS', async () => {
+    const { container } = await createEncryptedVault('MyMasterPassword!2026', mockDomain);
+
+    const tamperedTimeCost = {
+      ...container,
+      kdf: { ...container.kdf, timeCost: 3 },
+    };
+    await expect(unlockEncryptedVault('MyMasterPassword!2026', tamperedTimeCost)).rejects.toThrow();
+
+    const dosContainer = {
+      ...container,
+      kdf: { ...container.kdf, memoryCost: 2_000_000_000 },
+    };
+    await expect(unlockEncryptedVault('MyMasterPassword!2026', dosContainer)).rejects.toThrow();
+  });
 });

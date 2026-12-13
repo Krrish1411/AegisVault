@@ -5,7 +5,7 @@ import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { Badge } from '@/ui/primitives/Badge';
 import { upgradeVaultKdfParams } from '@/domain/migration/migrationEngine';
-import { DexieVaultRepository } from '@/storage/indexeddb/DexieVaultRepository';
+import { sqliteVaultRepository } from '@/storage/sqlite/SqliteVaultRepository';
 import { useUiStore } from '@/state/uiStore';
 import type { KdfParams } from '@/security/crypto/types';
 
@@ -33,8 +33,7 @@ export function VaultUpgradeModal({
     setError(null);
 
     try {
-      const repository = new DexieVaultRepository();
-      const container = await repository.read();
+      const container = await sqliteVaultRepository.read();
       if (!container) {
         throw new Error('No encrypted vault container found');
       }
@@ -46,10 +45,12 @@ export function VaultUpgradeModal({
             ? 67108864 // 64 MB
             : 33554432; // 32 MB
 
+      const timeCost = selectedProfile === 'standard' ? 2 : 3;
+
       const newParams: KdfParams = {
         algorithm: 'argon2id',
         memoryCost,
-        timeCost: 3,
+        timeCost,
         parallelism: 1,
       };
 
@@ -59,7 +60,7 @@ export function VaultUpgradeModal({
         newParams
       );
 
-      await repository.replaceAtomically(upgradedContainer);
+      await sqliteVaultRepository.replaceAtomically(upgradedContainer);
 
       addToast({
         title: 'KDF Parameters Upgraded',

@@ -43,4 +43,12 @@ describe('NetworkGuard Policy', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
     expect(networkGuard.hasViolations()).toBe(false);
   });
+
+  it('should also block unauthorized XMLHttpRequest calls', () => {
+    const xhr = new XMLHttpRequest();
+    expect(() => xhr.open('GET', 'https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js')).toThrow(
+      NetworkRestrictedError
+    );
+    expect(networkGuard.hasViolations()).toBe(true);
+  });
 });

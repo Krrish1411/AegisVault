@@ -23,7 +23,7 @@ export function App() {
   // Initialize network guard, theme, and PWA service worker on mount
   React.useEffect(() => {
     networkGuard.install({
-      allowedDomains: ['api.pwnedpasswords.com', 'buymeacoffee.com', 'cdnjs.buymeacoffee.com'],
+      allowedDomains: ['api.pwnedpasswords.com'],
     });
     registerPwaServiceWorker();
     setTheme(theme);

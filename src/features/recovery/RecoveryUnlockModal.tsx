@@ -4,6 +4,7 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { validateRecoveryPhrase, normalizeRecoveryPhrase } from '@/security/crypto/bip39';
+import { validateMasterPassword } from '@/security/crypto/passwordPolicy';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
 
@@ -54,8 +55,9 @@ export function RecoveryUnlockModal({
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('New master password must be at least 8 characters');
+    const validation = validateMasterPassword(newPassword);
+    if (!validation.isValid) {
+      setError(validation.errors[0] || 'New master password must be at least 12 characters with uppercase, lowercase, digit, and symbol.');
       return;
     }
 

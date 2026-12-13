@@ -128,4 +128,47 @@ describe('AppVaultService Phase 3 (Recovery & Encrypted Import/Export)', () => {
     expect(activeVault?.items.map((i) => i.title)).toContain('Service One');
     expect(activeVault?.items.map((i) => i.title)).toContain('Service Two');
   });
+
+  it('should re-encrypt attachments across backups restored into a different vault and verify current password on change', async () => {
+    await service.createVault({
+      vaultName: 'Source Vault',
+      masterPassword: 'SourcePassword123!',
+    });
+
+    const rawSecretFile = new TextEncoder().encode('TOP_SECRET_PASSPORT_PDF_BYTES');
+    const attMeta = await service.addAttachment({
+      filename: 'passport.txt',
+      mediaType: 'text/plain',
+      data: rawSecretFile,
+    });
+
+    const backupJson = await service.exportVault('BackupPassphrase123!');
+
+    // Reset to a brand new vault with a completely different Vault Encryption Key
+    await service.purgeEntireVault();
+    await service.createVault({
+      vaultName: 'Target Vault',
+      masterPassword: 'TargetPassword123!',
+    });
+
+    await service.importVault(backupJson, 'BackupPassphrase123!', 'replace');
+
+    const restored = await service.getDecryptedAttachment(attMeta.id);
+    expect(new TextDecoder().decode(restored.data)).toBe('TOP_SECRET_PASSPORT_PDF_BYTES');
+
+    // Wrong current password must reject password change
+    await expect(
+      service.changeMasterPassword('NewStrongPassword123!', 'WrongCurrent123!')
+    ).rejects.toThrow();
+
+    await service.changeMasterPassword('NewStrongPassword123!', 'TargetPassword123!');
+    await service.lockVault();
+    await service.unlockVault({ masterPassword: 'NewStrongPassword123!' });
+    // Replace mode adopts the imported Source Vault domain with Target Vault's encryption key
+    expect(service.getDecryptedVault()?.metadata.name).toBe('Source Vault');
+
+    // Verify vault settings sync into sessionStore on unlock
+    expect(useSessionStore.getState().lockOnVisibilityHidden).toBe(true);
+    expect(useSessionStore.getState().clipboardClearSeconds).toBe(30);
+  });
 });

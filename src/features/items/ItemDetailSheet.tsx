@@ -42,6 +42,7 @@ import type {
 } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
+import { createSafeAttachmentPreview, type SafeAttachmentPreview } from '@/lib/security/sanitize';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 
@@ -75,6 +76,7 @@ export function ItemDetailSheet({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false);
   const [previewMeta, setPreviewMeta] = React.useState<AttachmentMetadata | null>(null);
+  const [previewKind, setPreviewKind] = React.useState<SafeAttachmentPreview['kind']>('unsupported');
   const [previewBlobUrl, setPreviewBlobUrl] = React.useState<string | null>(null);
   const [previewTextContent, setPreviewTextContent] = React.useState<string | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = React.useState(false);
@@ -310,16 +312,12 @@ export function ItemDetailSheet({
     setPreviewMeta(att);
     try {
       const { data } = await appVaultService.getDecryptedAttachment(att.id);
-      if (
-        att.mediaType.startsWith('text/') ||
-        att.filename.endsWith('.txt') ||
-        att.filename.endsWith('.json') ||
-        att.filename.endsWith('.csv')
-      ) {
-        setPreviewTextContent(new TextDecoder().decode(data));
-      } else {
-        const blob = new Blob([data as unknown as BlobPart], { type: att.mediaType });
-        setPreviewBlobUrl(URL.createObjectURL(blob));
+      const preview = createSafeAttachmentPreview(data, att);
+      setPreviewKind(preview.kind);
+      if (preview.kind === 'text') {
+        setPreviewTextContent(preview.textContent ?? '');
+      } else if (preview.blobUrl) {
+        setPreviewBlobUrl(preview.blobUrl);
       }
     } catch {
       addToast({
@@ -336,6 +334,7 @@ export function ItemDetailSheet({
   const closePreview = () => {
     if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
     setPreviewMeta(null);
+    setPreviewKind('unsupported');
     setPreviewBlobUrl(null);
     setPreviewTextContent(null);
   };
@@ -1544,19 +1543,19 @@ export function ItemDetailSheet({
             <div className="py-12 text-center text-xs text-text-muted font-mono animate-pulse">
               Decrypting and rendering payload...
             </div>
-          ) : previewTextContent !== null ? (
+          ) : previewKind === 'text' && previewTextContent !== null ? (
             <div className="max-h-[60vh] overflow-y-auto rounded-md border border-border bg-surface-subtle p-3 text-xs font-mono text-text-primary whitespace-pre-wrap leading-relaxed">
               {previewTextContent}
             </div>
-          ) : previewBlobUrl && previewMeta?.mediaType.startsWith('image/') ? (
+          ) : previewKind === 'image' && previewBlobUrl ? (
             <div className="flex justify-center max-h-[60vh] overflow-hidden rounded-md border border-border bg-surface-subtle p-2">
               <img
                 src={previewBlobUrl}
-                alt={previewMeta.filename}
+                alt={previewMeta?.filename ?? 'Attachment preview'}
                 className="max-h-[55vh] object-contain rounded"
               />
             </div>
-          ) : previewBlobUrl && (previewMeta?.mediaType === 'application/pdf' || previewMeta?.filename.endsWith('.pdf')) ? (
+          ) : previewKind === 'pdf' && previewBlobUrl ? (
             <div className="h-[60vh] w-full rounded-md border border-border bg-surface-subtle">
               <iframe src={previewBlobUrl} className="w-full h-full rounded-md" title="PDF Preview" />
             </div>

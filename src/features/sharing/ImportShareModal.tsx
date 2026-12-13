@@ -75,9 +75,24 @@ export function ImportShareModal({
     setError(null);
 
     try {
-      // Import items into vault
+      const folderIdMap = new Map<string, string>();
+      for (const folder of decryptedPackage.folders) {
+        const created = await appVaultService.createFolder(folder.name);
+        folderIdMap.set(folder.id, created.id);
+      }
+
+      // Generate fresh local item IDs so external packages never overwrite existing vault entries
       for (const item of decryptedPackage.items) {
-        await appVaultService.saveItem(item);
+        const freshId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? `shared-${crypto.randomUUID()}`
+            : `shared-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        const mappedFolderId = item.folderId ? folderIdMap.get(item.folderId) : undefined;
+        await appVaultService.saveItem({
+          ...item,
+          id: freshId,
+          folderId: mappedFolderId,
+        });
       }
 
       addToast({

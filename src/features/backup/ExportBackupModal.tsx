@@ -33,8 +33,8 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       setError('Please enter a password to encrypt this backup file');
       return;
     }
-    if (password.length < 8) {
-      setError('Backup password must be at least 8 characters');
+    if (password.length < 12) {
+      setError('Backup password must be at least 12 characters for strong offline protection');
       return;
     }
     if (password !== confirmPassword) {

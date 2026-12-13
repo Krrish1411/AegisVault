@@ -39,6 +39,14 @@ Thumbs.db
 .env.test.local
 .env.production.local
 
+# Android release signing keys & local build artifacts (never commit)
+*.keystore
+*.jks
+*.p12
+keystore.properties
+android/keystore.properties
+build-artifacts/
+
 # Scratch notes
 prompt*.txt
 

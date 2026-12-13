@@ -21,6 +21,8 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Input } from '@/ui/primitives/Input';
 import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import { appVaultService } from '@/application/services/AppVaultService';
+import { webClipboard } from '@/platform/web/WebClipboardPort';
+import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { cn } from '@/lib/utils';
 import type {
@@ -50,6 +52,7 @@ export function WalletsScreen() {
   const activeVaultId = useUiStore((s) => s.activeVaultId);
   const vaultRevision = useUiStore((s) => s.vaultRevision);
   const addToast = useUiStore((s) => s.addToast);
+  const clipboardClearSeconds = useSessionStore((s) => s.clipboardClearSeconds);
 
   const loadData = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
@@ -102,12 +105,16 @@ export function WalletsScreen() {
 
   const selectedItem = items.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null;
 
-  const handleCopy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
+  const handleCopy = async (text: string, label: string) => {
+    const clearMs = clipboardClearSeconds > 0 ? clipboardClearSeconds * 1000 : 0;
+    await webClipboard.writeText(text, { autoClearMs: clearMs });
     setCopiedKey(label);
     addToast({
       title: 'Copied to Clipboard',
-      description: `${label} copied securely. Auto-clears in 20s.`,
+      description:
+        clipboardClearSeconds > 0
+          ? `${label} copied securely. Auto-clears in ${clipboardClearSeconds}s.`
+          : `${label} copied to clipboard.`,
       variant: 'default',
     });
     setTimeout(() => setCopiedKey(null), 2000);

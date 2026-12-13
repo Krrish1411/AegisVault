@@ -1,20 +1,23 @@
 import { cryptoProvider } from './SodiumCryptoProvider';
 import { AuthenticationFailedError } from '@/lib/errors/VaultError';
-import { aegisBiometricClient } from '@/lib/native/biometrics';
+import { aegisBiometricClient, isNativeAndroid } from '@/lib/native/biometrics';
 
-const BIOMETRIC_STORAGE_KEY = 'aegisvault_biometric_v1';
-const BIOMETRIC_KEY_STORAGE = 'aegisvault_biometric_key_v1';
+const BIOMETRIC_ENABLED_FLAG_KEY = 'aegisvault_biometric_enabled_v2';
+// Legacy insecure keys to purge from any existing device storage
+const LEGACY_BIOMETRIC_STORAGE_KEY = 'aegisvault_biometric_v1';
+const LEGACY_BIOMETRIC_KEY_STORAGE = 'aegisvault_biometric_key_v1';
 
-export interface StoredBiometricRecord {
-  readonly nonce: string; // Base64
-  readonly wrappedKey: string; // Base64
-  readonly createdAt: string;
+function purgeLegacyLocalStorageBiometrics(): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.removeItem(LEGACY_BIOMETRIC_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_BIOMETRIC_KEY_STORAGE);
 }
 
 /**
- * Checks if biometric unlock is supported and enrolled on the device.
+ * Checks if hardware-backed biometric unlock is supported and enrolled on the device.
  */
 export async function isBiometricSupportedOnDevice(): Promise<boolean> {
+  purgeLegacyLocalStorageBiometrics();
   try {
     const res = await aegisBiometricClient.checkBiometricAvailability();
     return res.available;
@@ -24,117 +27,93 @@ export async function isBiometricSupportedOnDevice(): Promise<boolean> {
 }
 
 /**
- * Checks if biometric unlock is currently enabled and configured for this vault.
+ * Checks if hardware-backed biometric unlock is currently enabled on this device.
+ * Stores only a non-sensitive boolean indicator; actual wrapped key material lives in AndroidKeyStore.
  */
 export function hasBiometricUnlock(): boolean {
+  purgeLegacyLocalStorageBiometrics();
   if (typeof localStorage === 'undefined') return false;
   try {
-    const record = localStorage.getItem(BIOMETRIC_STORAGE_KEY);
-    const key = localStorage.getItem(BIOMETRIC_KEY_STORAGE);
-    return Boolean(record && key);
+    return localStorage.getItem(BIOMETRIC_ENABLED_FLAG_KEY) === '1';
   } catch {
     return false;
   }
 }
 
 /**
- * Sets up pure biometric unlock (Fingerprint / Face ID, zero PIN).
- * Uses hardware-prompted biometric verification before wrapping the vault key.
+ * Sets up hardware-backed biometric unlock (AndroidKeyStore + BiometricPrompt.CryptoObject).
+ * Never persists raw wrapping keys or wrapped vault keys in WebView localStorage.
  */
 export async function setupBiometricUnlock(vaultKey: Uint8Array): Promise<void> {
-  // First, verify the user's biometrics
-  const promptRes = await aegisBiometricClient.promptBiometric({
-    title: 'Enable Biometric Unlock',
-    subtitle: 'Touch sensor or look at camera to verify your identity',
-    negativeButtonText: 'Cancel',
-  });
+  purgeLegacyLocalStorageBiometrics();
 
-  if (!promptRes.success) {
-    throw new AuthenticationFailedError(promptRes.error || 'Biometric verification failed');
+  const availability = await aegisBiometricClient.checkBiometricAvailability();
+  if (!availability.available) {
+    throw new AuthenticationFailedError(
+      isNativeAndroid()
+        ? 'Hardware biometrics (BIOMETRIC_STRONG) are not available or enrolled on this device.'
+        : 'Biometric unlock is only supported on native Android with hardware Keystore protection.'
+    );
   }
 
   await cryptoProvider.init();
+  const secretBase64 = cryptoProvider.toBase64(vaultKey);
 
-  // Generate a dedicated 256-bit device-local wrapping key
-  const deviceKey = cryptoProvider.randomBytes(32);
-
-  const encResult = cryptoProvider.aeadEncrypt({
-    plaintext: vaultKey,
-    key: deviceKey,
+  const wrapRes = await aegisBiometricClient.wrapSecretWithBiometric({
+    secretBase64,
+    title: 'Enable Biometric Unlock',
+    subtitle: 'Verify fingerprint or face to seal vault key in Android Keystore',
+    negativeButtonText: 'Cancel',
   });
 
-  const record: StoredBiometricRecord = {
-    nonce: cryptoProvider.toBase64(encResult.nonce),
-    wrappedKey: cryptoProvider.toBase64(encResult.ciphertext),
-    createdAt: new Date().toISOString(),
-  };
-
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(BIOMETRIC_STORAGE_KEY, JSON.stringify(record));
-    localStorage.setItem(BIOMETRIC_KEY_STORAGE, cryptoProvider.toBase64(deviceKey));
+  if (!wrapRes.success) {
+    throw new AuthenticationFailedError(wrapRes.error || 'Biometric verification failed');
   }
 
-  // Zero memory
-  cryptoProvider.memzero(deviceKey);
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(BIOMETRIC_ENABLED_FLAG_KEY, '1');
+  }
 }
 
 /**
- * Unlocks the vault using pure hardware biometrics (Fingerprint / Face ID).
- * Prompts user for biometrics, unwraps the vault key, and zeros ephemeral memory.
+ * Unlocks the vault using hardware-backed AndroidKeyStore biometrics.
+ * Unwraps the Vault Encryption Key natively inside BiometricPrompt.CryptoObject.
  */
 export async function unlockWithBiometric(): Promise<Uint8Array> {
-  if (typeof localStorage === 'undefined') {
-    throw new AuthenticationFailedError('Local storage unavailable');
-  }
+  purgeLegacyLocalStorageBiometrics();
 
-  const rawRecord = localStorage.getItem(BIOMETRIC_STORAGE_KEY);
-  const rawKey = localStorage.getItem(BIOMETRIC_KEY_STORAGE);
-
-  if (!rawRecord || !rawKey) {
+  if (!hasBiometricUnlock()) {
     throw new AuthenticationFailedError('Biometric unlock is not enabled on this device');
   }
 
-  // Prompt native biometrics (Fingerprint / Face ID only, no PIN)
-  const promptRes = await aegisBiometricClient.promptBiometric({
+  const unwrapRes = await aegisBiometricClient.unwrapSecretWithBiometric({
     title: 'AegisVault Unlock',
     subtitle: 'Verify fingerprint or face to decrypt your vault',
     negativeButtonText: 'Use Master Password',
   });
 
-  if (!promptRes.success) {
-    throw new AuthenticationFailedError(promptRes.error || 'Biometric authentication was canceled');
+  if (!unwrapRes.success || !unwrapRes.secretBase64) {
+    if (unwrapRes.invalidated) {
+      clearBiometricUnlock();
+    }
+    throw new AuthenticationFailedError(
+      unwrapRes.error || 'Biometric authentication failed or was canceled'
+    );
   }
 
   await cryptoProvider.init();
-
-  const record = JSON.parse(rawRecord) as StoredBiometricRecord;
-  const deviceKey = cryptoProvider.fromBase64(rawKey);
-  const nonce = cryptoProvider.fromBase64(record.nonce);
-  const wrappedKey = cryptoProvider.fromBase64(record.wrappedKey);
-
-  let vaultKey: Uint8Array;
-  try {
-    vaultKey = cryptoProvider.aeadDecrypt({
-      ciphertext: wrappedKey,
-      nonce,
-      key: deviceKey,
-    });
-  } catch (err) {
-    clearBiometricUnlock();
-    throw new AuthenticationFailedError('Failed to unwrap vault key with biometric credentials', err);
-  } finally {
-    cryptoProvider.memzero(deviceKey);
-  }
-
-  return vaultKey;
+  return cryptoProvider.fromBase64(unwrapRes.secretBase64);
 }
 
 /**
- * Disables and purges biometric unlock credentials from this device.
+ * Disables and purges biometric unlock credentials from both native Keystore and localStorage.
  */
 export function clearBiometricUnlock(): void {
+  purgeLegacyLocalStorageBiometrics();
   if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem(BIOMETRIC_STORAGE_KEY);
-    localStorage.removeItem(BIOMETRIC_KEY_STORAGE);
+    localStorage.removeItem(BIOMETRIC_ENABLED_FLAG_KEY);
   }
+  void aegisBiometricClient.clearBiometricVaultKey().catch(() => {
+    // Best-effort native cleanup
+  });
 }

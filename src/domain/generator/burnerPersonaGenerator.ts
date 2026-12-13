@@ -1,4 +1,5 @@
 import type { AddressPayload } from '@/domain/vault/types';
+import { getSecureRandomInt } from './secretGenerator';
 
 const FIRST_NAMES = [
   'Alex',
@@ -148,14 +149,14 @@ const PURPOSES = [
 ];
 
 function getRandomElement<T>(array: readonly T[]): T {
-  const index = Math.floor(Math.random() * array.length);
+  const index = getSecureRandomInt(array.length);
   return array[index] as T;
 }
 
 function getRandomDigits(length: number): string {
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += Math.floor(Math.random() * 10).toString();
+    result += getSecureRandomInt(10).toString();
   }
   return result;
 }
@@ -164,7 +165,7 @@ function getRandomAlpha(length: number): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += chars[Math.floor(Math.random() * chars.length)];
+    result += chars[getSecureRandomInt(chars.length)];
   }
   return result;
 }

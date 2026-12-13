@@ -16,6 +16,6 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: 'esnext',
-    sourcemap: true,
+    sourcemap: mode === 'development',
   },
 }));

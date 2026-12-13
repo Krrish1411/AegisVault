@@ -4,6 +4,7 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { generateEmergencyKitHtml } from '@/domain/emergency/emergencyKit';
+import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
 import { appVaultService } from '@/application/services/AppVaultService';
 import type { VaultItemEnvelope } from '@/domain/vault/types';
 
@@ -73,16 +74,7 @@ export function EmergencyKitModal({
       selectedItems,
     });
 
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.open();
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 500);
-    }
+    openPrintableHtmlSafely(html);
   };
 
   return (

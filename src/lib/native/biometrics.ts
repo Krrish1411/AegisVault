@@ -12,6 +12,14 @@ export interface BiometricPromptResult {
   errorCode?: number;
 }
 
+export interface BiometricUnwrapResult {
+  success: boolean;
+  secretBase64?: string;
+  invalidated?: boolean;
+  error?: string;
+  errorCode?: number;
+}
+
 export interface AutofillStatusResult {
   supported: boolean;
   enabled: boolean;
@@ -19,11 +27,19 @@ export interface AutofillStatusResult {
 
 export interface AegisBiometricPluginInterface {
   checkBiometricAvailability(): Promise<BiometricAvailabilityResult>;
-  promptBiometric(options?: {
+  hasBiometricVaultKey(): Promise<{ configured: boolean }>;
+  clearBiometricVaultKey(): Promise<{ success: boolean }>;
+  wrapSecretWithBiometric(options: {
+    secretBase64: string;
     title?: string;
     subtitle?: string;
     negativeButtonText?: string;
   }): Promise<BiometricPromptResult>;
+  unwrapSecretWithBiometric(options?: {
+    title?: string;
+    subtitle?: string;
+    negativeButtonText?: string;
+  }): Promise<BiometricUnwrapResult>;
   checkAutofillStatus(): Promise<AutofillStatusResult>;
   openAutofillSettings(): Promise<{ success: boolean }>;
 }
@@ -31,22 +47,30 @@ export interface AegisBiometricPluginInterface {
 export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('AegisBiometric', {
   web: {
     async checkBiometricAvailability() {
-      if (typeof window !== 'undefined' && window.PublicKeyCredential) {
-        try {
-          const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-          return {
-            available,
-            reason: available ? 'AVAILABLE' : 'NO_HARDWARE',
-            biometryType: 'biometric',
-          };
-        } catch {
-          return { available: false, reason: 'NOT_SUPPORTED', biometryType: 'none' };
-        }
-      }
-      return { available: false, reason: 'NO_HARDWARE', biometryType: 'none' };
+      // Standard browser environments lack hardware-bound AndroidKeyStore CryptoObject wrapping.
+      return {
+        available: false,
+        reason: 'NATIVE_REQUIRED',
+        biometryType: 'none',
+      };
     },
-    async promptBiometric() {
+    async hasBiometricVaultKey() {
+      return { configured: false };
+    },
+    async clearBiometricVaultKey() {
       return { success: true };
+    },
+    async wrapSecretWithBiometric() {
+      return {
+        success: false,
+        error: 'Hardware biometric unlock requires the native Android app.',
+      };
+    },
+    async unwrapSecretWithBiometric() {
+      return {
+        success: false,
+        error: 'Hardware biometric unlock requires the native Android app.',
+      };
     },
     async checkAutofillStatus() {
       return { supported: false, enabled: false };
@@ -61,12 +85,26 @@ export const aegisBiometricClient = {
   checkBiometricAvailability: async (): Promise<BiometricAvailabilityResult> => {
     return await AegisBiometric.checkBiometricAvailability();
   },
-  promptBiometric: async (options?: {
+  hasBiometricVaultKey: async (): Promise<{ configured: boolean }> => {
+    return await AegisBiometric.hasBiometricVaultKey();
+  },
+  clearBiometricVaultKey: async (): Promise<{ success: boolean }> => {
+    return await AegisBiometric.clearBiometricVaultKey();
+  },
+  wrapSecretWithBiometric: async (options: {
+    secretBase64: string;
     title?: string;
     subtitle?: string;
     negativeButtonText?: string;
   }): Promise<BiometricPromptResult> => {
-    return await AegisBiometric.promptBiometric(options);
+    return await AegisBiometric.wrapSecretWithBiometric(options);
+  },
+  unwrapSecretWithBiometric: async (options?: {
+    title?: string;
+    subtitle?: string;
+    negativeButtonText?: string;
+  }): Promise<BiometricUnwrapResult> => {
+    return await AegisBiometric.unwrapSecretWithBiometric(options);
   },
   checkAutofillStatus: async (): Promise<AutofillStatusResult> => {
     return await AegisBiometric.checkAutofillStatus();
