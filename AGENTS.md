@@ -9,6 +9,19 @@
   4. Update `memory/PROJECT_MAP.md` or `memory/DECISIONS.md` only if file connections, stack, or key decisions changed.
 - End your reply with a 1-line confirmation: "Memory synced: [list updated memory files]."
 
+## Token & Execution Discipline
+
+- Work **one phase or one tightly scoped task at a time** — never refactor unrelated files.
+- Prefer surgical diffs over full-file rewrites. Keep `memory/*.md` dense and compact (no prose logs).
+- After edits, run `npm run typecheck && npm run lint && npm test` (and `npm run build` for bundle/routing changes).
+- **8 GB RAM Linux PC rule**: NEVER run local Gradle/Android APK builds (`./gradlew`, `npx cap run android`). Android builds run ONLY via GitHub Actions (`.github/workflows/android-build.yml`).
+
+## Core Security & UI Rules
+
+- **Zero-knowledge & offline-first**: Never add telemetry, analytics, CDNs, Google Fonts links, or external network calls outside `networkGuard.ts` (only HIBP k-Anonymity prefix requests allowed).
+- **Crypto discipline**: Use `libsodium-wrappers-sumo` (`XChaCha20-Poly1305`, `Argon2id`, `BLAKE2b`) and Web Crypto `crypto.getRandomValues` / `crypto.randomUUID`. Never use `Math.random()`, `localStorage` for secrets/keys, or silent AAD fallbacks on `v2+`.
+- **UI & Accessibility**: Every interactive element needs accessible labels (`aria-label` on icon buttons), visible `:focus-visible` rings, semantic `<button>`/`<a href>`, `prefers-reduced-motion` support, `tabular-nums` for TOTP/counts/cards, and semantic theme tokens (`--accent-*`, never hardcoded `pine` green or CSS `zoom`).
+
 ---
 
 # UI & Accessibility Guidelines

@@ -1,23 +1,23 @@
-# AegisVault — Current State
+# AegisVault — Current State & v1.0 Release Roadmap
 
-## Status (Verified 2026-12-14)
-- **Git Branch / Head**: `main` at `c9bf64d` (synced with `origin/main`; latest release tag `v1.0.0-beta`).
-- **Typecheck (`npm run typecheck`)**: Passing (0 errors).
-- **Linter (`npm run lint`)**: Passing (0 warnings).
-- **Unit & Integration Tests (`npm test`)**: Passing — **51 / 51 test files, 219 / 219 tests pass**.
-- **Production Web Build (`npm run build`)**: Passing (`dist/assets/index-CMHWweRO.js` ~1,714.35 kB / 513.62 kB gzipped).
-- **Done Recently**:
-  - Commit `c9bf64d`: Comprehensive security hardening across Android Keystore (`AegisKeystoreCrypto`), biometric-gated Autofill (`AutofillAuthActivity`), encrypted SQLite v3 autofill/captured tables, Web CSP/XSS sanitization (`sanitize.ts`), crypto AAD/domain-separated subkeys/bounded Argon2id KDF, and Argon2id Quick PIN v2.
-  - Commit `cbd3506`: Removed synthetic email aliases; added Android `SaveInfo` credential capture, inline autofill password generator dataset, and `CapturedCredentialsBanner.tsx`.
-  - Deep-audited the entire repository (all `src/`, `android/`, `.github/`, and config files) and populated comprehensive `memory/` files and `AGENTS.md`.
+## Verified Baseline
+- **Repo**: `krrish1411/AegisVault` (`v0.1.0`, tag `v1.0.0-beta`, code HEAD `c9bf64d` + memory/AGENTS setup `8b65a5b`).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 51/51 files, 219/219 passing | `build` passes (`~1.71 MB` single JS bundle — needs splitting).
+- **Stray / Dead Items to Remove (Phase 0)**: Root `AGENTS 2.md` duplicate, dead `src/security/crypto/kdf.ts`, unused `ImportExternalModal` mount inside `AppShell.tsx` (keep the one used in `SettingsScreen.tsx`).
 
-## Known Issues & Tech Debt
-1. **Large Single JS Bundle**: `npm run build` warns about a >500 kB chunk (`~1.71 MB` minified) because feature screens and libsodium are bundled together.
-2. **Stubbed Web Workers**: `src/workers/crypto.worker.ts` and `src/workers/securityScan.worker.ts` are placeholders; Argon2id key derivation and security scans run on the main thread.
-3. **Missing PWA Service Worker File**: `src/platform/pwa/pwaService.ts` registers `/sw.js`, which is not yet present in `public/` (catches silently and falls back offline).
-4. **Stale E2E Spec & Minor Docs Drift**: `e2e/app.spec.ts` still tests old unauthenticated `/welcome` -> `/dashboard` and `/settings` flows incompatible with `ProtectedRoute` + `CreateVaultModal`; `PROGRESS.md` Section 9 does not yet log `c9bf64d`, and `.github/workflows/android-build.yml` release notes still mention removed DuckDuckGo aliases.
+## Known Security & Bug Debt (Audited Pass #1 & #2)
+- **Critical Security**: `AegisKeystoreCrypto` (`setUserAuthenticationRequired(false)` on `AUTOFILL_KEY_ALIAS` + no `CryptoObject` in `AutofillAuthActivity`), `deviceAuth.ts` Quick PIN in `localStorage` (offline brute-forceable), `emergencyAccessEngine.ts` 6-char PIN + client-side `waitPeriodDays`, `SodiumCryptoProvider.ts` `toSodiumBytes()`/`memzero()` copy-only buffer leak, unrevoked attachment `blob:` URLs & no `BroadcastChannel`/`pagehide` lock in `AppVaultService.ts`, missing Step-Up Master Password re-auth, `Math.random()` `vaultId`, unconditional no-AAD fallback, `timeCost: 2` vs `WelcomeScreen` claiming 3, 8-char sharing passphrase, `WebClipboardPort` plaintext RAM cache & missing Android 13+ `EXTRA_IS_SENSITIVE`.
+- **Bugs & UX Debt**: Stub `crypto.worker.ts`/`securityScan.worker.ts`, missing `public/sw.js`, Android WebView `blob:` export failure, fresh-device import/restore gap, `syncAutofillIndex` only indexing `urls[0]`, missing Android 11+ `InlinePresentation` & browser allowlist, `App.tsx` reinstalling guards on theme change, `UnlockScreen` `zoom: 1.15` + leaked demo button + fake `<0.05s` copy, hardcoded `pine` green, unloaded fonts, unused `ImportExternalModal` state in `AppShell.tsx`, fake `150+` search placeholder, stale `e2e/app.spec.ts`, stale `PROGRESS.md` & Android release notes, and deprecated `v1SigningEnabled`.
 
-## Next 3 Priorities
-1. **Route Code-Splitting**: Lazy-load heavy feature screens in `src/app/router.tsx` (and tune Vite manual chunks) to cut initial bundle size below 500 kB per chunk.
-2. **Off-Thread Workers & E2E Alignment**: Wire real Argon2id/security scanning into `src/workers/` (or update `e2e/app.spec.ts` to match the current `CreateVaultModal` + `ProtectedRoute` flows) and verify cleanly.
-3. **Next Roadmap Feature (`PENDING_FEATURES.md`)**: Implement Scheduled Encrypted Auto-Backups (OPFS / File System Access API) or WebAuthn Passkey vault items.
+## 6-Phase v1.0 Release Roadmap
+- **Phase 0 (Cleanup & Hygiene)** `[NEXT]`: Delete `AGENTS 2.md`, dead `kdf.ts`, unused `ImportExternalModal` mount in `AppShell.tsx`, fix `App.tsx` effect deps, fix `Math.random()` `vaultId`, clean stale Android release notes & `v1SigningEnabled`.
+- **Phase 1 (Crypto, Memory & Session Hardening)**: Fix `SodiumCryptoProvider` in-place `memzero`, real Web Worker Argon2id (`64 MB`, `t=3`) + security scan worker, strict AAD (`v1`-only fallback), Step-Up Master Password re-auth, `BroadcastChannel` + `pagehide` lock + `blob:` URL revocation, remove/harden `localStorage` Quick PIN, strengthen sharing/emergency secrets, hash-based `WebClipboardPort` + Android 13+ `EXTRA_IS_SENSITIVE`.
+- **Phase 2 (Android Native & Autofill v1.0)**: Hardware-backed `setUserAuthenticationRequired(true)` + `BiometricPrompt.CryptoObject`, index all URLs in `syncAutofillIndex`, Android 11+ `InlinePresentation` + transparent `AutofillAuthActivity` + browser package allowlist, Capacitor native export/share & fresh-device `.aegisvault` restore.
+- **Phase 3 (Performance & Offline PWA)**: Route lazy-splitting + Vite `manualChunks` (`<350 KB` initial chunk), self-hosted WOFF2 fonts (`Plus Jakarta Sans` + `JetBrains Mono`), real offline-first `public/sw.js`.
+- **Phase 4 (Cognitive UI/UX Redesign)**: Redesign `WelcomeScreen`, `UnlockScreen` (remove `zoom: 1.15`, demo leak, fake copy), `AppShell`/`MobileBottomNav` semantic `--accent-*` tokens, unified button/card hierarchy, honest search placeholder, and align `e2e/app.spec.ts`.
+- **Phase 5 (Ecosystem & Release)**: WXT MV3 browser extension (`extension/`), Tauri v2 desktop wrapper (`src-tauri/`), Zero-Knowledge BYO Sync (Local Wi-Fi QR / WebDAV / Google Drive AppData encrypted blob), final security audit & `v1.0.0` GitHub Actions release.
+
+## Exact First 3 Tasks (Phase 0)
+1. Delete stray `AGENTS 2.md`, dead `src/security/crypto/kdf.ts` (verify zero imports), and unused `ImportExternalModal` mount/state in `src/ui/layout/AppShell.tsx` (preserving `SettingsScreen.tsx`'s import modal).
+2. Fix `src/app/App.tsx` so `networkGuard` and PWA registration run once on mount (not re-triggered on theme changes), and replace `Math.random()` in `AppVaultService.ts` (`vaultId`) with `crypto.randomUUID()`.
+3. Clean up `android/app/build.gradle` (remove deprecated `v1SigningEnabled`) and replace stale DuckDuckGo release notes in `.github/workflows/android-build.yml`, then run `npm run typecheck && npm run lint && npm test`.
