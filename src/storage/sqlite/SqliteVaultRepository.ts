@@ -55,22 +55,55 @@ export interface CapturedCredentialRecord {
   createdAt: number;
 }
 
-const NativeAegisSqlite = registerPlugin<AegisSqlitePluginType>('AegisSqlite');
+export const NativeAegisSqlite = registerPlugin<AegisSqlitePluginType>('AegisSqlite');
 
 /**
  * Universal SQLite Vault Repository.
  * Direct native SQLite disk access in Android APK & Electron,
  * paired with zero-data-loss automatic migration from legacy storage.
  */
+export function extractCleanHostnames(urls?: readonly string[]): string[] {
+  if (!urls || urls.length === 0) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const rawUrl of urls) {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) continue;
+    let cleanDomain = '';
+    try {
+      const normalizedInput = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      cleanDomain = new URL(normalizedInput).hostname.replace(/^www\./, '').toLowerCase();
+    } catch {
+      cleanDomain =
+        trimmed
+          .replace(/^https?:\/\//i, '')
+          .replace(/^www\./i, '')
+          .split('/')[0]
+          ?.split(':')[0]
+          ?.toLowerCase() || '';
+    }
+    if (cleanDomain && !seen.has(cleanDomain)) {
+      seen.add(cleanDomain);
+      result.push(cleanDomain);
+    }
+  }
+  return result;
+}
+
 export class SqliteVaultRepository implements VaultRepository {
   private readonly recordId = 'primary_vault';
   private fallbackRepo: DexieVaultRepository;
   private isNativeAvailable: boolean;
+  private nativePlugin: AegisSqlitePluginType;
   private migrationAttempted = false;
 
-  constructor(fallbackRepo?: DexieVaultRepository) {
+  constructor(fallbackRepo?: DexieVaultRepository, nativePlugin?: AegisSqlitePluginType) {
     this.fallbackRepo = fallbackRepo ?? new DexieVaultRepository();
-    this.isNativeAvailable = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('AegisSqlite');
+    this.nativePlugin = nativePlugin ?? NativeAegisSqlite;
+    this.isNativeAvailable =
+      Boolean(nativePlugin) ||
+      (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('AegisSqlite'));
   }
 
   private async tryLegacyMigration(): Promise<void> {
@@ -323,35 +356,37 @@ export class SqliteVaultRepository implements VaultRepository {
 
         if (item.type === 'login' || item.type === 'bank_login' || item.type === 'application' || item.type === 'email') {
           const payload = (item.payload ?? {}) as Partial<LoginPayload>;
-          const domainUrl = payload.urls?.[0] ?? '';
-          let cleanDomain = '';
-          if (domainUrl) {
-            try {
-              const normalizedInput = /^https?:\/\//i.test(domainUrl) ? domainUrl : `https://${domainUrl}`;
-              cleanDomain = new URL(normalizedInput).hostname.replace(/^www\./, '').toLowerCase();
-            } catch {
-              cleanDomain = domainUrl
-                .replace(/^https?:\/\//i, '')
-                .replace(/^www\./i, '')
-                .split('/')[0]
-                ?.split(':')[0]
-                ?.toLowerCase() || '';
-            }
-          }
+          const hostnames = extractCleanHostnames(payload.urls);
+          const packageId = (item.payload as Record<string, unknown>).packageId as string | undefined;
+          const now = Date.now();
 
-          items.push({
-            id: item.id,
-            domain: cleanDomain,
-            packageId: (item.payload as Record<string, unknown>).packageId as string | undefined,
-            title: item.title,
-            username: payload.username,
-            secret: payload.password ?? '',
-            updatedAt: Date.now(),
-          });
+          if (hostnames.length > 0) {
+            hostnames.forEach((cleanDomain, idx) => {
+              items.push({
+                id: `${item.id}::${idx}`,
+                domain: cleanDomain,
+                packageId,
+                title: item.title,
+                username: payload.username,
+                secret: payload.password ?? '',
+                updatedAt: now,
+              });
+            });
+          } else {
+            items.push({
+              id: item.id,
+              domain: '',
+              packageId,
+              title: item.title,
+              username: payload.username,
+              secret: payload.password ?? '',
+              updatedAt: now,
+            });
+          }
         }
       }
 
-      await NativeAegisSqlite.syncAutofillIndex({ items });
+      await this.nativePlugin.syncAutofillIndex({ items });
       logger.debug('Autofill index synced to native SQLite database', {
         component: 'SqliteVaultRepository',
         count: items.length,

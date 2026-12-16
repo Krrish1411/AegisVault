@@ -181,3 +181,8 @@ Concise rules for building accessible, fast, delightful UIs. Use MUST/SHOULD/NEV
 - MUST: Increase contrast on `:hover`/`:active`/`:focus`
 - SHOULD: Match browser UI to bg
 - SHOULD: Avoid dark color gradient banding (use background images when needed)
+
+
+- **CI Minute Budget Rule**: NEVER run local Gradle (`./gradlew`) or Rust/Tauri (`cargo build`) on this 8 GB RAM PC.
+- **GitHub Actions Efficiency**: Heavy Android & Tauri workflows MUST trigger ONLY on `v*` tags or `workflow_dispatch` (never on normal `push`), MUST depend on a fast `preflight` job (`typecheck + lint + test + vite build`), MUST cache npm/Gradle/Rust, and MUST skip `macos-latest` unless explicitly requested.
+- **Zero-Broken-Push Rule**: Always verify Java/Rust syntax carefully and pass `npm run typecheck && npm run lint && npm test && npm run build` locally before recommending a push or tag.

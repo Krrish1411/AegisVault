@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { SqliteVaultRepository } from './SqliteVaultRepository';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { SqliteVaultRepository, extractCleanHostnames } from './SqliteVaultRepository';
+import { DEFAULT_VAULT_SETTINGS } from '@/domain/vault/types';
 import { DexieVaultRepository } from '@/storage/indexeddb/DexieVaultRepository';
 import type { EncryptedVaultContainer } from '@/security/crypto/types';
 
@@ -120,5 +121,72 @@ describe('SqliteVaultRepository', () => {
 
     // Dismiss should be safe no-op
     await expect(repo.dismissCapturedCredential('cap-test-123')).resolves.not.toThrow();
+  });
+
+  it('extractCleanHostnames normalizes and deduplicates multiple URLs', () => {
+    expect(
+      extractCleanHostnames([
+        'https://www.accounts.google.com/signin',
+        'http://mail.google.com:8080/mail',
+        'youtube.com',
+        'https://accounts.google.com/other',
+      ])
+    ).toEqual(['accounts.google.com', 'mail.google.com', 'youtube.com']);
+  });
+
+  it('syncAutofillIndex emits one entry per unique URL hostname when native SQLite is available', async () => {
+    const syncSpy = vi.fn(async () => ({ success: true, syncedCount: 3 }));
+    const { NativeAegisSqlite } = await import('./SqliteVaultRepository');
+    const mockNativePlugin = {
+      ...NativeAegisSqlite,
+      syncAutofillIndex: syncSpy,
+    };
+
+    const nativeRepo = new SqliteVaultRepository(fallback, mockNativePlugin);
+
+    await nativeRepo.syncAutofillIndex({
+      metadata: {
+        id: 'vault-1',
+        name: 'Test',
+        formatVersion: 2,
+        cryptoProfile: 'aegis-v1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      settings: DEFAULT_VAULT_SETTINGS,
+      folders: [],
+      attachments: [],
+      auditEvents: [],
+      emergencyContacts: [],
+      items: [
+        {
+          id: 'item-google',
+          type: 'login',
+          title: 'Google',
+          favorite: false,
+          archived: false,
+          tags: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          payload: {
+            username: 'user@gmail.com',
+            password: 'SecretPassword123!',
+            urls: [
+              'https://accounts.google.com/signin',
+              'https://mail.google.com',
+              'https://www.youtube.com',
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    const arg = (syncSpy.mock.calls[0] as unknown as [{ items: Array<{ id: string; domain: string }> }])[0];
+    expect(arg.items.map((i) => ({ id: i.id, domain: i.domain }))).toEqual([
+      { id: 'item-google::0', domain: 'accounts.google.com' },
+      { id: 'item-google::1', domain: 'mail.google.com' },
+      { id: 'item-google::2', domain: 'youtube.com' },
+    ]);
   });
 });

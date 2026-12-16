@@ -13,6 +13,7 @@ import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { inMemorySearchIndex } from '@/domain/organization/searchIndex';
 import { useUiStore } from '@/state/uiStore';
+import { generateSecureId } from '@/lib/security/ids';
 import type { VaultItemEnvelope, AddressPayload } from '@/domain/vault/types';
 
 export function IdentityScreen() {
@@ -104,7 +105,7 @@ export function IdentityScreen() {
     const formatted = formatAddress(burner);
     const now = new Date().toISOString();
     await appVaultService.saveItem({
-      id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      id: generateSecureId('item'),
       type: 'address',
       title: burner.title,
       favorite: false,

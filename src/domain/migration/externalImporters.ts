@@ -1,4 +1,5 @@
 import { ValidationError } from '@/lib/errors/VaultError';
+import { generateSecureId } from '@/lib/security/ids';
 import type { VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
 
 export type ExternalFormat =
@@ -216,7 +217,7 @@ export function importExternalPasswordFile(
       if (Array.isArray(data.folders)) {
         for (const f of data.folders) {
           folders.push({
-            id: f.id || `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id: f.id || generateSecureId('f'),
             name: f.name || 'Unnamed Folder',
             createdAt: now,
           });
@@ -249,7 +250,7 @@ export function importExternalPasswordFile(
           }
 
           items.push({
-            id: `imported-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: generateSecureId('imported'),
             type,
             title: it.name || 'Untitled Item',
             favorite: Boolean(it.favorite),
@@ -376,7 +377,7 @@ export function importExternalPasswordFile(
       let folderId: string | undefined = undefined;
       if (rawFolder) {
         if (!folderMap.has(rawFolder)) {
-          const newFolderId = `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const newFolderId = generateSecureId('f');
           folders.push({
             id: newFolderId,
             name: rawFolder,
@@ -392,7 +393,7 @@ export function importExternalPasswordFile(
       const tagSource = format === 'browser_csv' ? 'browser' : format.replace('_csv', '');
 
       items.push({
-        id: `csv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${r}`,
+        id: generateSecureId('csv'),
         type: 'login',
         title,
         favorite: isFavorite,

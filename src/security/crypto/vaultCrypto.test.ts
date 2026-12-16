@@ -123,7 +123,7 @@ describe('vaultCrypto Operations', () => {
 
     const tamperedTimeCost = {
       ...container,
-      kdf: { ...container.kdf, timeCost: 3 },
+      kdf: { ...container.kdf, timeCost: 4 },
     };
     await expect(unlockEncryptedVault('MyMasterPassword!2026', tamperedTimeCost)).rejects.toThrow();
 
@@ -132,5 +132,29 @@ describe('vaultCrypto Operations', () => {
       kdf: { ...container.kdf, memoryCost: 2_000_000_000 },
     };
     await expect(unlockEncryptedVault('MyMasterPassword!2026', dosContainer)).rejects.toThrow();
+  });
+
+  it('should enforce strict AAD on v2+ containers without silent no-AAD fallback', async () => {
+    const { container, vaultKey } = await createEncryptedVault('MyMasterPassword!2026', mockDomain);
+    const { cryptoProvider } = await import('./SodiumCryptoProvider');
+    const { serializeDecryptedVault } = await import('@/security/serialization/vaultSerializer');
+
+    // Encrypt payload without AAD using raw vaultKey (legacy v1 style)
+    const legacyPayload = cryptoProvider.aeadEncrypt({
+      plaintext: cryptoProvider.fromString(serializeDecryptedVault(mockDomain)),
+      key: vaultKey,
+    });
+
+    const v2WithoutAad = {
+      ...container,
+      formatVersion: 2,
+      payload: {
+        nonce: cryptoProvider.toBase64(legacyPayload.nonce),
+        ciphertext: cryptoProvider.toBase64(legacyPayload.ciphertext),
+      },
+    };
+
+    const { decryptVaultPayloadWithKey } = await import('./vaultCrypto');
+    await expect(decryptVaultPayloadWithKey(v2WithoutAad, vaultKey)).rejects.toThrow(/tampered/i);
   });
 });

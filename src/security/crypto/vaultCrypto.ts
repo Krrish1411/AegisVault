@@ -1,4 +1,5 @@
 import { SodiumCryptoProvider, cryptoProvider } from './SodiumCryptoProvider';
+import { deriveKeyInWorker } from './workerKdfClient';
 import type { EncryptedVaultContainer, KdfParams } from './types';
 import type { DecryptedVaultDomain } from '@/domain/vault/types';
 import { DOMAIN_CONTEXTS } from './domain-separation';
@@ -26,7 +27,7 @@ export interface CreateVaultCryptoResult {
 export const DEFAULT_ARGON2ID_PARAMS: KdfParams = {
   algorithm: 'argon2id',
   memoryCost: 67108864, // 64 MB
-  timeCost: 2, // 2 iterations
+  timeCost: 3, // OWASP 64 MB / 3-pass Argon2id
   parallelism: 1,
 };
 
@@ -74,10 +75,11 @@ async function deriveRecoveryKey(
     throw new AuthenticationFailedError('Invalid BIP39 recovery phrase checksum or wordlist');
   }
 
-  return await crypto.deriveKeyFromPassword({
+  return await deriveKeyInWorker({
     password: normalized,
     salt,
     params: DEFAULT_ARGON2ID_PARAMS,
+    fallbackCrypto: crypto,
   });
 }
 
@@ -119,7 +121,8 @@ export async function wrapVaultKeyWithRecovery(
 export async function unwrapVaultKeyWithRecovery(
   recoveryWrap: NonNullable<EncryptedVaultContainer['recoveryWrap']>,
   recoveryPhrase: string,
-  crypto: SodiumCryptoProvider = cryptoProvider
+  crypto: SodiumCryptoProvider = cryptoProvider,
+  formatVersion: number = FORMAT_VERSION
 ): Promise<Uint8Array> {
   await crypto.init();
   const salt = crypto.fromBase64(recoveryWrap.salt);
@@ -136,7 +139,10 @@ export async function unwrapVaultKeyWithRecovery(
         key: recoveryKey,
         aad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (formatVersion !== 1) {
+        throw aadErr;
+      }
       // Compatibility fallback for legacy v1 recovery wraps created without AAD
       return crypto.aeadDecrypt({
         ciphertext,
@@ -174,7 +180,10 @@ export async function decryptVaultPayloadWithKey(
         key: payloadKey,
         aad: payloadAad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (container.formatVersion !== 1) {
+        throw aadErr;
+      }
       // Legacy v1 compatibility (pre-AAD / pre-subkey containers)
       decryptedBytes = crypto.aeadDecrypt({
         ciphertext: payloadCiphertext,
@@ -213,10 +222,11 @@ export async function createEncryptedVault(
   const salt = crypto.randomBytes(16);
   const saltB64 = crypto.toBase64(salt);
 
-  const passwordKey = await crypto.deriveKeyFromPassword({
+  const passwordKey = await deriveKeyInWorker({
     password: masterPassword,
     salt,
     params: kdfParams,
+    fallbackCrypto: crypto,
   });
 
   const payloadKey = deriveVaultPayloadKey(vaultKey, crypto);
@@ -305,10 +315,11 @@ export async function unlockEncryptedVault(
   const salt = crypto.fromBase64(container.kdf.salt);
   let passwordKey: Uint8Array;
   try {
-    passwordKey = await crypto.deriveKeyFromPassword({
+    passwordKey = await deriveKeyInWorker({
       password: masterPassword,
       salt,
       params: container.kdf,
+      fallbackCrypto: crypto,
     });
   } catch (err) {
     throw new AuthenticationFailedError('Failed to derive key from password', err);
@@ -326,7 +337,10 @@ export async function unlockEncryptedVault(
         key: passwordKey,
         aad: wrapAad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (container.formatVersion !== 1) {
+        throw aadErr;
+      }
       // Legacy v1 compatibility fallback (pre-AAD wrap)
       vaultKey = crypto.aeadDecrypt({
         ciphertext: wrapCiphertext,
@@ -371,7 +385,12 @@ export async function unlockEncryptedVaultWithRecovery(
     throw new CryptoOperationFailedError('No recovery key wrapping found in this vault container');
   }
 
-  const vaultKey = await unwrapVaultKeyWithRecovery(container.recoveryWrap, recoveryPhrase, crypto);
+  const vaultKey = await unwrapVaultKeyWithRecovery(
+    container.recoveryWrap,
+    recoveryPhrase,
+    crypto,
+    container.formatVersion
+  );
 
   try {
     const domain = await decryptVaultPayloadWithKey(container, vaultKey, crypto);
@@ -400,10 +419,11 @@ export async function rewrapVaultKeyWithNewPassword(
 
   const newSalt = crypto.randomBytes(16);
   const newSaltB64 = crypto.toBase64(newSalt);
-  const newPasswordKey = await crypto.deriveKeyFromPassword({
+  const newPasswordKey = await deriveKeyInWorker({
     password: newMasterPassword,
     salt: newSalt,
     params: kdfParams,
+    fallbackCrypto: crypto,
   });
 
   try {

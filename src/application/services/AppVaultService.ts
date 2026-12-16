@@ -4,6 +4,7 @@ import type {
   UnlockVaultInput,
   RecoverVaultInput,
 } from './VaultService';
+import { generateSecureId } from '@/lib/security/ids';
 import type {
   DecryptedVaultDomain,
   VaultItemEnvelope,
@@ -67,6 +68,7 @@ import {
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { logger } from '@/lib/logger';
+import { revokeAllTrackedBlobUrls } from '@/lib/security/blobUrlRegistry';
 
 export class AppVaultService implements VaultService {
   private repository: VaultRepository;
@@ -74,6 +76,7 @@ export class AppVaultService implements VaultService {
   private inMemoryDomain: DecryptedVaultDomain | null = null;
   private inMemoryVaultKey: Uint8Array | null = null;
   private listeners = new Set<() => void>();
+  private syncChannel: BroadcastChannel | null = null;
 
   constructor(
     repository: VaultRepository = sqliteVaultRepository,
@@ -81,6 +84,14 @@ export class AppVaultService implements VaultService {
   ) {
     this.repository = repository;
     this.cryptoProvider = cryptoProvider;
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.syncChannel = new BroadcastChannel('aegisvault_session_sync');
+      this.syncChannel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === 'LOCK_ALL' && useSessionStore.getState().status === 'unlocked') {
+          void this.lockVault(false);
+        }
+      };
+    }
   }
 
   private async syncNativeAutofillIndex(domain: DecryptedVaultDomain): Promise<void> {
@@ -148,7 +159,7 @@ export class AppVaultService implements VaultService {
   }
 
   async createVault(input: CreateVaultInput): Promise<{ recoveryPhrase: string }> {
-    const vaultId = `vault-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const vaultId = generateSecureId('vault');
     const now = new Date().toISOString();
     const recoveryPhrase = input.recoveryPhrase ? input.recoveryPhrase.trim() : generateRecoveryPhrase();
 
@@ -306,7 +317,28 @@ export class AppVaultService implements VaultService {
     return await isBiometricSupportedOnDevice();
   }
 
-  async lockVault(): Promise<void> {
+  /**
+   * Verifies the Master Password against the stored encrypted vault without altering session state.
+   */
+  async verifyMasterPassword(masterPassword: string): Promise<boolean> {
+    if (!masterPassword) return false;
+    const container = await this.repository.read();
+    if (!container) return false;
+    let vaultKey: Uint8Array | null = null;
+    try {
+      const result = await unlockEncryptedVault(masterPassword, container);
+      vaultKey = result.vaultKey;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (vaultKey) {
+        this.cryptoProvider.memzero(vaultKey);
+      }
+    }
+  }
+
+  async lockVault(broadcast = true): Promise<void> {
     // Purge key material and decrypted domain from memory
     if (this.inMemoryVaultKey) {
       this.cryptoProvider.memzero(this.inMemoryVaultKey);
@@ -314,6 +346,7 @@ export class AppVaultService implements VaultService {
     }
     this.inMemoryDomain = null;
     inMemorySearchIndex.clear();
+    revokeAllTrackedBlobUrls();
 
     try {
       await webClipboard.clear();
@@ -322,6 +355,14 @@ export class AppVaultService implements VaultService {
     }
 
     useSessionStore.getState().lock();
+
+    if (broadcast && this.syncChannel) {
+      try {
+        this.syncChannel.postMessage({ type: 'LOCK_ALL' });
+      } catch {
+        // ignore closed channel errors
+      }
+    }
     this.notify();
     logger.info('Vault locked, decrypted memory cleared', { component: 'AppVaultService' });
   }
@@ -421,6 +462,58 @@ export class AppVaultService implements VaultService {
       }
     }
     return await exportEncryptedVault(domain, backupPassword, undefined, undefined, portableAttachments);
+  }
+
+  async restoreVaultFromBackup(
+    backupJson: string,
+    backupPassword: string,
+    newMasterPassword?: string
+  ): Promise<{ recoveryPhrase: string }> {
+    const importedDomain = await importEncryptedVault(backupJson, backupPassword);
+    const {
+      bundledAttachments: _ignoredBundled,
+      restoredAttachmentBlobs,
+      ...cleanDomain
+    } = importedDomain;
+
+    const effectiveMasterPassword = (newMasterPassword && newMasterPassword.trim()) || backupPassword;
+    const { container, vaultKey, recoveryPhrase } = await createEncryptedVault(
+      effectiveMasterPassword,
+      cleanDomain
+    );
+
+    if (await this.repository.exists()) {
+      await this.repository.replaceAtomically(container);
+    } else {
+      await this.repository.create(container);
+    }
+
+    await this.cryptoProvider.init();
+    if (restoredAttachmentBlobs?.length && this.repository.saveAttachment) {
+      for (const att of restoredAttachmentBlobs) {
+        try {
+          const encryptedAtt = await encryptAttachmentBlob(att.data, vaultKey, this.cryptoProvider);
+          await this.repository.saveAttachment({
+            id: att.id,
+            nonce: encryptedAtt.nonce,
+            ciphertext: encryptedAtt.ciphertext,
+            sizeBytes: att.data.byteLength,
+            checksumSha256: encryptedAtt.checksumSha256,
+            updatedAt: att.updatedAt,
+          });
+        } finally {
+          this.cryptoProvider.memzero(att.data);
+        }
+      }
+    }
+
+    await this.activateUnlockedSession(cleanDomain, vaultKey);
+    logger.info('Vault restored on fresh device from .aegisvault backup', {
+      component: 'AppVaultService',
+      itemCount: cleanDomain.items.length,
+    });
+
+    return { recoveryPhrase };
   }
 
   async importVault(
@@ -720,7 +813,7 @@ export class AppVaultService implements VaultService {
 
     const now = new Date().toISOString();
     const newFolder: VaultFolder = {
-      id: `folder-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: generateSecureId('folder'),
       name: trimmed,
       createdAt: now,
       updatedAt: now,
@@ -975,7 +1068,7 @@ export class AppVaultService implements VaultService {
 
     validateAttachmentSize(file.data.byteLength);
 
-    const attachmentId = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const attachmentId = generateSecureId('att');
     const now = new Date().toISOString();
 
     const encryptedBlob = await encryptAttachmentBlob(file.data, vaultKey, this.cryptoProvider);
@@ -1323,7 +1416,7 @@ export class AppVaultService implements VaultService {
 
     const now = new Date().toISOString();
     const newVault: VaultRecord = {
-      id: `vault-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: generateSecureId('vault'),
       name: input.name.trim(),
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
       color: input.color ?? '#6d4aff',
@@ -1476,7 +1569,7 @@ export class AppVaultService implements VaultService {
       throw new VaultNotFoundError();
     }
 
-    const contactId = `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const contactId = generateSecureId('contact');
     const now = new Date().toISOString();
 
     const itemsToGrant = input.accessLevel === 'selected'

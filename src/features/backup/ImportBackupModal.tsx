@@ -10,18 +10,21 @@ export interface ImportBackupModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImported: () => void;
+  freshDeviceMode?: boolean;
 }
 
 export function ImportBackupModal({
   open,
   onOpenChange,
   onImported,
+  freshDeviceMode = false,
 }: ImportBackupModalProps) {
   const addToast = useUiStore((state) => state.addToast);
 
   const [backupFile, setBackupFile] = React.useState<File | null>(null);
   const [fileContent, setFileContent] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState('');
+  const [newMasterPassword, setNewMasterPassword] = React.useState('');
   const [mode, setMode] = React.useState<'replace' | 'merge'>('merge');
   const [isImporting, setIsImporting] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
@@ -31,6 +34,7 @@ export function ImportBackupModal({
       setBackupFile(null);
       setFileContent(null);
       setPassword('');
+      setNewMasterPassword('');
       setMode('merge');
       setError(undefined);
     }
@@ -69,16 +73,33 @@ export function ImportBackupModal({
     setError(undefined);
 
     try {
-      await appVaultService.importVault(fileContent, password, mode);
-
-      addToast({
-        title: 'Vault Imported Successfully',
-        description:
-          mode === 'replace'
-            ? 'Vault has been replaced with imported backup.'
-            : 'Imported items merged into your active vault.',
-        variant: 'success',
-      });
+      if (freshDeviceMode) {
+        if (newMasterPassword && newMasterPassword.trim().length < 12) {
+          setError('New Master Password must be at least 12 characters');
+          setIsImporting(false);
+          return;
+        }
+        await appVaultService.restoreVaultFromBackup(
+          fileContent,
+          password,
+          newMasterPassword.trim() || undefined
+        );
+        addToast({
+          title: 'Vault Restored Successfully',
+          description: 'Your encrypted backup has been restored onto this device.',
+          variant: 'success',
+        });
+      } else {
+        await appVaultService.importVault(fileContent, password, mode);
+        addToast({
+          title: 'Vault Imported Successfully',
+          description:
+            mode === 'replace'
+              ? 'Vault has been replaced with imported backup.'
+              : 'Imported items merged into your active vault.',
+          variant: 'success',
+        });
+      }
 
       onImported();
       onOpenChange(false);
@@ -93,8 +114,12 @@ export function ImportBackupModal({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Import Encrypted Backup"
-      description="Restore an encrypted .aegisvault backup file. Your active vault is preserved until imported data is fully verified."
+      title={freshDeviceMode ? 'Restore .aegisvault Backup' : 'Import Encrypted Backup'}
+      description={
+        freshDeviceMode
+          ? 'Decrypt your .aegisvault backup file to restore your vault on this device.'
+          : 'Restore an encrypted .aegisvault backup file. Your active vault is preserved until imported data is fully verified.'
+      }
     >
       <form onSubmit={handleImport} className="space-y-4 pt-2">
         {/* File Selector */}
@@ -136,6 +161,23 @@ export function ImportBackupModal({
           />
         </div>
 
+        {freshDeviceMode ? (
+          <div className="space-y-1">
+            <label htmlFor="restore-new-master" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5 text-accent" />
+              <span>New Master Password (optional, min 12 chars)</span>
+            </label>
+            <SecretInput
+              id="restore-new-master"
+              value={newMasterPassword}
+              onChange={(e) => setNewMasterPassword(e.target.value)}
+              placeholder="Leave blank to reuse backup password…"
+              disabled={isImporting}
+              allowCopy={false}
+            />
+          </div>
+        ) : (
+        <>
         {/* Mode Selector */}
         <div className="space-y-1.5 pt-1">
           <label className="text-xs font-medium text-text-secondary">Import Strategy</label>
@@ -183,6 +225,8 @@ export function ImportBackupModal({
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>Warning: Replacing your vault will overwrite your current items.</span>
           </div>
+        )}
+        </>
         )}
 
         {error && <p className="text-xs text-danger">{error}</p>}

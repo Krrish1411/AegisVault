@@ -1,4 +1,5 @@
 import type { AttachmentMetadata } from '@/domain/vault/types';
+import { createTrackedBlobUrl, revokeTrackedBlobUrl } from './blobUrlRegistry';
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
   '&': '&amp;',
@@ -62,14 +63,10 @@ export function openPrintableHtmlSafely(html: string): boolean {
   }
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const blobUrl = URL.createObjectURL(blob);
+  const blobUrl = createTrackedBlobUrl(blob);
   window.open(blobUrl, '_blank', 'noopener,noreferrer');
   setTimeout(() => {
-    try {
-      URL.revokeObjectURL(blobUrl);
-    } catch {
-      // ignore cleanup failures
-    }
+    revokeTrackedBlobUrl(blobUrl);
   }, 60_000);
   return true;
 }
@@ -121,7 +118,7 @@ export function createSafeAttachmentPreview(
     const blob = new Blob([data as unknown as BlobPart], { type: mime });
     return {
       kind: 'image',
-      blobUrl: URL.createObjectURL(blob),
+      blobUrl: createTrackedBlobUrl(blob),
     };
   }
 
@@ -129,7 +126,7 @@ export function createSafeAttachmentPreview(
     const blob = new Blob([data as unknown as BlobPart], { type: 'application/pdf' });
     return {
       kind: 'pdf',
-      blobUrl: URL.createObjectURL(blob),
+      blobUrl: createTrackedBlobUrl(blob),
     };
   }
 

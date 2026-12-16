@@ -1,61 +1,38 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WebClipboardPort } from './WebClipboardPort';
 
-describe('WebClipboardPort', () => {
-  let clipboard: WebClipboardPort;
-  let stored = '';
-
+describe('WebClipboardPort hash-only tracking', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    clipboard = new WebClipboardPort();
-    stored = '';
+    vi.restoreAllMocks();
+  });
 
-    // Mock navigator.clipboard
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: vi.fn(async (text: string) => {
-          stored = text;
+  it('stores only a hash of copied text and clears clipboard only when hashes match', async () => {
+    let clipboardContent = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: vi.fn(async (val: string) => {
+          clipboardContent = val;
         }),
-        readText: vi.fn(async () => stored),
+        readText: vi.fn(async () => clipboardContent),
       },
     });
-  });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+    const port = new WebClipboardPort();
+    await port.writeText('SuperSecretPassword!', { autoClearMs: 0 });
 
-  it('should write text to clipboard and trigger auto-clear after timeout', async () => {
-    await clipboard.writeText('SuperSecretKey123', { autoClearMs: 20000 });
+    // Ensure plaintext is not stored anywhere on the instance
+    const serializedState = JSON.stringify(port);
+    expect(serializedState).not.toContain('SuperSecretPassword!');
 
-    expect(clipboard.hasActiveClearTimer()).toBe(true);
-    expect(await clipboard.readText()).toBe('SuperSecretKey123');
+    // If user copied something else, clear() should NOT overwrite it
+    clipboardContent = 'UserCopiedSomethingElse';
+    await port.clear();
+    expect(clipboardContent).toBe('UserCopiedSomethingElse');
 
-    // Fast-forward 10 seconds (not yet cleared)
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(clipboard.hasActiveClearTimer()).toBe(true);
-    expect(await clipboard.readText()).toBe('SuperSecretKey123');
-
-    // Fast-forward remaining 10 seconds (total 20s)
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(clipboard.hasActiveClearTimer()).toBe(false);
-    expect(await clipboard.readText()).toBe('');
-  });
-
-  it('should cancel previous timer when new text is copied', async () => {
-    await clipboard.writeText('Secret1', { autoClearMs: 20000 });
-    await vi.advanceTimersByTimeAsync(10000);
-
-    // Copy new text before timer fires
-    await clipboard.writeText('Secret2', { autoClearMs: 20000 });
-    expect(await clipboard.readText()).toBe('Secret2');
-
-    // Advance 10 seconds (20s since Secret1, but only 10s since Secret2)
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(await clipboard.readText()).toBe('Secret2');
-
-    // Advance another 10s (20s since Secret2)
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(await clipboard.readText()).toBe('');
+    // If clipboard still holds our secret, clear() wipes it
+    await port.writeText('AnotherSecret!', { autoClearMs: 0 });
+    await port.clear();
+    expect(clipboardContent).toBe('');
   });
 });

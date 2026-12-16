@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { generateSecureId } from '@/lib/security/ids';
 import {
   Wallet,
   Key,
@@ -130,7 +131,7 @@ export function WalletsScreen() {
 
     setIsSaving(true);
     try {
-      const id = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = generateSecureId('item');
       const now = new Date().toISOString();
 
       let payload: Record<string, unknown> = {};

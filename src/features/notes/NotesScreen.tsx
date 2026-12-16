@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { generateSecureId } from '@/lib/security/ids';
 import {
   FileText,
   Plus,
@@ -280,7 +281,7 @@ export function NotesScreen() {
         setNoteChecklist([
           ...noteChecklist,
           {
-            id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id: generateSecureId('chk'),
             text: trimmed,
             checked: false,
           },
@@ -330,7 +331,7 @@ export function NotesScreen() {
       const now = new Date().toISOString();
       const noteId =
         editingNote?.id ??
-        `note-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        generateSecureId('note');
 
       const payload: SecureNotePayload = {
         content: noteContent,

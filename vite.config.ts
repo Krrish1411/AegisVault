@@ -17,5 +17,18 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'esnext',
     sourcemap: mode === 'development',
+    chunkSizeWarningLimit: 400,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('libsodium')) return 'vendor-sodium';
+          if (id.includes('node_modules/react') || id.includes('react-router')) return 'vendor-react';
+          if (id.includes('node_modules/dexie')) return 'vendor-dexie';
+          if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+          if (id.includes('node_modules/zod') || id.includes('@scure/bip39')) return 'vendor-schema';
+          return undefined;
+        },
+      },
+    },
   },
 }));

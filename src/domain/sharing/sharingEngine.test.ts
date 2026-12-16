@@ -87,10 +87,14 @@ describe('sharingEngine (Granular Family & Peer Encrypted Sharing)', () => {
     ).rejects.toThrow(/Incorrect sharing passphrase/);
   });
 
-  it('should reject short sharing passphrase during export', async () => {
+  it('should reject short or trivial sharing passphrase during export', async () => {
     await expect(
-      exportSharingPackage(mockItems, mockFolders, 'short', { crypto })
-    ).rejects.toThrow(/at least 8 characters/);
+      exportSharingPackage(mockItems, mockFolders, 'short123', { crypto })
+    ).rejects.toThrow(/at least 12 characters/);
+
+    await expect(
+      exportSharingPackage(mockItems, mockFolders, 'aaaaaaaaaaaa', { crypto })
+    ).rejects.toThrow(/too predictable/i);
   });
 
   it('should reject tampered role metadata via AAD and reject future formatVersion or excessive KDF cost', async () => {

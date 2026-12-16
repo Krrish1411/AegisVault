@@ -26,7 +26,7 @@ export function MobileBottomNav() {
               cn(
                 'flex flex-col items-center justify-center min-w-[64px] min-h-[44px] px-3 py-1 rounded-xl text-[11px] font-medium transition-all active:scale-95 touch-manipulation',
                 isActive
-                  ? 'text-pine-700 dark:text-pine-300 font-bold bg-pine-50/90 dark:bg-pine-950/60 border border-pine-200/60 dark:border-pine-800/60 shadow-xs'
+                  ? 'text-accent font-bold bg-accent/15 border border-accent/25 shadow-xs'
                   : 'text-ink/60 hover:text-ink'
               )
             }

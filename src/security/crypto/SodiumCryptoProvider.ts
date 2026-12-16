@@ -3,31 +3,42 @@ import type { CryptoProvider, KdfParams, AeadEncryptionResult } from './CryptoPr
 import { CryptoOperationFailedError } from '@/lib/errors/VaultError';
 import { logger } from '@/lib/logger';
 
-/**
- * Normalizes a byte array to the Uint8Array constructor of the libsodium realm.
- * Prevents realm mismatch issues across JSDOM / Web Workers / Node.
- */
-function toSodiumBytes(arr: Uint8Array): Uint8Array {
-  const SodiumUint8Array = (sodium.randombytes_buf(0) as unknown as { constructor: new (len: number) => Uint8Array }).constructor;
-  const len = arr.length;
-  const result = new SodiumUint8Array(len);
-  result.set(arr);
-  return result;
-}
-
-function toOptionalSodiumBytes(arr?: Uint8Array | null): Uint8Array | null {
-  if (!arr) return null;
-  return toSodiumBytes(arr);
+interface WrappedBytes {
+  readonly bytes: Uint8Array;
+  readonly isClone: boolean;
 }
 
 export class SodiumCryptoProvider implements CryptoProvider {
   private isReady = false;
+  private SodiumUint8Array: (new (len: number) => Uint8Array) | null = null;
 
   async init(): Promise<void> {
     if (this.isReady) return;
     await sodium.ready;
+    this.SodiumUint8Array = (
+      sodium.randombytes_buf(0) as unknown as { constructor: new (len: number) => Uint8Array }
+    ).constructor;
     this.isReady = true;
     logger.debug('SodiumCryptoProvider initialized successfully', { component: 'SodiumCryptoProvider' });
+  }
+
+  /**
+   * Normalizes a byte array to the Uint8Array constructor of the libsodium realm
+   * without unnecessary cloning when the buffer already belongs to that realm.
+   */
+  private toSodiumBytes(arr: Uint8Array): WrappedBytes {
+    const Ctor = this.SodiumUint8Array;
+    if (Ctor && arr instanceof Ctor) {
+      return { bytes: arr, isClone: false };
+    }
+    const result = Ctor ? new Ctor(arr.length) : new Uint8Array(arr.length);
+    result.set(arr);
+    return { bytes: result, isClone: true };
+  }
+
+  private toOptionalSodiumBytes(arr?: Uint8Array | null): WrappedBytes | null {
+    if (!arr) return null;
+    return this.toSodiumBytes(arr);
   }
 
   private ensureReady(): void {
@@ -47,16 +58,16 @@ export class SodiumCryptoProvider implements CryptoProvider {
     readonly params: KdfParams;
   }): Promise<Uint8Array> {
     this.ensureReady();
+    const saltWrap = this.toSodiumBytes(input.salt);
     try {
       const memLimit = input.params.memoryCost;
       const opsLimit = input.params.timeCost;
       const alg = sodium.crypto_pwhash_ALG_ARGON2ID13;
-      const salt = toSodiumBytes(input.salt);
 
       const key = sodium.crypto_pwhash(
         32, // 256-bit key
         input.password,
-        salt,
+        saltWrap.bytes,
         opsLimit,
         memLimit,
         alg
@@ -64,6 +75,8 @@ export class SodiumCryptoProvider implements CryptoProvider {
       return key;
     } catch (err) {
       throw new CryptoOperationFailedError('Password key derivation (Argon2id) failed', err);
+    } finally {
+      if (saltWrap.isClone) this.memzero(saltWrap.bytes);
     }
   }
 
@@ -74,20 +87,21 @@ export class SodiumCryptoProvider implements CryptoProvider {
     readonly nonce?: Uint8Array;
   }): AeadEncryptionResult {
     this.ensureReady();
+    const plaintextWrap = this.toSodiumBytes(input.plaintext);
+    const keyWrap = this.toSodiumBytes(input.key);
+    const nonceWrap = input.nonce ? this.toSodiumBytes(input.nonce) : null;
+    const aadWrap = this.toOptionalSodiumBytes(input.aad);
     try {
-      const plaintext = toSodiumBytes(input.plaintext);
-      const key = toSodiumBytes(input.key);
-      const nonce = input.nonce
-        ? toSodiumBytes(input.nonce)
+      const nonce = nonceWrap
+        ? nonceWrap.bytes
         : sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-      const aad = toOptionalSodiumBytes(input.aad);
 
       const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
-        plaintext,
-        aad,
+        plaintextWrap.bytes,
+        aadWrap ? aadWrap.bytes : null,
         null,
         nonce,
-        key
+        keyWrap.bytes
       );
 
       return {
@@ -96,6 +110,11 @@ export class SodiumCryptoProvider implements CryptoProvider {
       };
     } catch (err) {
       throw new CryptoOperationFailedError('XChaCha20-Poly1305 encryption failed', err);
+    } finally {
+      if (plaintextWrap.isClone) this.memzero(plaintextWrap.bytes);
+      if (keyWrap.isClone) this.memzero(keyWrap.bytes);
+      if (nonceWrap?.isClone) this.memzero(nonceWrap.bytes);
+      if (aadWrap?.isClone) this.memzero(aadWrap.bytes);
     }
   }
 
@@ -106,22 +125,26 @@ export class SodiumCryptoProvider implements CryptoProvider {
     readonly aad?: Uint8Array;
   }): Uint8Array {
     this.ensureReady();
+    const ciphertextWrap = this.toSodiumBytes(input.ciphertext);
+    const nonceWrap = this.toSodiumBytes(input.nonce);
+    const keyWrap = this.toSodiumBytes(input.key);
+    const aadWrap = this.toOptionalSodiumBytes(input.aad);
     try {
-      const ciphertext = toSodiumBytes(input.ciphertext);
-      const nonce = toSodiumBytes(input.nonce);
-      const key = toSodiumBytes(input.key);
-      const aad = toOptionalSodiumBytes(input.aad);
-
       const plaintext = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
         null,
-        ciphertext,
-        aad,
-        nonce,
-        key
+        ciphertextWrap.bytes,
+        aadWrap ? aadWrap.bytes : null,
+        nonceWrap.bytes,
+        keyWrap.bytes
       );
       return plaintext;
     } catch (err) {
       throw new CryptoOperationFailedError('XChaCha20-Poly1305 authentication/decryption failed', err);
+    } finally {
+      if (ciphertextWrap.isClone) this.memzero(ciphertextWrap.bytes);
+      if (nonceWrap.isClone) this.memzero(nonceWrap.bytes);
+      if (keyWrap.isClone) this.memzero(keyWrap.bytes);
+      if (aadWrap?.isClone) this.memzero(aadWrap.bytes);
     }
   }
 
@@ -132,30 +155,37 @@ export class SodiumCryptoProvider implements CryptoProvider {
     readonly subkeyId?: number;
   }): Uint8Array {
     this.ensureReady();
+    const rootKeyWrap = this.toSodiumBytes(input.rootKey);
     try {
       const padContext = input.context.padEnd(8, '_').slice(0, 8);
       const subkeyId = input.subkeyId ?? 1;
-      const rootKey = toSodiumBytes(input.rootKey);
 
       return sodium.crypto_kdf_derive_from_key(
         input.length,
         subkeyId,
         padContext,
-        rootKey
+        rootKeyWrap.bytes
       );
     } catch (err) {
       throw new CryptoOperationFailedError('Subkey derivation failed', err);
+    } finally {
+      if (rootKeyWrap.isClone) this.memzero(rootKeyWrap.bytes);
     }
   }
 
   memzero(bytes: Uint8Array): void {
     if (!bytes || bytes.length === 0) return;
     try {
-      if (this.isReady && typeof sodium.memzero === 'function') {
-        sodium.memzero(toSodiumBytes(bytes));
+      if (
+        this.isReady &&
+        this.SodiumUint8Array &&
+        bytes instanceof this.SodiumUint8Array &&
+        typeof sodium.memzero === 'function'
+      ) {
+        sodium.memzero(bytes);
       }
     } catch {
-      // Fallback in case of non-sodium realm
+      // Fallback below
     } finally {
       bytes.fill(0);
     }
@@ -164,7 +194,12 @@ export class SodiumCryptoProvider implements CryptoProvider {
   // Encoding helpers
   toBase64(bytes: Uint8Array): string {
     this.ensureReady();
-    return sodium.to_base64(toSodiumBytes(bytes), sodium.base64_variants.ORIGINAL);
+    const wrapped = this.toSodiumBytes(bytes);
+    try {
+      return sodium.to_base64(wrapped.bytes, sodium.base64_variants.ORIGINAL);
+    } finally {
+      if (wrapped.isClone) this.memzero(wrapped.bytes);
+    }
   }
 
   fromBase64(b64: string): Uint8Array {
@@ -179,7 +214,12 @@ export class SodiumCryptoProvider implements CryptoProvider {
 
   toString(bytes: Uint8Array): string {
     this.ensureReady();
-    return sodium.to_string(toSodiumBytes(bytes));
+    const wrapped = this.toSodiumBytes(bytes);
+    try {
+      return sodium.to_string(wrapped.bytes);
+    } finally {
+      if (wrapped.isClone) this.memzero(wrapped.bytes);
+    }
   }
 }
 

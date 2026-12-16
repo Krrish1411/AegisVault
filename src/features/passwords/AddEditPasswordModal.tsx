@@ -11,6 +11,7 @@ import { generatePassword } from '@/domain/generator/secretGenerator';
 import type { VaultItemEnvelope, LoginPayload, PasswordHistoryEntry } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
+import { generateSecureId } from '@/lib/security/ids';
 
 export interface AddEditPasswordModalProps {
   open: boolean;
@@ -193,7 +194,7 @@ export function AddEditPasswordModal({
       if (editingItem && oldPayload) {
         if (oldPayload.password && oldPayload.password !== password) {
           const newHistoryEntry: PasswordHistoryEntry = {
-            id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: generateSecureId('hist'),
             password: oldPayload.password,
             archivedAt: now,
           };
@@ -202,7 +203,7 @@ export function AddEditPasswordModal({
       }
 
       const item: VaultItemEnvelope = {
-        id: editingItem?.id ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        id: editingItem?.id ?? generateSecureId('item'),
         type: 'login',
         title: title.trim(),
         favorite,

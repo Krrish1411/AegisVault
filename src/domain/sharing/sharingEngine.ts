@@ -90,8 +90,11 @@ export async function exportSharingPackage(
   } = {}
 ): Promise<string> {
   const cleanPassphrase = sharingPassphrase.trim();
-  if (cleanPassphrase.length < 8) {
-    throw new ValidationError('Sharing passphrase must be at least 8 characters');
+  if (cleanPassphrase.length < 12) {
+    throw new ValidationError('Sharing passphrase must be at least 12 characters');
+  }
+  if (/^(.)\1+$/.test(cleanPassphrase) || '0123456789abcdefghijklmnopqrstuvwxyz'.includes(cleanPassphrase.toLowerCase())) {
+    throw new ValidationError('Sharing passphrase is too predictable. Use a stronger passphrase.');
   }
 
   const crypto = options.crypto ?? cryptoProvider;
@@ -213,7 +216,10 @@ export async function importSharingPackage(
         key: derivedKey,
         aad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (pkg.formatVersion !== 1) {
+        throw aadErr;
+      }
       decryptedBytes = crypto.aeadDecrypt({
         ciphertext,
         nonce,

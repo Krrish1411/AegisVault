@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { generateSecureId } from '@/lib/security/ids';
+import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
 import {
   CreditCard,
   Building2,
@@ -210,7 +212,7 @@ export function ItemDetailSheet({
       ];
       if (currentMpin && currentMpin !== historicPin) {
         updatedHistory.unshift({
-          id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+          id: generateSecureId('field'),
           pin: currentMpin,
           archivedAt: new Date().toISOString(),
         });
@@ -285,14 +287,14 @@ export function ItemDetailSheet({
     try {
       const { data } = await appVaultService.getDecryptedAttachment(att.id);
       const blob = new Blob([data as unknown as BlobPart], { type: att.mediaType });
-      const url = URL.createObjectURL(blob);
+      const url = createTrackedBlobUrl(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = att.filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => revokeTrackedBlobUrl(url), 1000);
       addToast({
         title: 'Downloaded',
         description: `"${att.filename}" downloaded.`,
@@ -332,7 +334,7 @@ export function ItemDetailSheet({
   };
 
   const closePreview = () => {
-    if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+    if (previewBlobUrl) revokeTrackedBlobUrl(previewBlobUrl);
     setPreviewMeta(null);
     setPreviewKind('unsupported');
     setPreviewBlobUrl(null);

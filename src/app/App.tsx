@@ -9,6 +9,7 @@ import { webVisibility } from '@/platform/web/WebVisibilityPort';
 import { logger } from '@/lib/logger';
 import { registerPwaServiceWorker } from '@/platform/pwa/pwaService';
 import { PwaUpdateBanner } from '@/features/pwa/PwaUpdateBanner';
+import { purgeLegacyQuickPin } from '@/security/crypto/deviceAuth';
 
 export function App() {
   const theme = useUiStore((state) => state.theme);
@@ -20,20 +21,33 @@ export function App() {
   const lockOnVisibilityHidden = useSessionStore((state) => state.lockOnVisibilityHidden);
   const recordActivity = useSessionStore((state) => state.recordActivity);
 
-  // Initialize network guard, theme, and PWA service worker on mount
+  // Initialize network guard and PWA service worker once on mount
   React.useEffect(() => {
     networkGuard.install({
       allowedDomains: ['api.pwnedpasswords.com'],
     });
+    purgeLegacyQuickPin();
     registerPwaServiceWorker();
-    setTheme(theme);
-    setThemePalette(themePalette);
     logger.info('AegisVault application initialized', { component: 'App' });
 
+    const handlePageHide = () => {
+      if (useSessionStore.getState().status === 'unlocked') {
+        void appVaultService.lockVault();
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
+      window.removeEventListener('pagehide', handlePageHide);
       networkGuard.uninstall();
     };
-  }, [setTheme, setThemePalette, theme, themePalette]);
+  }, []);
+
+  // Sync theme and palette changes to DOM without re-installing security guards
+  React.useEffect(() => {
+    setTheme(theme);
+    setThemePalette(themePalette);
+  }, [theme, themePalette, setTheme, setThemePalette]);
 
   // Listen for user interaction events to record activity
   React.useEffect(() => {

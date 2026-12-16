@@ -1,7 +1,7 @@
 {
   "name": "aegisvault",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,11 @@
   },
   "dependencies": {
     "@capacitor/core": "^8.5.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@scure/bip39": "^2.4.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-sql": "^2.7.0",
     "@types/libsodium-wrappers": "^0.7.14",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -38,6 +42,7 @@
     "@capacitor/cli": "^8.5.2",
     "@eslint/js": "^9.20.0",
     "@playwright/test": "^1.50.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^14.6.1",

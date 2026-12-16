@@ -12,6 +12,7 @@ import android.service.autofill.FillCallback;
 import android.service.autofill.FillContext;
 import android.service.autofill.FillRequest;
 import android.service.autofill.FillResponse;
+import android.service.autofill.InlinePresentation;
 import android.service.autofill.SaveCallback;
 import android.service.autofill.SaveInfo;
 import android.service.autofill.SaveRequest;
@@ -20,16 +21,23 @@ import android.util.Log;
 import android.view.View;
 import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
+import android.view.inputmethod.InlineSuggestionsRequest;
 import android.widget.RemoteViews;
+import android.widget.inline.InlinePresentationSpec;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.autofill.inline.v1.InlineSuggestionUi;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
+import io.aegisvault.app.MainActivity;
 import io.aegisvault.app.R;
 import io.aegisvault.app.storage.AegisSqliteHelper;
 
@@ -48,6 +56,20 @@ public class AegisAutofillService extends AutofillService {
     private static final String PWD_DIGITS = "23456789";
     private static final String PWD_SYMBOLS = "!@#$%^&*-_=+";
     private static final String PWD_ALL = PWD_UPPER + PWD_LOWER + PWD_DIGITS + PWD_SYMBOLS;
+
+    private static final Set<String> TRUSTED_BROWSER_PACKAGES = new HashSet<>(Arrays.asList(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "com.brave.browser",
+            "org.mozilla.firefox",
+            "org.mozilla.fenix",
+            "com.microsoft.emmx",
+            "com.opera.browser",
+            "com.vivaldi.browser",
+            "com.sec.android.app.sbrowser",
+            "com.duckduckgo.mobile.android"
+    ));
 
     private static class FieldNode {
         AutofillId autofillId;
@@ -155,10 +177,23 @@ public class AegisAutofillService extends AutofillService {
 
         int datasetCount = 0;
 
-        // 2. Query matching entries strictly by package or exact/parent domain without decrypting secrets yet
+        // 2. Query matching entries strictly by package or trusted-browser webDomain without decrypting secrets yet
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
-        String searchDomain = parseResult.webDomain != null ? parseResult.webDomain : "";
+        boolean isTrustedBrowser = parseResult.packageName != null
+                && TRUSTED_BROWSER_PACKAGES.contains(parseResult.packageName);
+        String searchDomain = (isTrustedBrowser && parseResult.webDomain != null)
+                ? parseResult.webDomain
+                : "";
         Cursor cursor = db.queryAutofillForPackageOrDomain(parseResult.packageName, searchDomain);
+
+        InlineSuggestionsRequest inlineRequest = null;
+        List<InlinePresentationSpec> inlineSpecs = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            inlineRequest = request.getInlineSuggestionsRequest();
+            if (inlineRequest != null) {
+                inlineSpecs = inlineRequest.getInlinePresentationSpecs();
+            }
+        }
 
         if (cursor != null) {
             try {
@@ -198,13 +233,34 @@ public class AegisAutofillService extends AutofillService {
                                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                         );
 
+                        InlinePresentation inlinePresentation = null;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                                && inlineSpecs != null
+                                && datasetCount < inlineSpecs.size()) {
+                            String sub = (username != null && !username.isEmpty()) ? username : "AegisVault";
+                            inlinePresentation = buildInlinePresentation(
+                                    pi,
+                                    inlineSpecs.get(datasetCount),
+                                    title,
+                                    sub
+                            );
+                        }
+
                         Dataset.Builder datasetBuilder = new Dataset.Builder();
                         datasetBuilder.setAuthentication(pi.getIntentSender());
                         if (usernameId != null) {
-                            datasetBuilder.setValue(usernameId, null, remoteViews);
+                            if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                datasetBuilder.setValue(usernameId, null, remoteViews, inlinePresentation);
+                            } else {
+                                datasetBuilder.setValue(usernameId, null, remoteViews);
+                            }
                         }
                         if (passwordId != null) {
-                            datasetBuilder.setValue(passwordId, null, remoteViews);
+                            if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                datasetBuilder.setValue(passwordId, null, remoteViews, inlinePresentation);
+                            } else {
+                                datasetBuilder.setValue(passwordId, null, remoteViews);
+                            }
                         }
 
                         responseBuilder.addDataset(datasetBuilder.build());
@@ -222,16 +278,42 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        // 3. Offer inline Password Generator for new password creation
+        // 3. Offer inline Password Generator for new password creation (save-before-fill)
         if (passwordId != null) {
             try {
                 String generatedPassword = generateSecurePassword(20);
+                String savePkg = parseResult.packageName != null ? parseResult.packageName : "";
+                String saveTitle = !searchDomain.isEmpty() ? searchDomain : savePkg;
+                db.saveCapturedCredential(saveDomainOrEmpty(searchDomain), savePkg, saveTitle, "", generatedPassword);
+
                 RemoteViews genViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                 genViews.setTextViewText(R.id.autofill_title, "Generate Strong Password");
                 genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault CSPRNG (20 chars)");
 
+                InlinePresentation genInline = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        && inlineSpecs != null
+                        && datasetCount < inlineSpecs.size()) {
+                    PendingIntent appPi = PendingIntent.getActivity(
+                            this,
+                            99999,
+                            new Intent(this, MainActivity.class),
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    );
+                    genInline = buildInlinePresentation(
+                            appPi,
+                            inlineSpecs.get(datasetCount),
+                            "Generate Password",
+                            "AegisVault 20 chars"
+                    );
+                }
+
                 Dataset.Builder genDatasetBuilder = new Dataset.Builder();
-                genDatasetBuilder.setValue(passwordId, AutofillValue.forText(generatedPassword), genViews);
+                if (genInline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    genDatasetBuilder.setValue(passwordId, AutofillValue.forText(generatedPassword), genViews, genInline);
+                } else {
+                    genDatasetBuilder.setValue(passwordId, AutofillValue.forText(generatedPassword), genViews);
+                }
                 responseBuilder.addDataset(genDatasetBuilder.build());
                 datasetCount++;
             } catch (Exception e) {
@@ -244,6 +326,30 @@ public class AegisAutofillService extends AutofillService {
             return;
         }
         callback.onSuccess(responseBuilder.build());
+    }
+
+    private static String saveDomainOrEmpty(String domain) {
+        return domain != null ? domain : "";
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.R)
+    @Nullable
+    private InlinePresentation buildInlinePresentation(
+            PendingIntent attributionIntent,
+            InlinePresentationSpec spec,
+            String title,
+            String subtitle
+    ) {
+        try {
+            InlineSuggestionUi.Content content = InlineSuggestionUi.newContentBuilder(attributionIntent)
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .build();
+            return new InlinePresentation(content.getSlice(), spec, false);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to build InlinePresentation");
+            return null;
+        }
     }
 
     @Override

@@ -24,6 +24,7 @@ import {
 } from '@/domain/emergency/emergencyAccessEngine';
 import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
 import { useUiStore } from '@/state/uiStore';
+import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
 import type { EmergencyContact } from '@/domain/vault/types';
 
 export interface EmergencyAccessModalProps {
@@ -50,6 +51,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
 
   const [contacts, setContacts] = React.useState<readonly EmergencyContact[]>([]);
   const [showAddForm, setShowAddForm] = React.useState(false);
+  const [showStepUp, setShowStepUp] = React.useState(false);
 
   // New Contact Form State
   const [name, setName] = React.useState('');
@@ -76,27 +78,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     }
   }, [open, refreshContacts, vaultRevision]);
 
-  const handleCreateContact = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (!name.trim()) {
-      setError('Contact name is required.');
-      return;
-    }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('A valid beneficiary email address is required.');
-      return;
-    }
-    if (emergencyPin.trim().length < 6) {
-      setError('Emergency PIN must be at least 6 characters or digits.');
-      return;
-    }
-    if (emergencyPin !== confirmPin) {
-      setError('Emergency PIN and confirmation do not match.');
-      return;
-    }
-
+  const performCreateContact = async () => {
     setIsSubmitting(true);
     try {
       const result = await appVaultService.addEmergencyContact(
@@ -132,6 +114,30 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleCreateContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!name.trim()) {
+      setError('Contact name is required.');
+      return;
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('A valid beneficiary email address is required.');
+      return;
+    }
+    if (emergencyPin.trim().length < 12) {
+      setError('Emergency secret must be at least 12 characters.');
+      return;
+    }
+    if (emergencyPin !== confirmPin) {
+      setError('Emergency secret and confirmation do not match.');
+      return;
+    }
+
+    setShowStepUp(true);
   };
 
   const handleDeleteContact = async (contact: EmergencyContact) => {
@@ -209,6 +215,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
@@ -566,5 +573,12 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
         )}
       </div>
     </Dialog>
+    <StepUpAuthModal
+      open={showStepUp}
+      onOpenChange={setShowStepUp}
+      actionLabel="creating an emergency access grant"
+      onVerified={performCreateContact}
+    />
+    </>
   );
 }

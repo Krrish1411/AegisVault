@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
 import {
   FileText,
   Upload,
@@ -77,7 +78,7 @@ export function DocumentsScreen() {
   // Clean up object URLs when preview modal closes
   const closePreview = () => {
     if (previewBlobUrl) {
-      URL.revokeObjectURL(previewBlobUrl);
+      revokeTrackedBlobUrl(previewBlobUrl);
       setPreviewBlobUrl(null);
     }
     setPreviewKind('unsupported');
@@ -161,7 +162,7 @@ export function DocumentsScreen() {
     try {
       const { data } = await appVaultService.getDecryptedAttachment(meta.id);
       const blob = new Blob([data as unknown as BlobPart], { type: meta.mediaType });
-      const url = URL.createObjectURL(blob);
+      const url = createTrackedBlobUrl(blob);
 
       const a = document.createElement('a');
       a.href = url;
@@ -171,7 +172,7 @@ export function DocumentsScreen() {
       document.body.removeChild(a);
 
       // Clean up in-memory blob URL immediately
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => revokeTrackedBlobUrl(url), 1000);
 
       addToast({
         title: 'Download Initiated',

@@ -33,7 +33,6 @@ android {
                 storePassword System.getenv('AEGIS_KEYSTORE_PASSWORD') ?: props.getProperty('storePassword')
                 keyAlias System.getenv('AEGIS_KEY_ALIAS') ?: props.getProperty('keyAlias')
                 keyPassword System.getenv('AEGIS_KEY_PASSWORD') ?: props.getProperty('keyPassword')
-                v1SigningEnabled true
                 v2SigningEnabled true
             }
         }
@@ -65,6 +64,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.biometric:biometric:$androidxBiometricVersion"
+    implementation "androidx.autofill:autofill:1.1.0"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -17,6 +17,7 @@ export interface NetworkGuardOptions {
 class NetworkGuard {
   private active = false;
   private violations: string[] = [];
+  private dynamicSyncDomains: string[] = [];
   private originalFetch: typeof window.fetch | null = null;
   private originalXhrOpen: typeof XMLHttpRequest.prototype.open | null = null;
   private originalSendBeacon: ((url: string | URL, data?: BodyInit | null) => boolean) | null = null;
@@ -153,6 +154,18 @@ class NetworkGuard {
         }
       }
 
+      // Dynamic user-opted-in BYO Sync domain whitelist (only active while sync is enabled)
+      if (this.dynamicSyncDomains.length > 0) {
+        const host = parsed.hostname.toLowerCase();
+        if (
+          this.dynamicSyncDomains.some(
+            (d) => host === d.toLowerCase() || host.endsWith('.' + d.toLowerCase())
+          )
+        ) {
+          return true;
+        }
+      }
+
       // Localhost checks (strict hostname matching, immune to substring trickery)
       if (this.options.allowLocalhost) {
         const host = parsed.hostname.toLowerCase();
@@ -186,6 +199,23 @@ class NetworkGuard {
 
   hasViolations(): boolean {
     return this.violations.length > 0;
+  }
+
+  /**
+   * Dynamically allowlists user-configured BYO Sync domains ONLY while sync is enabled.
+   */
+  setSyncAllowedDomains(domains: string[]): void {
+    this.dynamicSyncDomains = domains
+      .map((d) => d.trim().toLowerCase())
+      .filter((d) => d.length > 0);
+  }
+
+  clearSyncAllowedDomains(): void {
+    this.dynamicSyncDomains = [];
+  }
+
+  getSyncAllowedDomains(): readonly string[] {
+    return [...this.dynamicSyncDomains];
   }
 }
 

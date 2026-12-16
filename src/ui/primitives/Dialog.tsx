@@ -103,7 +103,7 @@ export function Dialog({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close dialog"
-            className="rounded-xl p-2 text-ink/50 hover:text-ink hover:bg-moss transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-500 cursor-pointer active:scale-95"
+            className="rounded-xl p-2 text-ink/50 hover:text-ink hover:bg-moss transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95"
           >
             <X className="h-5 w-5" />
           </button>

@@ -31,7 +31,7 @@
             android:name=".autofill.AutofillAuthActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@style/AppTheme.NoActionBarLaunch" />
+            android:theme="@style/Theme.AegisVault.Transparent" />
 
         <!-- System-wide Android Autofill Service -->
         <service

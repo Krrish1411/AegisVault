@@ -21,6 +21,7 @@ import { Badge } from '@/ui/primitives/Badge';
 import { Input } from '@/ui/primitives/Input';
 import { EmptyState } from '@/ui/primitives/EmptyState';
 import { analyzeVaultHealth, type VaultSecurityReport, type SecurityFinding } from '@/domain/security-center/securityAnalyzer';
+import { analyzeVaultHealthInWorker } from '@/domain/security-center/workerScanClient';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { AddEditPasswordModal } from '@/features/passwords/AddEditPasswordModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
@@ -58,10 +59,14 @@ export function SecurityCenterScreen() {
 
   const runAudit = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
-    if (domain) {
-      const result = analyzeVaultHealth(domain);
-      setReport(result);
+    if (!domain) return;
+    if (typeof Worker === 'undefined') {
+      setReport(analyzeVaultHealth(domain));
+      return;
     }
+    void analyzeVaultHealthInWorker(domain).then((result) => {
+      setReport(result);
+    });
   }, []);
 
   React.useEffect(() => {

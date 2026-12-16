@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { generateSecureId } from '@/lib/security/ids';
 import {
   Star,
   Lock,
@@ -157,7 +158,7 @@ export function AddEditItemModal({
         const oldPayload = editingItem.payload as Record<string, string>;
         if (oldPayload.password && oldPayload.password !== payloadFields.password) {
           const newHistoryEntry: PasswordHistoryEntry = {
-            id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: generateSecureId('hist'),
             password: oldPayload.password,
             archivedAt: now,
           };
@@ -173,7 +174,7 @@ export function AddEditItemModal({
         const oldPayload = editingItem.payload as Record<string, unknown>;
         if (oldPayload.mpin && oldPayload.mpin !== payloadFields.mpin) {
           const newMpinEntry: MpinHistoryEntry = {
-            id: `mpin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: generateSecureId('mpin'),
             pin: String(oldPayload.mpin),
             archivedAt: now,
           };
@@ -182,7 +183,7 @@ export function AddEditItemModal({
       }
 
       const item: VaultItemEnvelope = {
-        id: editingItem?.id ?? `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        id: editingItem?.id ?? generateSecureId('item'),
         type: itemType,
         title: title.trim(),
         favorite,

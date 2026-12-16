@@ -129,6 +129,13 @@ export function AppShell({ children }: AppShellProps) {
     { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
   ];
 
+  const vaultRevision = useUiStore((s) => s.vaultRevision);
+  const vaultItemCount = React.useMemo(
+    () => appVaultService.getDecryptedVault()?.items.filter((i) => !i.archived).length ?? 0,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [vaultRevision]
+  );
+
   return (
     <div className="flex h-screen w-full flex-col page-bg text-ink overflow-hidden select-none">
       {/* Executive Header */}
@@ -144,17 +151,16 @@ export function AppShell({ children }: AppShellProps) {
           </button>
 
           <NavLink to="/dashboard" className="flex items-center gap-2.5 font-bold tracking-tight text-ink group">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-pine-600/15 text-pine-600 border border-pine-500/25 shadow-xs transition-transform group-hover:scale-105">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25 shadow-xs transition-transform group-hover:scale-105">
               <Shield className="h-4 w-4" />
             </div>
             <span className="font-display text-base font-extrabold tracking-tight">AegisVault</span>
           </NavLink>
 
           <span className="hidden sm:inline-flex ml-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-pine-700 dark:text-pine-300 px-2.5 py-0.5 rounded-full bg-pine-50 dark:bg-pine-950/60 border border-pine-200/60 dark:border-pine-800/60">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pine-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-pine-500" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
               </span>
               <span>Private / Offline</span>
             </span>
@@ -170,7 +176,7 @@ export function AppShell({ children }: AppShellProps) {
           >
             <span className="flex items-center gap-2 font-medium">
               <Search className="h-3.5 w-3.5 text-ink/45" />
-              <span>Search 150+ vault records, wallets, cards...</span>
+              <span>{vaultItemCount > 0 ? `Search ${vaultItemCount} vault items…` : 'Search your vault…'}</span>
             </span>
             <kbd className="rounded-lg border border-line bg-card px-1.5 py-0.5 text-[10px] font-mono text-ink/65 shadow-xs">
               ⌘K
@@ -267,7 +273,7 @@ export function AppShell({ children }: AppShellProps) {
           <div className="border-t border-line pt-3 px-2 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-ink/50">
               <span>AegisVault v1.0</span>
-              <span className="text-pine-600 dark:text-pine-400 font-semibold">Offline Safe</span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Offline Safe</span>
             </div>
             <div className="flex items-center justify-between gap-1 pt-1">
               <div className="flex items-center gap-1.5 text-xs text-ink/70">

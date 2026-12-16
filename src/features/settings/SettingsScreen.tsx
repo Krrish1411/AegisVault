@@ -32,6 +32,12 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
+import { networkGuard } from '@/lib/network/networkGuard';
+import { WebDavSyncProvider } from '@/domain/sync/webdavSyncProvider';
+import { GoogleDriveSyncProvider } from '@/domain/sync/googleDriveSyncProvider';
+import { LanSyncProvider } from '@/domain/sync/lanSyncHelper';
+import { getSyncMetadata, performZeroKnowledgeSync } from '@/domain/sync/syncEngine';
+import type { SyncProviderId } from '@/domain/sync/syncTypes';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/ui/primitives/Card';
 import { Button } from '@/ui/primitives/Button';
@@ -147,6 +153,16 @@ export function SettingsScreen() {
   const [showExternalImportModal, setShowExternalImportModal] = React.useState(false);
   const [showVaultUpgradeModal, setShowVaultUpgradeModal] = React.useState(false);
 
+  // Zero-Knowledge BYO Sync state
+  const [syncProviderId, setSyncProviderId] = React.useState<SyncProviderId>('webdav');
+  const [syncWebDavUrl, setSyncWebDavUrl] = React.useState('');
+  const [syncWebDavUser, setSyncWebDavUser] = React.useState('');
+  const [syncWebDavPass, setSyncWebDavPass] = React.useState('');
+  const [syncDriveToken, setSyncDriveToken] = React.useState('');
+  const [syncPassphrase, setSyncPassphrase] = React.useState('');
+  const [isSyncing, setIsSyncing] = React.useState(false);
+  const [syncMeta, setSyncMeta] = React.useState(() => getSyncMetadata());
+
   // Dynamic Keyboard Shortcuts state
   const [shortcuts, setShortcuts] = React.useState<ShortcutAction[]>(() => getShortcuts());
   const [editingShortcut, setEditingShortcut] = React.useState<ShortcutAction | null>(null);
@@ -159,6 +175,55 @@ export function SettingsScreen() {
     window.addEventListener('aegis-shortcuts-updated', handleUpdated);
     return () => window.removeEventListener('aegis-shortcuts-updated', handleUpdated);
   }, []);
+
+  const handleSyncNow = async () => {
+    if (!syncPassphrase || syncPassphrase.trim().length < 12) {
+      addToast({
+        title: 'Sync Passphrase Required',
+        description: 'Enter an encryption passphrase (min 12 chars) for your encrypted sync blob.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    setIsSyncing(true);
+    try {
+      let provider;
+      if (syncProviderId === 'webdav') {
+        const parsed = new URL(syncWebDavUrl);
+        networkGuard.setSyncAllowedDomains([parsed.hostname]);
+        provider = new WebDavSyncProvider({
+          fileUrl: syncWebDavUrl,
+          ...(syncWebDavUser ? { username: syncWebDavUser } : {}),
+          ...(syncWebDavPass ? { password: syncWebDavPass } : {}),
+        });
+      } else if (syncProviderId === 'gdrive_appdata') {
+        networkGuard.setSyncAllowedDomains(['www.googleapis.com']);
+        provider = new GoogleDriveSyncProvider({ accessToken: syncDriveToken });
+      } else {
+        provider = new LanSyncProvider();
+      }
+
+      const result = await performZeroKnowledgeSync(provider, syncPassphrase, appVaultService);
+      setSyncMeta(getSyncMetadata());
+      addToast({
+        title: 'Zero-Knowledge Sync Complete',
+        description: result.pulledAndMerged
+          ? 'Remote encrypted changes merged locally and pushed.'
+          : 'Encrypted vault blob pushed successfully.',
+        variant: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Sync Failed',
+        description: err instanceof Error ? err.message : 'Unable to complete BYO sync',
+        variant: 'danger',
+      });
+    } finally {
+      networkGuard.clearSyncAllowedDomains();
+      setIsSyncing(false);
+    }
+  };
 
   const handleStartEdit = (sc: ShortcutAction) => {
     setEditingShortcut(sc);
@@ -698,6 +763,114 @@ export function SettingsScreen() {
                     <span>Import .aegispkg</span>
                   </Button>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Zero-Knowledge BYO Sync */}
+          <Card className="border-border bg-surface">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base font-semibold">Zero-Knowledge Sync</CardTitle>
+                <Badge variant="accent">BYO Encrypted Sync</Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Sync only already-encrypted `.aegisvault` blobs across devices via your own WebDAV server, Google Drive AppData, or LAN QR.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+                <span>
+                  Status:{' '}
+                  <strong className="text-text-primary">
+                    {isSyncing ? 'Syncing…' : syncMeta ? 'Ready' : 'Not synced yet'}
+                  </strong>
+                </span>
+                <span className="font-mono tabular-nums">
+                  {syncMeta
+                    ? `Last synced: ${new Date(syncMeta.lastSyncedAt).toLocaleString()}`
+                    : 'No sync history'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'webdav', label: 'WebDAV' },
+                    { id: 'gdrive_appdata', label: 'Google Drive' },
+                    { id: 'lan_qr', label: 'LAN QR' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSyncProviderId(opt.id)}
+                    className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      syncProviderId === opt.id
+                        ? 'border-accent bg-accent/15 text-accent'
+                        : 'border-border bg-surface-subtle text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {syncProviderId === 'webdav' && (
+                <div className="space-y-2.5">
+                  <Input
+                    value={syncWebDavUrl}
+                    onChange={(e) => setSyncWebDavUrl(e.target.value)}
+                    placeholder="https://cloud.example.com/remote.php/dav/files/user/aegisvault.aegisvault"
+                    aria-label="WebDAV file URL"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Input
+                      value={syncWebDavUser}
+                      onChange={(e) => setSyncWebDavUser(e.target.value)}
+                      placeholder="WebDAV username (optional)"
+                      aria-label="WebDAV username"
+                    />
+                    <Input
+                      type="password"
+                      value={syncWebDavPass}
+                      onChange={(e) => setSyncWebDavPass(e.target.value)}
+                      placeholder="WebDAV app password"
+                      aria-label="WebDAV password"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {syncProviderId === 'gdrive_appdata' && (
+                <Input
+                  type="password"
+                  value={syncDriveToken}
+                  onChange={(e) => setSyncDriveToken(e.target.value)}
+                  placeholder="Google OAuth PKCE access token (drive.appdata)"
+                  aria-label="Google Drive OAuth token"
+                />
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  type="password"
+                  value={syncPassphrase}
+                  onChange={(e) => setSyncPassphrase(e.target.value)}
+                  placeholder="Encrypted sync passphrase (min 12 chars)…"
+                  aria-label="Sync encryption passphrase"
+                  className="flex-1"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSyncNow}
+                  isLoading={isSyncing}
+                  className="min-h-[40px] px-4 gap-1.5 text-xs font-semibold"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Sync Now</span>
+                </Button>
               </div>
             </CardContent>
           </Card>

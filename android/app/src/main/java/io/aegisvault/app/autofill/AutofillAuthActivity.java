@@ -4,12 +4,14 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.service.autofill.Dataset;
 import android.view.WindowManager;
 import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillManager;
 import android.view.autofill.AutofillValue;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
@@ -18,7 +20,10 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
+import java.util.Arrays;
 import java.util.concurrent.Executor;
+
+import javax.crypto.Cipher;
 
 import io.aegisvault.app.R;
 import io.aegisvault.app.security.AegisKeystoreCrypto;
@@ -76,11 +81,32 @@ public class AutofillAuthActivity extends FragmentActivity {
             promptBuilder.setNegativeButtonText("Cancel");
         }
 
+        BiometricPrompt.CryptoObject cryptoObject = null;
+        if (hasStrongBio && AegisKeystoreCrypto.hasWrappedAutofillDataKey(this)) {
+            try {
+                byte[] wrappedIv = AegisKeystoreCrypto.getWrappedAutofillDataKeyIv(this);
+                if (wrappedIv != null) {
+                    Cipher decryptCipher = AegisKeystoreCrypto.initAutofillDecryptCipher(wrappedIv);
+                    cryptoObject = new BiometricPrompt.CryptoObject(decryptCipher);
+                }
+            } catch (KeyPermanentlyInvalidatedException e) {
+                AegisKeystoreCrypto.clearAutofillAuthKey(this);
+                Toast.makeText(this, "Biometrics changed. Re-unlock AegisVault to re-bind autofill.", Toast.LENGTH_LONG).show();
+                setResult(Activity.RESULT_CANCELED);
+                finish();
+                return;
+            } catch (Exception e) {
+                // Fall back to prompt authentication for legacy enc_v1 rows
+                cryptoObject = null;
+            }
+        }
+
         BiometricPrompt prompt = new BiometricPrompt(this, executor, new BiometricPrompt.AuthenticationCallback() {
             @Override
             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                 super.onAuthenticationSucceeded(result);
-                releaseDecryptedDataset(recordId, usernameId, passwordId);
+                Cipher authedCipher = result.getCryptoObject() != null ? result.getCryptoObject().getCipher() : null;
+                releaseDecryptedDataset(recordId, usernameId, passwordId, authedCipher);
             }
 
             @Override
@@ -91,10 +117,19 @@ public class AutofillAuthActivity extends FragmentActivity {
             }
         });
 
-        prompt.authenticate(promptBuilder.build());
+        if (cryptoObject != null) {
+            prompt.authenticate(promptBuilder.build(), cryptoObject);
+        } else {
+            prompt.authenticate(promptBuilder.build());
+        }
     }
 
-    private void releaseDecryptedDataset(String recordId, AutofillId usernameId, AutofillId passwordId) {
+    private void releaseDecryptedDataset(
+            String recordId,
+            AutofillId usernameId,
+            AutofillId passwordId,
+            Cipher authedCipher
+    ) {
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         AegisSqliteHelper.AutofillCredentialRecord rec = db.getAutofillRecordForAuth(recordId);
         if (rec == null) {
@@ -103,7 +138,24 @@ public class AutofillAuthActivity extends FragmentActivity {
             return;
         }
 
-        String secret = AegisKeystoreCrypto.decryptAutofillSecret(rec.encryptedSecret);
+        String secret = "";
+        byte[] dataKey = null;
+        try {
+            if (authedCipher != null) {
+                dataKey = AegisKeystoreCrypto.unwrapAutofillDataKey(this, authedCipher);
+                secret = AegisKeystoreCrypto.decryptAutofillSecretWithDataKey(rec.encryptedSecret, dataKey);
+            } else {
+                secret = AegisKeystoreCrypto.decryptAutofillSecret(rec.encryptedSecret);
+            }
+        } catch (Exception e) {
+            setResult(Activity.RESULT_CANCELED);
+            finish();
+            return;
+        } finally {
+            if (dataKey != null) {
+                Arrays.fill(dataKey, (byte) 0);
+            }
+        }
         String title = (rec.title != null && !rec.title.isEmpty()) ? rec.title : "AegisVault Account";
 
         RemoteViews remoteViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);

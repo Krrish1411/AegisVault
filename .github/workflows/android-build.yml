@@ -186,6 +186,6 @@ jobs:
             - Native Android APK (Debug & Release Signed)
             - System-Wide Autofill Framework with direct SQLite index
             - Pure Biometrics (Fingerprint & Face ID)
-            - DuckDuckGo Email Protection (@duck.com)
+            - Offline-First Encrypted Vault (Argon2id + XChaCha20-Poly1305)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

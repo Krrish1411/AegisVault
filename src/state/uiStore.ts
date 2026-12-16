@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { generateSecureId } from '@/lib/security/ids';
 import type { AppMode, ThemeMode } from '@/domain/vault/types';
 
 export type ThemePalette = 'cyan' | 'proton' | 'indigo' | 'slate' | 'amber' | 'pine';
@@ -9,6 +10,7 @@ export interface ToastItem {
   readonly description?: string;
   readonly variant?: 'default' | 'success' | 'warning' | 'danger';
   readonly durationMs?: number;
+  readonly clipboardCountdownMs?: number;
 }
 
 interface UiState {
@@ -105,7 +107,7 @@ export const useUiStore = create<UiState>((set) => ({
   setActiveNavSection: (activeNavSection) => set({ activeNavSection }),
 
   addToast: (toast) => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = generateSecureId('toast');
     set((state) => ({
       toasts: [...state.toasts, { ...toast, id }],
     }));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SodiumCryptoProvider, cryptoProvider } from '@/security/crypto/SodiumCryptoProvider';
+import { deriveKeyInWorker } from '@/security/crypto/workerKdfClient';
 import { DOMAIN_CONTEXTS } from '@/security/crypto/domain-separation';
 import { uint8ArrayToBase64, base64ToUint8Array } from '@/domain/attachments/attachmentEngine';
 import type { DecryptedVaultDomain } from '@/domain/vault/types';
@@ -104,14 +105,15 @@ export async function exportEncryptedVault(
   const kdfParams = {
     algorithm: 'argon2id' as const,
     memoryCost: 67108864, // 64 MB
-    timeCost: 2,
+    timeCost: 3,
     parallelism: 1,
   };
 
-  const exportKey = await crypto.deriveKeyFromPassword({
+  const exportKey = await deriveKeyInWorker({
     password,
     salt,
     params: kdfParams,
+    fallbackCrypto: crypto,
   });
   const backupAttachmentKey = crypto.deriveSubkey({
     rootKey: exportKey,
@@ -219,10 +221,11 @@ export async function importEncryptedVault(
   const salt = crypto.fromBase64(container.kdf.salt);
   let exportKey: Uint8Array;
   try {
-    exportKey = await crypto.deriveKeyFromPassword({
+    exportKey = await deriveKeyInWorker({
       password,
       salt,
       params: container.kdf,
+      fallbackCrypto: crypto,
     });
   } catch (err) {
     throw new AuthenticationFailedError('Failed to derive key from backup password', err);
@@ -248,7 +251,10 @@ export async function importEncryptedVault(
         key: exportKey,
         aad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (container.version !== 1) {
+        throw aadErr;
+      }
       // Compatibility fallback for legacy v1 backups created before AAD binding
       decryptedBytes = crypto.aeadDecrypt({
         ciphertext,

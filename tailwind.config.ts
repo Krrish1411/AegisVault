@@ -100,10 +100,10 @@ export default {
         },
       },
       fontFamily: {
-        display: ['Bricolage Grotesque', 'Newsreader', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-        body: ['IBM Plex Sans', 'Inter', 'system-ui', 'sans-serif'],
-        sans: ['IBM Plex Sans', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['IBM Plex Mono', 'JetBrains Mono', 'Consolas', 'monospace'],
+        display: ['Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        body: ['Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        sans: ['Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono Variable', 'JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
         card: '0 1px 2px rgba(8, 45, 34, 0.05), 0 10px 30px -18px rgba(8, 45, 34, 0.25)',

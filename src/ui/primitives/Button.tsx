@@ -4,14 +4,14 @@ import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pine-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 select-none active:scale-[0.97] cursor-pointer',
+  'inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 select-none active:scale-[0.97] cursor-pointer',
   {
     variants: {
       variant: {
         default:
-          'bg-pine-600 text-white hover:bg-pine-700 shadow-hero shadow-pine-700/20 border border-pine-500/40 active:bg-pine-800',
+          'bg-accent text-accent-foreground hover:bg-accent-hover shadow-sm border border-accent/40',
         secondary:
-          'bg-card text-ink hover:bg-moss border border-line shadow-xs hover:border-pine-600/30',
+          'bg-card text-ink hover:bg-moss border border-line shadow-xs hover:border-accent/40',
         outline:
           'border border-line bg-transparent hover:bg-moss text-ink',
         ghost:
@@ -19,7 +19,7 @@ export const buttonVariants = cva(
         danger:
           'bg-danger text-white hover:bg-flare-600 shadow-xs border border-flare-400/30 active:bg-flare-700',
         subtle:
-          'bg-pine-50 dark:bg-pine-950/60 text-pine-700 dark:text-pine-300 border border-pine-200/60 dark:border-pine-800/60 hover:bg-pine-100 dark:hover:bg-pine-900/60',
+          'bg-accent/10 text-accent border border-accent/25 hover:bg-accent/20',
       },
       size: {
         default: 'h-10 px-4 py-2 text-sm',

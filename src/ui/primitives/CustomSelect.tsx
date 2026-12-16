@@ -136,7 +136,7 @@ export function CustomSelect<T extends string = string>({
                 className={cn(
                   'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer active:scale-[0.98]',
                   isSelected
-                    ? 'bg-pine-50 dark:bg-pine-950/60 text-pine-700 dark:text-pine-300 font-bold border border-pine-200/60 dark:border-pine-800/60 shadow-xs'
+                    ? 'bg-accent/10 text-accent font-bold border border-accent/25 shadow-xs'
                     : 'text-ink/80 hover:bg-moss hover:text-ink'
                 )}
               >
@@ -157,7 +157,7 @@ export function CustomSelect<T extends string = string>({
                     )}
                   </div>
                 </div>
-                {isSelected && <Check className="h-3.5 w-3.5 text-pine-600 shrink-0" />}
+                {isSelected && <Check className="h-3.5 w-3.5 text-accent shrink-0" />}
               </button>
             );
           })}

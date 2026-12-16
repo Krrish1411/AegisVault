@@ -2,6 +2,51 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-16 — Phase 5 Track D: v1.0.0 Final Security Audit & Release Gate
+- Verified zero `Math.random`, zero secret/key `localStorage` writes in `src/security/`, zero `zoom:` CSS, and zero `DemoPassword123` in `src/features/unlock/`.
+- Bumped `package.json` to `1.0.0` and verified `typecheck` (0 errors), `lint` (0 warnings), `test` (56/56 files passing), `build` (`index` 226.92 kB, `dist/sw.js` 2.1 KB, 8 self-hosted `.woff2` fonts).
+- Ready to tag `v1.0.0` for GitHub Actions Android APK & Tauri Desktop release builds.
+
+## 2026-12-16 — Phase 5 Track C: Zero-Knowledge BYO Sync
+- Created `src/domain/sync/` (`syncTypes.ts`, `webdavSyncProvider.ts`, `lanSyncHelper.ts`, `googleDriveSyncProvider.ts`, `syncEngine.ts` + `syncEngine.test.ts`) transmitting only encrypted `.aegisvault` JSON blobs + SHA-256 revisions with local-RAM merge.
+- Updated `src/lib/network/networkGuard.ts` with `setSyncAllowedDomains()` / `clearSyncAllowedDomains()` so sync hosts are allowlisted only while BYO Sync runs.
+- Added `"Zero-Knowledge Sync"` section to `src/features/settings/SettingsScreen.tsx` and verified `typecheck`, `lint`, `test` (56/56 files), and `build`.
+
+## 2026-12-16 — Phase 5 Track B: Lightweight Desktop App (Tauri v2)
+- Installed `@tauri-apps/cli`, `@tauri-apps/api`, and `@tauri-apps/plugin-sql`, and scaffolded `src-tauri/` (`Cargo.toml`, `tauri.conf.json`, `capabilities/default.json`, `src/lib.rs`) with `tauri-plugin-sql` SQLite migrations, `keyring` OS Keyring commands, and Native Messaging host manifest generator.
+- Created `src/storage/tauri/TauriSqliteRepository.ts` (+ `TauriSqliteRepository.test.ts`) implementing `VaultRepository` over `tauri-plugin-sql`.
+- Added `.github/workflows/desktop-build.yml` (triggered on `v*` tags / `workflow_dispatch`, gated on `preflight`, building Linux & Windows in CI) and verified `typecheck`, `lint`, `test` (55/55 files), and `build`.
+
+## 2026-12-16 — Phase 5 Track A: Cross-Browser Autofill Extension (WXT MV3)
+- Scaffolded `extension/` with WXT + React (`extension/wxt.config.ts`, `tsconfig.json`) aliasing `@/*` and `@aegis/*` directly to `../src/*` so zero crypto/TOTP/generator logic is duplicated.
+- Implemented `extension/entrypoints/background.ts` & `extension/lib/domainMatch.ts` (RAM-only VEK with `alarms`/`idle` auto-lock + `memzero`, strict `https:`/`localhost` `eTLD+1` matching), Shadow DOM `extension/entrypoints/content.ts`, and Obsidian dark `extension/entrypoints/popup/`.
+- Verified Chrome MV3 (`extension/.output/chrome-mv3/`) and Firefox (`extension/.output/firefox-mv2/`) production builds (`1.41 MB` total each).
+
+## 2026-12-16 — Phase 4: Cognitive UI/UX Redesign (Stitch Design System + Semantic Tokens)
+- Redesigned `UnlockScreen.tsx` (removed `zoom: 1.15`, `DemoPassword123!` autofill leak, and `<0.05s` copy; centered `420px` Obsidian card) and `WelcomeScreen.tsx` (Stitch minimal navbar, hero preview card, 3-step strip, 3 spotlights, single-line footer).
+- Upgraded `DashboardScreen.tsx` (Zeigarnik 4-step SVG progress ring, 4 hairline KPI tiles, quick-copy grid with live `tabular-nums` TOTP) and `Toast.tsx` (live clipboard auto-clear countdown + `Clear now` calling `webClipboard.clear()`).
+- Replaced `150+` placeholders in `AppShell.tsx` and `CommandPalette.tsx`, migrated hardcoded `pine-*` navigation/button/focus tokens across `src/ui/` to semantic `accent`/`emerald` tokens, and added `@media (prefers-reduced-motion: reduce)` in `globals.css`.
+
+## 2026-12-16 — Phase 3: Bundle Splitting (<350 KB), Self-Hosted WOFF2 Fonts & Offline Service Worker
+- Converted all 13 route screens in `src/app/router.tsx` to `React.lazy` with `RouteLoadingFallback` (`src/ui/primitives/RouteLoadingFallback.tsx`), and added `rollupOptions.output.manualChunks` in `vite.config.ts` (reducing `index` entry chunk from `1.72 MB` to `226.17 kB` / `67.49 kB` gzip).
+- Installed and bundled self-hosted `@fontsource-variable/plus-jakarta-sans` and `@fontsource-variable/jetbrains-mono` in `src/main.tsx`, `src/styles/globals.css`, and `tailwind.config.ts` with zero external CDN requests.
+- Created offline-first `public/sw.js` (`aegisvault-shell-v1`, `SKIP_WAITING`, same-origin `GET`-only caching) and updated `src/platform/pwa/pwaService.ts` to register `${import.meta.env.BASE_URL}sw.js`.
+
+## 2026-12-16 — Phase 2: Android Hardware Keystore, Autofill v1.0 & Native Backup/Restore
+- Added hardware-gated `AUTOFILL_AUTH_KEY_ALIAS` (`enc_v2:` wrapped `autofillDataKey` + `BiometricPrompt.CryptoObject`) in `AegisKeystoreCrypto.java` & `AutofillAuthActivity.java` with `KeyPermanentlyInvalidatedException` recovery.
+- Updated `SqliteVaultRepository.ts` (`extractCleanHostnames`) to index all unique URLs per login, and upgraded `AegisAutofillService.java` with `TRUSTED_BROWSER_PACKAGES`, Android 11+ `InlinePresentation`, save-before-fill, transparent `AutofillAuthActivity` theme, and `AegisClipboardPlugin.java` (`EXTRA_IS_SENSITIVE`).
+- Added `AegisFileSharePlugin.java` for native Android `.aegisvault` export, `restoreVaultFromBackup()` in `AppVaultService.ts`, and `freshDeviceMode` in `ImportBackupModal.tsx` wired to `WelcomeScreen.tsx` & `UnlockScreen.tsx`.
+
+## 2026-12-16 — Phase 1: Deep Crypto, RAM Hygiene, Worker KDF & Session Hardening
+- Fixed `SodiumCryptoProvider.ts` in-place `memzero` & temporary clone zeroing, upgraded Argon2id to `timeCost: 3`, enforced strict `v1`-only AAD fallback across vault/export/sharing/emergency, and raised sharing/emergency secret minimums to 12 chars.
+- Implemented real `crypto.worker.ts` (`workerKdfClient.ts`) and `securityScan.worker.ts` (`workerScanClient.ts`) with automatic JSDOM fallback, and purged/disabled offline-brute-forceable `localStorage` Quick PIN (`deviceAuth.ts`, `QuickPinModal.tsx`, `UnlockScreen.tsx`).
+- Added `blobUrlRegistry.ts`, `BroadcastChannel` multi-tab lock, `pagehide` lock, `StepUpAuthModal` (`verifyMasterPassword`) on backup export & emergency grants, hash-only `WebClipboardPort.ts`, and verified `typecheck`, `lint`, `test` (54/54 files, 220/220 tests), and `build`.
+
+## 2026-12-16 — Phase 0: Repo Cleanup, Effect Fix & Cryptographic ID Hygiene
+- Deleted dead `src/security/crypto/kdf.ts` (0 imports) and split `src/app/App.tsx` into mount-only `networkGuard`/PWA bootstrap (`[]` deps) and theme-sync `useEffect`.
+- Created `src/lib/security/ids.ts` (`generateSecureId`) + `ids.test.ts`, replacing all 21 `Math.random()` ID generation sites across 10 files (`grep -rn "Math\.random" src/` = 0 matches).
+- Removed deprecated `v1SigningEnabled true` from `android/app/build.gradle`, replaced stale DuckDuckGo release notes in `.github/workflows/android-build.yml`, and verified `typecheck`, `lint`, `test` (52/52 files, 221/221 tests), and `build`.
+
 ## 2026-12-16 — Security Audit Pass #2, v1.0 Release Masterplan & Memory Merge
 - Merged `aegisvault-agents-memory.zip` into the repository's `AGENTS.md` and `memory/*.md` files, combining our deep-audited route/schema/feature inventory with Security Audit Pass #1 & #2 findings and the 6-phase v1.0 Release Roadmap.
 - Verified key audit claims against live code (confirmed dead `kdf.ts`, `App.tsx` effect deps, `Math.random()` `vaultId`, `UnlockScreen` `zoom: 1.15`, and clarified that `ImportExternalModal` is unused in `AppShell.tsx` while still actively used in `SettingsScreen.tsx`).

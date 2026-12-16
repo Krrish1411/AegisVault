@@ -4,6 +4,8 @@ import android.os.Bundle;
 import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
 import io.aegisvault.app.biometric.AegisBiometricPlugin;
+import io.aegisvault.app.security.AegisClipboardPlugin;
+import io.aegisvault.app.storage.AegisFileSharePlugin;
 import io.aegisvault.app.storage.AegisSqlitePlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -11,6 +13,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AegisSqlitePlugin.class);
         registerPlugin(AegisBiometricPlugin.class);
+        registerPlugin(AegisClipboardPlugin.class);
+        registerPlugin(AegisFileSharePlugin.class);
         super.onCreate(savedInstanceState);
 
         // FLAG_SECURE: Prevents screenshots, screen recording, and blanks preview in app switcher

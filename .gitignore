@@ -6,6 +6,9 @@ node_modules/
 # Production build artifacts
 dist/
 dist-ssr/
+extension/.wxt/
+extension/.output/
+src-tauri/target/
 *.local
 
 # Logs and debug traces

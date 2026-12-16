@@ -28,3 +28,6 @@
     - *Why*: Uses ~35–50 MB RAM on 8 GB machines with native SQLite + OS Keyring + Native Messaging instead of Chromium bloat.
 14. **Zero-Knowledge BYO Sync**
     - *Why*: Optional encrypted-blob sync via Local Wi-Fi QR, WebDAV, or user's own Google Drive AppData so AegisVault never runs a centralized server.
+
+15. **Hash-Only Clipboard Tracking + Step-Up Re-Auth (`WebClipboardPort.ts`, `StepUpAuthModal.tsx`)**
+    - *Why*: Avoids keeping copied secrets in plaintext RAM and requires Master Password confirmation before exporting backups or creating emergency grants.

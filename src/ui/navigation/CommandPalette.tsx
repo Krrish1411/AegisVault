@@ -151,7 +151,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Type a command or search 150+ accounts, cards, notes..."
+            placeholder="Type a command or search your vault…"
             className="flex-1 bg-transparent text-sm font-medium text-ink placeholder:text-ink/35 focus:outline-none"
           />
           <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-lg border border-line bg-moss px-2 py-0.5 text-[10px] text-ink/65 font-mono">
@@ -175,7 +175,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                     onClick={() => handleSelect(idx)}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left active:scale-[0.99] cursor-pointer ${
                       isSelected
-                        ? 'bg-pine-600 text-white font-semibold shadow-xs'
+                        ? 'bg-accent text-accent-foreground font-semibold shadow-xs'
                         : 'text-ink hover:bg-moss'
                     }`}
                   >
@@ -212,7 +212,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                   onClick={() => handleSelect(actualIdx)}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left active:scale-[0.99] cursor-pointer ${
                     isSelected
-                      ? 'bg-pine-600 text-white font-semibold shadow-xs'
+                      ? 'bg-accent text-accent-foreground font-semibold shadow-xs'
                       : 'text-ink hover:bg-moss'
                   }`}
                 >

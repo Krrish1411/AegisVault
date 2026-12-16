@@ -1,10 +1,18 @@
 import * as React from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Download, Lock, FileArchive } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
+import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
+
+interface AegisFileSharePluginType {
+  shareTextFile(options: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean }>;
+}
+
+const NativeAegisFileShare = registerPlugin<AegisFileSharePluginType>('AegisFileShare');
 
 export interface ExportBackupModalProps {
   open: boolean;
@@ -18,6 +26,7 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [isExporting, setIsExporting] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
+  const [showStepUp, setShowStepUp] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
@@ -26,6 +35,49 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       setError(undefined);
     }
   }, [open]);
+
+  const performExport = async () => {
+    setIsExporting(true);
+    setError(undefined);
+
+    try {
+      const backupJson = await appVaultService.exportVault(password);
+      const filename = `aegisvault-backup-${new Date().toISOString().slice(0, 10)}.aegisvault`;
+
+      if (Capacitor.isNativePlatform()) {
+        await NativeAegisFileShare.shareTextFile({
+          filename,
+          content: backupJson,
+          mimeType: 'application/octet-stream',
+        });
+      } else {
+        // Trigger file download on Web/PWA
+        const blob = new Blob([backupJson], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('aegisvault_last_backup_at', new Date().toISOString());
+      }
+
+      addToast({
+        title: 'Backup Exported Successfully',
+        description: 'Encrypted backup (.aegisvault) downloaded. Store in a safe location.',
+        variant: 'success',
+      });
+
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export backup');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleExport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,36 +94,12 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       return;
     }
 
-    setIsExporting(true);
     setError(undefined);
-
-    try {
-      const backupJson = await appVaultService.exportVault(password);
-
-      // Trigger file download
-      const blob = new Blob([backupJson], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `aegisvault-backup-${new Date().toISOString().slice(0, 10)}.aegisvault`;
-      link.click();
-      URL.revokeObjectURL(url);
-
-      addToast({
-        title: 'Backup Exported Successfully',
-        description: 'Encrypted backup (.aegisvault) downloaded. Store in a safe location.',
-        variant: 'success',
-      });
-
-      onOpenChange(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to export backup');
-    } finally {
-      setIsExporting(false);
-    }
+    setShowStepUp(true);
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
@@ -143,5 +171,12 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
         </div>
       </form>
     </Dialog>
+    <StepUpAuthModal
+      open={showStepUp}
+      onOpenChange={setShowStepUp}
+      actionLabel="exporting an encrypted vault backup"
+      onVerified={performExport}
+    />
+    </>
   );
 }

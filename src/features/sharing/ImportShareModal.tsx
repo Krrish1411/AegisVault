@@ -7,6 +7,7 @@ import { Badge } from '@/ui/primitives/Badge';
 import { importSharingPackage } from '@/domain/sharing/sharingEngine';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
+import { generateSecureId } from '@/lib/security/ids';
 import type { VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
 
 export interface ImportShareModalProps {
@@ -86,7 +87,7 @@ export function ImportShareModal({
         const freshId =
           typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? `shared-${crypto.randomUUID()}`
-            : `shared-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+            : generateSecureId('shared');
         const mappedFolderId = item.folderId ? folderIdMap.get(item.folderId) : undefined;
         await appVaultService.saveItem({
           ...item,

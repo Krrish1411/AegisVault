@@ -115,4 +115,15 @@ describe('SodiumCryptoProvider', () => {
     provider.memzero(sensitive);
     expect(Array.from(sensitive)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
+
+  it('should zero sodium-realm buffers in-place without throwing across realms', () => {
+    const sodiumBuf = provider.randomBytes(32);
+    expect(sodiumBuf.some((b) => b !== 0)).toBe(true);
+    provider.memzero(sodiumBuf);
+    expect(Array.from(sodiumBuf).every((b) => b === 0)).toBe(true);
+
+    const crossRealmBuf = new Uint8Array([42, 99, 255]);
+    expect(() => provider.memzero(crossRealmBuf)).not.toThrow();
+    expect(Array.from(crossRealmBuf)).toEqual([0, 0, 0]);
+  });
 });

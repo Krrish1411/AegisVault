@@ -80,6 +80,8 @@ export interface WaitPeriodStatus {
   readonly remainingDays: number;
   readonly requestDate?: string | undefined;
   readonly unlockDate?: string | undefined;
+  /** Offline wait periods rely on local device clock; store grant files with a trusted custodian. */
+  readonly waitPeriodEnforcement?: 'advisory_local_clock';
 }
 
 function buildEmergencyAad(
@@ -172,8 +174,8 @@ export async function createEmergencyGrantPackage(
   crypto: SodiumCryptoProvider = cryptoProvider
 ): Promise<string> {
   const cleanPin = emergencyPin.trim();
-  if (cleanPin.length < 6) {
-    throw new ValidationError('Emergency access PIN must be at least 6 characters or digits');
+  if (cleanPin.length < 12) {
+    throw new ValidationError('Emergency access secret must be at least 12 characters');
   }
 
   await crypto.init();
@@ -338,7 +340,10 @@ export async function unlockEmergencyGrant(
         key: derivedKey,
         aad,
       });
-    } catch {
+    } catch (aadErr) {
+      if (pkg.formatVersion !== 1) {
+        throw aadErr;
+      }
       decryptedBytes = crypto.aeadDecrypt({
         ciphertext,
         nonce,
