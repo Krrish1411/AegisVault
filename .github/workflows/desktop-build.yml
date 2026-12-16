@@ -1,13 +1,10 @@
 name: Build AegisVault Desktop (Tauri v2)
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       build_windows:
-        description: 'Also build Windows MSI (uses 2x CI minutes on private repos)'
+        description: 'Also build Windows MSI/EXE (uses 2x CI minutes on private repos)'
         type: boolean
         default: false
 
@@ -15,6 +12,8 @@ jobs:
   preflight:
     name: Typecheck, Lint, Test & Web Build
     runs-on: ubuntu-latest
+    outputs:
+      desktop_matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,24 +25,22 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - id: set-matrix
+        shell: bash
+        run: |
+          if [ "${{ inputs.build_windows }}" = "true" ]; then
+            echo 'matrix={"include":[{"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"},{"platform":"windows-latest","target":"x86_64-pc-windows-msvc"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}]}' >> "$GITHUB_OUTPUT"
+          fi
 
   build-desktop:
     name: Build Desktop (${{ matrix.platform }})
     needs: preflight
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            enabled: true
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-            enabled: ${{ github.event_name == 'push' || inputs.build_windows == true }}
-    if: matrix.enabled
+      matrix: ${{ fromJson(needs.preflight.outputs.desktop_matrix) }}
     runs-on: ${{ matrix.platform }}
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -68,12 +65,21 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Tauri v2 Bundle
+        run: npx tauri build --target ${{ matrix.target }}
+
+      - name: Collect Desktop Installers
+        shell: bash
+        run: |
+          mkdir -p release-assets/desktop
+          BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
+          find "$BUNDLE_DIR" -maxdepth 2 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} release-assets/desktop/ \;
+          ls -lh release-assets/desktop/
+
+      - name: Upload Desktop Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'AegisVault ${{ github.ref_name }}'
-          releaseBody: 'AegisVault Desktop (Tauri v2 — Linux & Windows)'
-          releaseDraft: false
-          prerelease: false
+          name: AegisVault-Desktop-${{ matrix.platform }}-${{ github.run_number }}
+          path: release-assets/desktop/*
+          retention-days: 14
+          if-no-files-found: error

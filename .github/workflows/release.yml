@@ -1,0 +1,275 @@
+name: Release AegisVault (Android, Desktop, Extension)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      build_windows:
+        description: 'Include Windows installer (.msi/.exe) on manual run'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  preflight:
+    name: Typecheck, Lint, Test & Web Build
+    runs-on: ubuntu-latest
+    outputs:
+      desktop_matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - id: set-matrix
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.build_windows }}" = "true" ]; then
+            echo 'matrix={"include":[{"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"},{"platform":"windows-latest","target":"x86_64-pc-windows-msvc"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
+  build-android:
+    name: Build Signed Android APK
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 platforms;android-35 build-tools;36.0.0 build-tools;35.0.0 platform-tools'
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+      - run: npm ci
+      - run: npm run build:android
+      - run: npx cap sync android
+
+      - name: Prepare Release Signing Keystore from GitHub Secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${RUNNER_TEMP}/aegisvault-release.keystore"
+            echo "AEGIS_KEYSTORE_PATH=${RUNNER_TEMP}/aegisvault-release.keystore" >> "$GITHUB_ENV"
+            echo "✅ Release keystore decoded into ephemeral runner temp directory"
+          else
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "::error title=Missing Signing Secret::ANDROID_KEYSTORE_BASE64 secret is required for tagged releases."
+              exit 1
+            fi
+            echo "ℹ️ Manual run without ANDROID_KEYSTORE_BASE64; release APK will be unsigned."
+          fi
+
+      - name: Cache Gradle Caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Grant Execute Permission on Gradle Wrapper
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee debug_build.log
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "### ❌ Debug Build Failed" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 debug_build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit $STATUS
+          fi
+
+      - name: Build Signed Release APK
+        env:
+          AEGIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AEGIS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AEGIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Cleanup Ephemeral Keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/aegisvault-release.keystore"
+
+      - name: Collect & Verify Signed APK
+        shell: bash
+        run: |
+          mkdir -p release-assets/android
+          TAG="${GITHUB_REF_NAME}"
+          if [ -f "android/app/build/outputs/apk/debug/app-debug.apk" ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/android/AegisVault-${TAG}-Android-Debug.apk"
+          fi
+          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "release-assets/android/AegisVault-${TAG}-Android-Release.apk"
+            echo "✅ Signed Release APK collected"
+          elif [ -f "android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "::error title=Unsigned Release APK::Gradle produced an unsigned APK on a v* tag. Check ANDROID_KEYSTORE_* secrets."
+              exit 1
+            fi
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "release-assets/android/AegisVault-${TAG}-Android-Release-unsigned.apk"
+          fi
+          ls -lh release-assets/android/
+
+      - name: Upload Android Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-assets/android/*.apk
+          retention-days: 14
+
+      - name: Upload Build Logs on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-failure-logs-${{ github.run_number }}
+          path: |
+            android/*.log
+            android/app/build/reports
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.platform }})
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.preflight.outputs.desktop_matrix) }}
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - name: Install Linux Tauri dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build Tauri v2 Bundle
+        run: npx tauri build --target ${{ matrix.target }}
+      - name: Collect Desktop Installers
+        shell: bash
+        run: |
+          mkdir -p release-assets/desktop
+          BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
+          find "$BUNDLE_DIR" -maxdepth 2 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} release-assets/desktop/ \;
+          ls -lh release-assets/desktop/
+      - name: Upload Desktop Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.platform }}
+          path: release-assets/desktop/*
+          retention-days: 14
+          if-no-files-found: error
+
+  build-extension:
+    name: Build Browser Extensions (Chrome & Firefox)
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Chrome & Firefox ZIPs
+        run: |
+          cd extension
+          npm ci
+          npm run typecheck
+          npm run zip
+          npm run zip:firefox
+      - name: Collect Extension ZIPs
+        run: |
+          mkdir -p release-assets/extension
+          cp extension/.output/*.zip release-assets/extension/
+          ls -lh release-assets/extension/
+      - name: Upload Extension Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-extension
+          path: release-assets/extension/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Atomic GitHub Release
+    needs: [build-android, build-desktop, build-extension]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd all-release-assets
+          sha256sum * > SHA256SUMS.txt
+          echo "### Release Artifacts & SHA-256 Checksums" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AegisVault ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: all-release-assets/*
+          body: |
+            ## AegisVault ${{ github.ref_name }}
+
+            **Offline-first, zero-knowledge password & financial vault** (Argon2id 64 MiB + XChaCha20-Poly1305).
+
+            ### Included Downloads
+            - **Android:** Signed Release APK (`*-Android-Release.apk`) + Debug APK (`*-Android-Debug.apk`) with Hardware Keystore Biometric Autofill
+            - **Linux Desktop:** Tauri v2 `.AppImage` & `.deb` (OS Keyring + SQLite)
+            - **Windows Desktop:** Tauri v2 `.msi` & `.exe` installer
+            - **Browser Extensions:** WXT Chrome & Firefox `.zip` packages
+            - **Integrity:** Verify any download against `SHA256SUMS.txt`
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
