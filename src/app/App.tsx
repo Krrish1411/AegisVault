@@ -122,7 +122,7 @@ export function App() {
     return () => clearInterval(interval);
   }, [status, autoLockMinutes]);
 
-  // Optional 6-hour Developer Notice sync & 1-hour GitHub Release Update check (opt-in only)
+  // 6-hour Developer Notice sync & 1-hour GitHub Release Update check (default-on while unlocked, toggleable in Settings)
   const isDemoMode = useSessionStore((s) => s.isDemoMode);
   React.useEffect(() => {
     if (status !== 'unlocked' || isDemoMode || !isBackgroundGithubSyncEnabled()) {

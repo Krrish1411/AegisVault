@@ -17,7 +17,6 @@ import {
   Smartphone,
   Monitor,
   Globe,
-  HardDrive,
   FileSpreadsheet,
   KeyRound,
   Ban,
@@ -25,6 +24,10 @@ import {
   ExternalLink,
   Terminal,
   Cpu,
+  Layers,
+  CreditCard,
+  FileText,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { CreateVaultModal } from './CreateVaultModal';
@@ -380,10 +383,10 @@ export function WelcomeScreen() {
             <RevealBlock>
               <div className="max-w-2xl mb-10 space-y-2">
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
-                  Everything You Need, Without the Cloud
+                  Everything Inside AegisVault, Without the Cloud
                 </h2>
                 <p className="text-sm sm:text-base text-text-secondary">
-                  Plain-English security engineered for everyday logins, 2FA, and Indian banking.
+                  29 specialized vault templates, linked Indian banking hubs, live 2FA, and hardware biometrics — all encrypted locally on your device.
                 </p>
               </div>
 
@@ -391,33 +394,33 @@ export function WelcomeScreen() {
                 {[
                   {
                     icon: Key,
-                    title: 'Passwords & Live 2FA',
-                    desc: 'Store unlimited logins with a built-in 6-digit RFC 6238 authenticator and live 30-second countdown.',
+                    title: 'Passwords, Live 2FA & Security Audit',
+                    desc: 'Unlimited logins with a built-in RFC 6238 TOTP authenticator, password generator, local reuse/weakness audit, and auto-clearing clipboard.',
                   },
                   {
                     icon: Building2,
-                    title: 'Indian Banking & KYC Suite',
-                    desc: 'Dedicated fields for IFSC, UPI PIN, MPIN, cancelled cheque scans, and masked PAN/Aadhaar.',
+                    title: 'Linked Indian Banking Hub',
+                    desc: 'Attach NetBanking, Debit/Credit Cards, UPI PINs, and ATM PINs directly under each Bank Account — plus IFSC, Demat, and masked PAN/Aadhaar.',
                   },
                   {
-                    icon: FileSpreadsheet,
-                    title: '30-Second Migration',
-                    desc: '1-click local import from Chrome, Bitwarden, 1Password, KeePass, CSV, or JSON.',
+                    icon: Layers,
+                    title: 'Multi-Vault & Obsidian 2-Pane UI',
+                    desc: 'Separate Personal, Work, or Family vaults with instant switching, custom encrypted item ordering, keyboard shortcuts (⌘K), and WCAG auto-contrast themes.',
                   },
                   {
                     icon: Smartphone,
-                    title: 'Android Biometric Autofill',
-                    desc: 'Hardware Keystore CryptoObject + Fingerprint fill directly inside Android apps and Chrome.',
+                    title: 'Android Biometric Autofill & Desktop',
+                    desc: 'Hardware Keystore CryptoObject + Fingerprint autofill on Android, native Tauri v2 Desktop (OS Keyring + SQLite), and Chrome/Firefox WXT extensions.',
                   },
                   {
-                    icon: HardDrive,
-                    title: 'Single-File Encrypted Backups',
-                    desc: 'Export a portable .aegisvault file and restore your entire vault on any new phone or PC.',
+                    icon: FileSpreadsheet,
+                    title: '30-Second Import & Step-Up Export',
+                    desc: '1-click local import from Chrome, Bitwarden, 1Password, KeePass, CSV, or JSON — plus Master Password–gated .aegisvault encrypted backups & safe CSV export.',
                   },
                   {
                     icon: KeyRound,
-                    title: '24-Word Recovery Kit',
-                    desc: 'Offline BIP-39 recovery phrase so you never get locked out even if you forget your password.',
+                    title: '24-Word Offline Recovery Kit',
+                    desc: 'BIP-39 recovery phrase with randomized verification so you can always recover your vault offline even if you forget your master password.',
                   },
                 ].map((card) => {
                   const IconComp = card.icon;
@@ -431,6 +434,106 @@ export function WelcomeScreen() {
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Inside the Vault — Complete 29-Template Capability Strip */}
+              <div className="vault-panel rounded-2xl p-6 sm:p-8 mt-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-accent font-semibold block">
+                      INSIDE THE VAULT · 29 TEMPLATES
+                    </span>
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-ink">
+                      Built for Real Life, Not Just Website Logins
+                    </h3>
+                  </div>
+                  <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-[11px] font-mono border border-border bg-surface-subtle text-text-secondary shrink-0">
+                    100% Offline · Argon2id + XChaCha20
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-6 pt-6 border-t border-border/70">
+                  {[
+                    {
+                      icon: CreditCard,
+                      title: 'Banking & Finance',
+                      bullets: [
+                        'Linked Bank Account Hub',
+                        'NetBanking, UPI ID & MPIN',
+                        'Credit/Debit Cards & ATM PIN',
+                        'Demat, Loans, Insurance & Crypto Seed Phrases',
+                      ],
+                    },
+                    {
+                      icon: Key,
+                      title: 'Logins & 2FA',
+                      bullets: [
+                        'Website & App Passwords',
+                        'Live 6-Digit TOTP Authenticator',
+                        'Custom Password & Passphrase Generator',
+                        'Offline Reuse, Weak & Stale Password Audit',
+                      ],
+                    },
+                    {
+                      icon: FileText,
+                      title: 'Identity & Docs',
+                      bullets: [
+                        'Masked PAN & Aadhaar Cards',
+                        'Passport, Driving License & Voter ID',
+                        'API Keys, SSH Keys & Server Credentials',
+                        'Encrypted Secure Notes & File Attachments',
+                      ],
+                    },
+                    {
+                      icon: SlidersHorizontal,
+                      title: 'Control & Privacy',
+                      bullets: [
+                        'Multi-Vault Switcher & Custom Ordering',
+                        'Passwordless RAM-Only Demo Mode',
+                        'Step-Up Password–Gated CSV & .aegisvault Export',
+                        'Custom Accent Picker with WCAG >= 4.5:1 Contrast',
+                      ],
+                    },
+                  ].map((group) => {
+                    const GroupIcon = group.icon;
+                    return (
+                      <div key={group.title} className="space-y-3">
+                        <div className="flex items-center gap-2 text-ink font-display text-sm font-bold">
+                          <GroupIcon className="h-4 w-4 text-accent shrink-0" />
+                          <span>{group.title}</span>
+                        </div>
+                        <ul className="space-y-2">
+                          {group.bullets.map((bullet) => (
+                            <li
+                              key={bullet}
+                              className="flex items-start gap-2 text-xs text-text-secondary leading-relaxed"
+                            >
+                              <Check className="h-3.5 w-3.5 text-accent shrink-0 mt-0.5" />
+                              <span>{bullet}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-6 pt-5 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs sm:text-sm text-text-secondary">
+                    Want to explore all 29 templates, Linked Bank Hub, and 2-pane inspector right now? Zero signup required.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExploreDemo}
+                    isLoading={isLaunchingDemo}
+                    className="gap-1.5 shrink-0"
+                  >
+                    <span>Try Live Demo Vault</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
             </RevealBlock>
           </div>

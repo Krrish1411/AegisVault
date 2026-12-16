@@ -6,6 +6,7 @@
 - Fixed `WebClipboardPort.hashText()` non-HTTPS / JSDOM crash by calling `sodium.crypto_generichash(32, text)` directly without `null` key argument.
 - Hardened `csvExport.ts` against OWASP CWE-1236 formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) and formatted `urls` arrays with ` ; ` delimiter.
 - Added persistent Demo Mode RAM-only warning banner in `AppShell.tsx` with a `Create My Real Vault →` action; kept background GitHub Notice & Update Sync on by default (gated to unlocked non-demo mode, with Settings opt-out toggle, `force = true` on manual checks, and `0 Network Calls*` asterisk note on `WelcomeScreen`).
+- Upgraded `WelcomeScreen.tsx` `#features` showcase with sharpened 6-card v1.0.0 bento copy, the 29-template 4-column capability strip, Linked Bank Hub highlight, and a `Try Live Demo Vault` CTA bar.
 
 ## 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync
 - Removed Online Breach Check (`api.pwnedpasswords.com`) from `SecurityCenterScreen`, added passwordless RAM-only `Explore Demo Vault (No Password)` on `WelcomeScreen`, removed `Load 150 Demo Records` from user Settings, and added 3-step `OnboardingTourModal`.
