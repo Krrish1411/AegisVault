@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:android": "vite build --mode android",
+    "build:tauri": "tsc -b && vite build --mode tauri",
     "cap:sync": "npx cap sync android",
     "preview": "vite preview",
     "test": "vitest run",

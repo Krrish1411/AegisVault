@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createHashRouter, Navigate } from 'react-router-dom';
 import { ProtectedRoute, RootRedirect } from './routes/ProtectedRoute';
 import { RouteErrorBoundary } from '@/ui/primitives/RouteErrorBoundary';
 import { RouteLoadingFallback } from '@/ui/primitives/RouteLoadingFallback';
@@ -48,10 +48,9 @@ function withSuspense(node: React.ReactNode): React.ReactElement {
   return <React.Suspense fallback={<RouteLoadingFallback />}>{node}</React.Suspense>;
 }
 
-export const router = createBrowserRouter(
-  [
-    {
-      path: '/',
+const routes = [
+  {
+    path: '/',
       element: <RootRedirect />,
       errorElement: <RouteErrorBoundary />,
     },
@@ -120,8 +119,21 @@ export const router = createBrowserRouter(
       path: '*',
       element: <Navigate to="/" replace />,
     },
-  ],
-  {
-    basename: import.meta.env.BASE_URL,
-  }
-);
+];
+
+const isNativeRuntime =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'tauri:' ||
+    window.location.protocol === 'file:' ||
+    '__TAURI_INTERNALS__' in window ||
+    'Capacitor' in window);
+
+const rawBase = import.meta.env.BASE_URL;
+const normalizedBasename =
+  !rawBase || rawBase === './' || rawBase === '.' ? '/' : rawBase;
+
+export const router = isNativeRuntime
+  ? createHashRouter(routes)
+  : createBrowserRouter(routes, {
+      basename: normalizedBasename,
+    });

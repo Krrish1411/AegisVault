@@ -3,7 +3,15 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 
 export default defineConfig(({ mode }) => ({
-  base: mode === 'android' || process.env.BUILD_TARGET === 'android' ? './' : (process.env.GITHUB_ACTIONS ? '/AegisVault/' : '/'),
+  base:
+    process.env.DEPLOY_TARGET === 'github-pages'
+      ? '/AegisVault/'
+      : mode === 'android' ||
+          mode === 'tauri' ||
+          process.env.BUILD_TARGET === 'android' ||
+          process.env.BUILD_TARGET === 'tauri'
+        ? './'
+        : '/',
   plugins: [react()],
   resolve: {
     alias: {

@@ -45,6 +45,8 @@ jobs:
       - name: Build Production Web App
         run: npm run build
         env:
+          DEPLOY_TARGET: github-pages
+        env:
           GITHUB_ACTIONS: true
 
       - name: Copy 404.html for Single Page App (SPA) Routing

@@ -1,7 +1,12 @@
 package io.aegisvault.app;
 
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowManager;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import io.aegisvault.app.biometric.AegisBiometricPlugin;
 import io.aegisvault.app.security.AegisClipboardPlugin;
@@ -22,6 +27,23 @@ public class MainActivity extends BridgeActivity {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         );
+
+        // Match status bar / notch backdrop to Obsidian dark theme
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0A0E17"));
+
+        // Enforce safe-area padding on Android 15/16 edge-to-edge so camera notch, status bar,
+        // and gesture navigation bar never overlap app headers or bottom nav.
+        View rootView = findViewById(android.R.id.content);
+        if (rootView != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(rootView);
+        }
     }
 
     @Override

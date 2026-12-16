@@ -11,6 +11,7 @@
 - Fixed Windows Tauri build (`src-tauri/icons/icon.ico` + `tauri.conf.json`), extension `wxt prepare` before `typecheck`, Linux universal `.tar.gz` archive packaging, `keytool` keystore verification + `release_build.log` diagnostics in `release.yml`, and `deploy.yml` `upload-pages-artifact@v4`.
 - Added root `npm ci` to `build-extension` in `.github/workflows/release.yml` so `@aegis/*` shared imports resolve during CI typecheck.
 - Fixed `ANDROID_KEY_ALIAS` secret name typo in `.github/workflows/release.yml` and removed Debug/unsigned APK builds so only the signed `AegisVault-${TAG}-Android.apk` is published.
+- Fixed Desktop & Android blank screens (`vite.config.ts` `DEPLOY_TARGET=github-pages` + `build:tauri` `./` base, `router.tsx` `createHashRouter` on native runtimes), added Android 15/16 `WindowInsetsCompat` notch/gesture safe-area padding (`MainActivity.java`), hardened Capacitor/Autofill ProGuard rules (`proguard-rules.pro`), and standardized platform-tagged release filenames in `release.yml`/`desktop-build.yml`.
 
 ## 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync
 - Removed Online Breach Check (`api.pwnedpasswords.com`) from `SecurityCenterScreen`, added passwordless RAM-only `Explore Demo Vault (No Password)` on `WelcomeScreen`, removed `Load 150 Demo Records` from user Settings, and added 3-step `OnboardingTourModal`.

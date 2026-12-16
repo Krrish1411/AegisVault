@@ -18,6 +18,17 @@
 # Preserve type annotations and signatures
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
+# Preserve Capacitor @CapacitorPlugin and @PluginMethod reflection entry points
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.annotation.PluginMethod <methods>;
+}
+-keep class * extends com.getcapacitor.Plugin { *; }
+
+# Keep Android AutofillService & BiometricPrompt callbacks referenced from AndroidManifest.xml
+-keep class io.aegisvault.app.autofill.** { *; }
+-keep class androidx.biometric.** { *; }
+
 # Strip all Android log calls in release builds to protect user credential privacy
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);
