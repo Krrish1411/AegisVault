@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      build_windows:
+        description: 'Also build Windows MSI (uses 2x CI minutes on private repos)'
+        type: boolean
+        default: false
 
 jobs:
   preflight:
@@ -31,8 +36,11 @@ jobs:
         include:
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            enabled: true
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
+            enabled: ${{ github.event_name == 'push' || inputs.build_windows == true }}
+    if: matrix.enabled
     runs-on: ${{ matrix.platform }}
     permissions:
       contents: write

@@ -62,13 +62,21 @@ export function deriveVaultPayloadKey(
   });
 }
 
+const LEGACY_BETA_ARGON2ID_PARAMS: KdfParams = {
+  algorithm: 'argon2id',
+  memoryCost: 67108864, // 64 MB
+  timeCost: 2,
+  parallelism: 1,
+};
+
 /**
  * Derives a key from a BIP39 recovery phrase using Argon2id.
  */
 async function deriveRecoveryKey(
   recoveryPhrase: string,
   salt: Uint8Array,
-  crypto: SodiumCryptoProvider
+  crypto: SodiumCryptoProvider,
+  kdfParams: KdfParams = DEFAULT_ARGON2ID_PARAMS
 ): Promise<Uint8Array> {
   const normalized = normalizeRecoveryPhrase(recoveryPhrase);
   if (!validateRecoveryPhrase(normalized)) {
@@ -78,7 +86,7 @@ async function deriveRecoveryKey(
   return await deriveKeyInWorker({
     password: normalized,
     salt,
-    params: DEFAULT_ARGON2ID_PARAMS,
+    params: kdfParams,
     fallbackCrypto: crypto,
   });
 }
@@ -109,6 +117,12 @@ export async function wrapVaultKeyWithRecovery(
       salt: saltB64,
       nonce: crypto.toBase64(wrapResult.nonce),
       wrappedVaultKey: crypto.toBase64(wrapResult.ciphertext),
+      kdf: {
+        algorithm: 'argon2id',
+        memoryCost: DEFAULT_ARGON2ID_PARAMS.memoryCost,
+        timeCost: DEFAULT_ARGON2ID_PARAMS.timeCost,
+        parallelism: DEFAULT_ARGON2ID_PARAMS.parallelism,
+      },
     };
   } finally {
     crypto.memzero(recoveryKey);
@@ -126,7 +140,9 @@ export async function unwrapVaultKeyWithRecovery(
 ): Promise<Uint8Array> {
   await crypto.init();
   const salt = crypto.fromBase64(recoveryWrap.salt);
-  const recoveryKey = await deriveRecoveryKey(recoveryPhrase, salt, crypto);
+  const primaryParams: KdfParams = recoveryWrap.kdf ?? DEFAULT_ARGON2ID_PARAMS;
+  const recoveryKey = await deriveRecoveryKey(recoveryPhrase, salt, crypto, primaryParams);
+  let legacyRecoveryKey: Uint8Array | null = null;
   const aad = crypto.fromString(`aegis-recovery-v1|${recoveryWrap.salt}`);
 
   try {
@@ -139,21 +155,56 @@ export async function unwrapVaultKeyWithRecovery(
         key: recoveryKey,
         aad,
       });
-    } catch (aadErr) {
-      if (formatVersion !== 1) {
-        throw aadErr;
+    } catch (primaryErr) {
+      if (formatVersion === 1) {
+        try {
+          // Compatibility fallback for legacy v1 recovery wraps created without AAD
+          return crypto.aeadDecrypt({
+            ciphertext,
+            nonce,
+            key: recoveryKey,
+          });
+        } catch {
+          // Continue to legacy timeCost: 2 check if applicable
+        }
       }
-      // Compatibility fallback for legacy v1 recovery wraps created without AAD
-      return crypto.aeadDecrypt({
-        ciphertext,
-        nonce,
-        key: recoveryKey,
-      });
+
+      // Pre-v1.0 beta vaults lacked recoveryWrap.kdf and used timeCost: 2
+      if (!recoveryWrap.kdf) {
+        legacyRecoveryKey = await deriveRecoveryKey(
+          recoveryPhrase,
+          salt,
+          crypto,
+          LEGACY_BETA_ARGON2ID_PARAMS
+        );
+        try {
+          return crypto.aeadDecrypt({
+            ciphertext,
+            nonce,
+            key: legacyRecoveryKey,
+            aad,
+          });
+        } catch (legacyAadErr) {
+          if (formatVersion === 1) {
+            return crypto.aeadDecrypt({
+              ciphertext,
+              nonce,
+              key: legacyRecoveryKey,
+            });
+          }
+          throw legacyAadErr;
+        }
+      }
+
+      throw primaryErr;
     }
   } catch (err) {
     throw new AuthenticationFailedError('Invalid recovery phrase or corrupted recovery wrapping', err);
   } finally {
     crypto.memzero(recoveryKey);
+    if (legacyRecoveryKey) {
+      crypto.memzero(legacyRecoveryKey);
+    }
   }
 }
 

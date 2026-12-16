@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Shield, Lock, Search, KeyRound, Copy, Check, Upload, RefreshCw } from 'lucide-react';
+import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw } from 'lucide-react';
 import type { ExtensionLoginSummary } from '../background';
 
 interface StatusResponse {
@@ -162,13 +162,28 @@ export function App() {
 
   return (
     <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(14,165,233,0.15)', border: '1px solid rgba(14,165,233,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}>
+      {/* Milled-glass Header */}
+      <div
+        className="milled-glass"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderRadius: 12,
+          padding: '10px 12px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <div style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(14,165,233,0.14)', border: '1px solid rgba(56,189,248,0.28)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-hover)' }}>
             <Shield size={16} />
           </div>
-          <span style={{ fontWeight: 700, fontSize: 14 }}>{status?.vaultName ?? 'AegisVault'}</span>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontWeight: 700, fontSize: 14, letterSpacing: '-0.01em' }}>{status?.vaultName ?? 'AegisVault'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--success)', fontWeight: 500 }}>
+              <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--success)' }} />
+              Private / Offline
+            </span>
+          </div>
         </div>
 
         {status?.isUnlocked && (
@@ -176,7 +191,7 @@ export function App() {
             type="button"
             onClick={handleLock}
             aria-label="Lock vault"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--surface)', color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 8, padding: '5px 9px', fontSize: 11, cursor: 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
           >
             <Lock size={12} />
             <span>Lock</span>
@@ -326,6 +341,20 @@ export function App() {
   );
 }
 
+function getMonogramTone(title: string): { bg: string; fg: string; border: string } {
+  const tones = [
+    { bg: 'rgba(14,165,233,0.14)', fg: '#38bdf8', border: 'rgba(56,189,248,0.28)' },
+    { bg: 'rgba(34,197,94,0.12)', fg: '#4ade80', border: 'rgba(74,222,128,0.25)' },
+    { bg: 'rgba(99,102,241,0.14)', fg: '#818cf8', border: 'rgba(129,140,248,0.28)' },
+    { bg: 'rgba(245,158,11,0.12)', fg: '#fbbf24', border: 'rgba(251,191,36,0.25)' },
+  ];
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) {
+    hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
+  }
+  return tones[hash % tones.length];
+}
+
 function LoginRow({
   item,
   copiedKey,
@@ -335,25 +364,50 @@ function LoginRow({
   copiedKey: string | null;
   onCopy: (id: string, kind: 'user' | 'pass' | 'totp') => Promise<void>;
 }) {
+  const letter = (item.title.trim()[0] || '?').toUpperCase();
+  const tone = getMonogramTone(item.title);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px' }}>
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 5 }}>
-          <KeyRound size={12} color="var(--accent)" />
-          <span>{item.title}</span>
+    <div
+      className="milled-glass"
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 10, padding: '9px 10px' }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+        <div
+          aria-hidden="true"
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 8,
+            flexShrink: 0,
+            background: tone.bg,
+            color: tone.fg,
+            border: `1px solid ${tone.border}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 700,
+            fontSize: 13,
+          }}
+        >
+          {letter}
         </div>
-        <div style={{ fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {item.username || 'No username'}
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--ink)' }}>
+            {item.title}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {item.username || 'No username'}
+          </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
         <button
           type="button"
           onClick={() => void onCopy(item.id, 'user')}
           title="Copy username"
           aria-label={`Copy username for ${item.title}`}
-          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 6px', fontSize: 10, cursor: 'pointer' }}
+          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
         >
           {copiedKey === `${item.id}-user` ? '✓' : 'User'}
         </button>
@@ -362,7 +416,7 @@ function LoginRow({
           onClick={() => void onCopy(item.id, 'pass')}
           title="Copy password"
           aria-label={`Copy password for ${item.title}`}
-          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 6px', fontSize: 10, cursor: 'pointer' }}
+          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
         >
           {copiedKey === `${item.id}-pass` ? '✓' : 'Pass'}
         </button>
@@ -372,7 +426,8 @@ function LoginRow({
             onClick={() => void onCopy(item.id, 'totp')}
             title="Copy 2FA code"
             aria-label={`Copy 2FA code for ${item.title}`}
-            style={{ background: 'rgba(14,165,233,0.15)', color: 'var(--accent)', border: '1px solid rgba(14,165,233,0.3)', borderRadius: 6, padding: '4px 6px', fontSize: 10, cursor: 'pointer' }}
+            className="tabular-nums"
+            style={{ background: 'rgba(14,165,233,0.14)', color: 'var(--accent-hover)', border: '1px solid rgba(56,189,248,0.28)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
           >
             {copiedKey === `${item.id}-totp` ? '✓' : '2FA'}
           </button>

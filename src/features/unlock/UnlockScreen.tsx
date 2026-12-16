@@ -139,7 +139,7 @@ export function UnlockScreen() {
           {/* Conditional Card: No Vault Found vs Decrypt Form */}
           {hasVault === false ? (
             /* No Vault Found State */
-            <Card className="border-line bg-surface rounded-2xl p-2 shadow-card text-center">
+            <Card className="vault-panel rounded-2xl p-2 text-center">
               <CardHeader className="text-center pb-3">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/25 mb-2">
                   <ShieldAlert className="h-6 w-6" />
@@ -147,7 +147,7 @@ export function UnlockScreen() {
                 <CardTitle className="text-xl font-display font-bold text-ink">
                   No Vault Found
                 </CardTitle>
-                <CardDescription className="text-xs text-text-secondary max-w-xs mx-auto leading-relaxed pt-1">
+                <CardDescription className="text-sm text-text-secondary max-w-xs mx-auto leading-relaxed pt-1">
                   There is no encrypted vault stored on this device yet. Create a new local vault or restore a backup.
                 </CardDescription>
               </CardHeader>
@@ -155,7 +155,7 @@ export function UnlockScreen() {
               <CardContent className="space-y-3 pt-1">
                 <Button
                   onClick={() => setShowCreateModal(true)}
-                  className="w-full min-h-[44px] gap-2 text-xs font-semibold"
+                  className="w-full min-h-[48px] gap-2 text-sm font-semibold"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Create New Vault</span>
@@ -166,7 +166,7 @@ export function UnlockScreen() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowRestoreModal(true)}
-                  className="w-full min-h-[44px] gap-2 text-xs font-semibold"
+                  className="w-full min-h-[48px] gap-2 text-sm font-semibold"
                 >
                   <Upload className="h-4 w-4" />
                   <span>Restore from .aegisvault Backup</span>
@@ -176,7 +176,7 @@ export function UnlockScreen() {
                   <button
                     type="button"
                     onClick={() => navigate('/welcome')}
-                    className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-xs text-text-secondary hover:text-ink transition-colors cursor-pointer font-medium"
+                    className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] text-text-secondary hover:text-ink transition-colors cursor-pointer font-medium"
                   >
                     <span>Explore AegisVault</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -186,10 +186,10 @@ export function UnlockScreen() {
             </Card>
           ) : (
             /* Active Vault Unlock Card */
-            <Card className="border-line bg-surface rounded-2xl p-2 shadow-card">
+            <Card className="vault-panel rounded-2xl p-2">
               <CardHeader className="text-center pb-4">
                 <CardTitle className="text-lg font-display font-bold text-ink">{vaultName}</CardTitle>
-                <CardDescription className="text-xs text-text-secondary">
+                <CardDescription className="text-sm text-text-secondary">
                   Decrypt your vault locally
                 </CardDescription>
               </CardHeader>
@@ -203,14 +203,14 @@ export function UnlockScreen() {
                         variant="outline"
                         onClick={triggerBiometricUnlock}
                         disabled={isUnlocking}
-                        className="w-full min-h-[44px] gap-2 border-accent/40 text-accent hover:bg-accent/10"
+                        className="w-full min-h-[48px] gap-2 border-accent/40 text-accent hover:bg-accent/10 text-sm font-semibold"
                       >
                         <Fingerprint className="h-4 w-4" />
                         <span>Unlock with Fingerprint / Face ID</span>
                       </Button>
                       <div className="relative flex items-center py-1">
                         <div className="flex-grow border-t border-line" />
-                        <span className="shrink mx-3 text-[11px] font-medium text-text-muted">
+                        <span className="shrink mx-3 text-[13px] font-medium text-text-muted">
                           or use Master Password
                         </span>
                         <div className="flex-grow border-t border-line" />
@@ -219,7 +219,7 @@ export function UnlockScreen() {
                   )}
 
                   <div className="space-y-1.5">
-                    <label htmlFor="master-password" className="text-xs font-semibold text-text-secondary">
+                    <label htmlFor="master-password" className="text-[13px] font-semibold text-text-secondary">
                       Master Password
                     </label>
                     <SecretInput
@@ -233,12 +233,12 @@ export function UnlockScreen() {
                       autoFocus
                       disabled={isUnlocking}
                     />
-                    {error && <p className="text-xs text-danger font-medium">{error}</p>}
+                    {error && <p className="text-[13px] text-danger font-medium">{error}</p>}
                   </div>
 
                   <Button
                     type="submit"
-                    className="w-full min-h-[44px] gap-2"
+                    className="w-full min-h-[48px] gap-2 text-sm font-semibold"
                     isLoading={isUnlocking}
                   >
                     <Lock className="h-4 w-4" />
@@ -256,27 +256,27 @@ export function UnlockScreen() {
               <button
                 type="button"
                 onClick={() => setShowRecoveryModal(true)}
-                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-xs font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
               >
-                <LifeBuoy className="h-3.5 w-3.5 text-accent" />
+                <LifeBuoy className="h-4 w-4 text-accent" />
                 <span>Forgot password? Use 24-Word Recovery Phrase</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowRestoreModal(true)}
-                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-xs font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5 text-accent" />
+                <Upload className="h-4 w-4 text-accent" />
                 <span>Restore from .aegisvault Backup</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowEmergencyUnlockModal(true)}
-                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-xs font-medium text-text-muted hover:text-accent transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-muted hover:text-accent transition-colors cursor-pointer"
               >
-                <ShieldAlert className="h-3.5 w-3.5" />
+                <ShieldAlert className="h-4 w-4" />
                 <span>Emergency Beneficiary Access</span>
               </button>
             </div>

@@ -19,7 +19,7 @@ export class WebClipboardPort implements ClipboardPort {
       return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     }
     await sodium.ready;
-    const blake = sodium.crypto_generichash(32, data, null);
+    const blake = sodium.crypto_generichash(32, sodium.from_string(text), null);
     return Array.from(blake, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 

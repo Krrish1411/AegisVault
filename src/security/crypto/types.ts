@@ -28,6 +28,12 @@ export interface EncryptedVaultContainer {
     readonly nonce: string;
     readonly wrappedVaultKey: string;
     readonly verificationHash?: string;
+    readonly kdf?: {
+      readonly algorithm: 'argon2id';
+      readonly memoryCost: number;
+      readonly timeCost: number;
+      readonly parallelism: number;
+    };
   };
 }
 

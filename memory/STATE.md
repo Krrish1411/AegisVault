@@ -2,8 +2,10 @@
 
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.0.0` release-ready).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 56/56 files passing | `build` passes (`index` entry **226.92 kB**, `dist/sw.js` 2.1 KB).
-- **Phase 4 Completed**: Redesigned `UnlockScreen` (removed `zoom: 1.15`, `DemoPassword123!` autofill leak, `<0.05s` copy), `WelcomeScreen` (Stitch minimal navbar, hero preview, 3-step strip, 3 spotlights), `DashboardScreen` (Zeigarnik 4-step ring, 4 KPI tiles, quick-copy grid with live TOTP), live clipboard countdown `Toast`, semantic `accent` tokens across `AppShell`/`MobileBottomNav`/`CommandPalette`/primitives, dynamic search count, and `prefers-reduced-motion`.
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 56/56 files (228/228 tests) passing | `build` passes (`index` entry **228.63 kB**, `dist/sw.js` 2.1 KB) | `extension` Chrome MV3 & Firefox MV2 builds (`1.41 MB` each).
+- **v1.0.0 Hotfixes & 70/30 Obsidian UI Completed**:
+  - Hotfixes: `WebClipboardPort` realm-safe `sodium.from_string`, legacy `timeCost: 2` BIP-39 recovery fallback + `kdf` persistence, Android `enc_v2:` `bindAutofillAuthKey` + `syncNativeAutofillIndex` wiring, Tauri `keyring` OS backends + `createDefaultVaultRepository()` + `desktop-build.yml` `build_windows` gate.
+  - 70/30 Obsidian UI + Extension Alignment: `#090D16` canvas, `.vault-panel` milled glass (`#111827`, `1px solid #1E293B`, `inset 0 1px 0 rgba(255,255,255,0.06)`), zero 24px dot-grid, `VaultMotion.tsx` (`RevealBlock`, `ScrollProgressBar`), `BuyMeCoffeeButton.tsx`, redesigned `WelcomeScreen`, `AppShell` (3 grouped nav sections, no duplicate Settings icon), `UnlockScreen`, `DashboardScreen` (open 4-col hairline metric strip, deterministic brand monograms, color-shifting TOTP rings), and `extension/` (`popup/style.css`, `popup/App.tsx`, `content.ts`) aligned to Obsidian tokens.
 
 ## Known Security & Bug Debt (Audited Pass #1 & #2)
 - **Critical Security**: None outstanding in Phases 0–2 (Android APK compilation pending GitHub Actions CI).

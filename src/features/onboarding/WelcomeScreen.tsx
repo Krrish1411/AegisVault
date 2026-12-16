@@ -10,22 +10,52 @@ import {
   Sun,
   Moon,
   Upload,
-  CheckCircle2,
-  Fingerprint,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Smartphone,
+  Monitor,
+  Globe,
+  HardDrive,
+  FileSpreadsheet,
+  KeyRound,
+  Ban,
+  HeartHandshake,
+  ExternalLink,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { CreateVaultModal } from './CreateVaultModal';
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
+import { RevealBlock, ScrollProgressBar } from '@/ui/motion/VaultMotion';
+import { BuyMeCoffeeButton } from '@/ui/components/BuyMeCoffeeButton';
 import { appVaultService } from '@/application/services/AppVaultService';
-import { useUiStore } from '@/state/uiStore';
+import { useUiStore, type ThemePalette } from '@/state/uiStore';
+
+const PALETTE_DOTS: ReadonlyArray<{ id: ThemePalette; label: string; color: string }> = [
+  { id: 'cyan', label: 'Electric Cyan', color: '#0EA5E9' },
+  { id: 'proton', label: 'Proton Violet', color: '#8B5CF6' },
+  { id: 'indigo', label: 'Indigo Steel', color: '#6366F1' },
+  { id: 'pine', label: 'Botanical Pine', color: '#10B981' },
+  { id: 'amber', label: 'Warm Amber', color: '#F59E0B' },
+  { id: 'slate', label: 'Slate Mono', color: '#64748B' },
+];
 
 export function WelcomeScreen() {
   const navigate = useNavigate();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
+  const themePalette = useUiStore((s) => s.themePalette);
+  const setThemePalette = useUiStore((s) => s.setThemePalette);
+
   const [showCreateModal, setShowCreateModal] = React.useState(false);
   const [showRestoreModal, setShowRestoreModal] = React.useState(false);
   const [hasVault, setHasVault] = React.useState<boolean | null>(null);
+
+  // Interactive Live Preview state
+  const [previewSec, setPreviewSec] = React.useState(() => 30 - (Math.floor(Date.now() / 1000) % 30));
+  const [previewCopied, setPreviewCopied] = React.useState(false);
+  const [previewRevealBank, setPreviewRevealBank] = React.useState(false);
 
   React.useEffect(() => {
     appVaultService.isVaultCreated().then((exists) => {
@@ -33,51 +63,93 @@ export function WelcomeScreen() {
     });
   }, []);
 
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      setPreviewSec(30 - (Math.floor(Date.now() / 1000) % 30));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handlePreviewCopy = () => {
+    setPreviewCopied(true);
+    setTimeout(() => setPreviewCopied(false), 2000);
   };
 
+  const totpDashOffset = 88 - (88 * previewSec) / 30;
+
   return (
-    <div className="min-h-screen page-bg text-ink flex flex-col selection:bg-accent/20">
-      {/* Sticky Minimal Top Navbar (64px) */}
-      <header className="sticky top-0 z-30 h-16 border-b border-line bg-card/85 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25">
+    <div id="top" className="min-h-screen page-bg text-ink flex flex-col selection:bg-accent/20">
+      <ScrollProgressBar />
+
+      {/* 1. Sticky Frosted Header (64px) */}
+      <header className="sticky top-[2px] z-40 h-16 border-b border-border bg-background/85 backdrop-blur-md">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+          <a href="#top" className="flex items-center gap-2.5 shrink-0">
+            <div className="vault-panel flex h-10 w-10 items-center justify-center rounded-xl text-accent border-accent/40">
               <Shield className="h-5 w-5" />
             </div>
             <span className="font-display text-lg font-bold tracking-tight text-ink">
               AegisVault
             </span>
-          </div>
+          </a>
 
-          <div className="flex items-center gap-2.5">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 text-sm font-semibold text-text-secondary">
+            <a href="#features" className="hover:text-ink transition-colors">
+              Features
+            </a>
+            <a href="#downloads" className="hover:text-ink transition-colors">
+              Downloads
+            </a>
+            <a href="#story" className="hover:text-ink transition-colors">
+              Why I Built It
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={toggleTheme}
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               aria-label="Toggle theme"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-line bg-card text-text-secondary hover:text-ink hover:border-accent/40 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-border bg-surface text-text-secondary hover:text-ink hover:border-border-subtle transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
+            <div
+              role="group"
+              aria-label="Accent palette selector"
+              className="hidden sm:flex h-11 px-2.5 rounded-xl border border-border bg-surface items-center gap-1.5"
+            >
+              {PALETTE_DOTS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setThemePalette(p.id)}
+                  aria-label={`Select ${p.label} palette`}
+                  title={p.label}
+                  className={`w-3.5 h-3.5 rounded-full transition-transform cursor-pointer ${
+                    themePalette === p.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface scale-110' : 'opacity-70 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: p.color }}
+                />
+              ))}
+            </div>
+
             {hasVault ? (
               <Button
-                size="sm"
                 onClick={() => navigate('/unlock')}
-                className="min-h-[44px] px-4 gap-1.5 text-xs font-semibold"
+                className="min-h-[44px] px-4 gap-1.5 text-sm font-semibold"
               >
-                <Lock className="h-3.5 w-3.5" />
+                <Lock className="h-4 w-4" />
                 <span>Unlock Vault</span>
               </Button>
             ) : (
               <Button
-                size="sm"
                 onClick={() => setShowCreateModal(true)}
-                className="min-h-[44px] px-4 gap-1.5 text-xs font-semibold"
+                className="min-h-[44px] px-4 gap-1.5 text-sm font-semibold"
               >
                 <span>Create Free Vault</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
             )}
           </div>
@@ -85,241 +157,354 @@ export function WelcomeScreen() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-          <div className="max-w-3xl mx-auto text-center flex flex-col items-center gap-6">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-line bg-card text-text-secondary text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span>100% On-Device · Zero Cloud · Argon2id (64 MB, 3 Passes) + XChaCha20</span>
-            </span>
-
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-ink text-balance leading-[1.12]">
-              One Local Vault for Passwords, Bank PINs &amp; 2FA — Zero Cloud.
-            </h1>
-
-            <p className="text-base sm:text-lg text-text-secondary max-w-2xl leading-relaxed">
-              One Master Password secures your web logins, live 2FA codes, Indian bank accounts (IFSC, UPI PIN, MPIN, cancelled cheques), cards, and crypto seeds directly on your device.
-            </p>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 w-full sm:w-auto">
-              {hasVault ? (
-                <Button
-                  onClick={() => navigate('/unlock')}
-                  className="min-h-[44px] px-7 gap-2 w-full sm:w-auto"
-                >
-                  <Lock className="h-4 w-4" />
-                  <span>Unlock My Vault</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  onClick={() => setShowCreateModal(true)}
-                  className="min-h-[44px] px-7 gap-2 w-full sm:w-auto"
-                >
-                  <span>Create My Local Vault</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setShowRestoreModal(true)}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl text-sm font-medium text-text-secondary hover:text-ink hover:bg-card/70 border border-transparent hover:border-line transition-colors cursor-pointer w-full sm:w-auto"
-              >
-                <Upload className="h-4 w-4 text-accent" />
-                <span>Restore .aegisvault Backup</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Framed Illustrative Dashboard Preview */}
-          <div className="mt-12 max-w-4xl mx-auto rounded-2xl border border-line bg-card overflow-hidden shadow-card">
-            <div className="px-4 py-2.5 border-b border-line bg-surface-subtle flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2 text-xs font-mono text-text-secondary">
-                <Lock className="h-3.5 w-3.5 text-accent" />
-                <span>personal.aegisvault · Unlocked locally</span>
+        {/* 2. Split Institutional Hero (58% Left / 42% Right) */}
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24">
+          <div className="grid grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Left Column (7/12) */}
+            <div className="col-span-12 lg:col-span-7 flex flex-col gap-6 anim-fade-up">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { icon: Shield, label: 'Zero Cloud' },
+                  { icon: Ban, label: 'Zero Ads' },
+                  { icon: HeartHandshake, label: 'Free Forever' },
+                ].map((pill) => {
+                  const IconComp = pill.icon;
+                  return (
+                    <span
+                      key={pill.label}
+                      className="vault-panel inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-ink"
+                    >
+                      <IconComp className="h-3.5 w-3.5 text-accent" />
+                      <span>{pill.label}</span>
+                    </span>
+                  );
+                })}
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[11px] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span>Offline Safe</span>
-              </span>
+
+              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-ink leading-[1.12] text-balance">
+                Your passwords &amp; bank PINs,{' '}
+                <span className="block text-accent">locked strictly on your device.</span>
+              </h1>
+
+              <p className="text-base text-text-secondary max-w-xl leading-relaxed">
+                Store logins, live 2FA codes, Indian bank accounts (IFSC, UPI PIN, MPIN, cheques), cards, and crypto keys in one offline vault. No accounts, no subscriptions, no cloud leaks.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {hasVault ? (
+                  <Button
+                    onClick={() => navigate('/unlock')}
+                    className="h-12 px-6 gap-2 text-sm font-semibold"
+                  >
+                    <Lock className="h-4 w-4" />
+                    <span>Unlock My Vault</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => setShowCreateModal(true)}
+                    className="h-12 px-6 gap-2 text-sm font-semibold"
+                  >
+                    <span>Create My Local Vault</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowRestoreModal(true)}
+                  className="vault-panel h-12 px-5 gap-2 text-sm font-semibold"
+                >
+                  <Upload className="h-4 w-4 text-accent" />
+                  <span>Restore .aegisvault Backup</span>
+                </Button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-              {/* GitHub Login + Live 2FA Preview */}
-              <div className="p-6 flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center font-display font-bold text-sm">
-                      GH
-                    </div>
-                    <div>
-                      <h2 className="font-display font-semibold text-sm text-ink">GitHub</h2>
-                      <p className="text-xs text-text-secondary">alex.dev@proton.me</p>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-[11px] text-text-secondary font-medium">
-                    Work
+            {/* Right Column (5/12): Playable Live Vault Preview */}
+            <div className="col-span-12 lg:col-span-5 anim-fade-up">
+              <div className="vault-panel rounded-2xl overflow-hidden">
+                {/* Preview Top Status Bar */}
+                <div className="px-5 py-3.5 bg-surface-elevated/70 border-b border-border flex items-center gap-2.5">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  <span className="font-mono text-[13px] text-ink truncate">
+                    Local Vault · 0 Network Calls · Argon2id 64 MB
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-line bg-moss/60 p-3.5 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-[11px] text-text-secondary font-medium">Live 2FA Authenticator</p>
-                    <p className="font-mono text-xl font-semibold text-accent tabular-nums tracking-wider mt-0.5">
-                      482 910
-                    </p>
+                {/* Interactive Rows */}
+                <div className="p-5 flex flex-col gap-3.5">
+                  {/* Row 1: GitHub + Live 2FA */}
+                  <div className="rounded-xl bg-background border border-border p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/30 flex items-center justify-center font-display font-bold text-sm shrink-0">
+                        GH
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display font-semibold text-sm text-ink truncate">GitHub</p>
+                        <p className="text-[13px] text-text-secondary truncate">krrish@dev</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center gap-1.5">
+                        <svg className="w-7 h-7 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                          <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3" className="text-border" />
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeDasharray="88"
+                            strokeDashoffset={totpDashOffset}
+                            strokeLinecap="round"
+                            className={previewSec < 4 ? 'text-rose-500' : previewSec < 7 ? 'text-amber-500' : 'text-accent'}
+                          />
+                        </svg>
+                        <span className="font-mono text-sm font-semibold text-ink tabular-nums">
+                          482 910
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handlePreviewCopy}
+                        className={`min-h-[36px] px-2.5 rounded-lg border text-[13px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                          previewCopied
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                            : 'bg-surface border-border text-ink hover:border-accent/40'
+                        }`}
+                      >
+                        {previewCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        <span>{previewCopied ? 'Copied · 20s' : 'Copy'}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <svg className="w-8 h-8 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-                      <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3" className="text-line" />
-                      <circle
-                        cx="18"
-                        cy="18"
-                        r="14"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeDasharray="88"
-                        strokeDashoffset="35"
-                        strokeLinecap="round"
-                        className="text-accent"
-                      />
-                    </svg>
-                    <span className="font-mono text-xs text-text-secondary tabular-nums">18s</span>
+
+                  {/* Row 2: HDFC NetBanking */}
+                  <div className="rounded-xl bg-background border border-border p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center justify-center shrink-0">
+                        <Building2 className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-display font-semibold text-sm text-ink truncate">
+                          HDFC NetBanking
+                        </p>
+                        <p className="font-mono text-[13px] text-text-secondary tabular-nums truncate">
+                          {previewRevealBank ? 'HDFC0001234 · Demo Only' : 'IFSC: •••••• · UPI: ••••••'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPreviewRevealBank((v) => !v)}
+                      aria-label={previewRevealBank ? 'Hide sample bank details' : 'Reveal sample bank details'}
+                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-border bg-surface text-text-secondary hover:text-ink hover:border-accent/40 transition-colors cursor-pointer"
+                    >
+                      {previewRevealBank ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
-              </div>
 
-              {/* HDFC Bank Card Preview */}
-              <div className="p-6 flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-surface-subtle border border-line text-accent flex items-center justify-center">
-                      <Building2 className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h2 className="font-display font-semibold text-sm text-ink">HDFC Bank · Savings</h2>
-                      <p className="font-mono text-xs text-text-secondary tabular-nums">IFSC: HDFC0001204</p>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[11px] font-medium">
-                    Verified
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-line bg-moss/60 p-3">
-                    <p className="text-[11px] text-text-secondary">NetBanking IPIN</p>
-                    <p className="font-mono text-sm text-ink tabular-nums mt-0.5">••••••••••••</p>
-                  </div>
-                  <div className="rounded-xl border border-line bg-moss/60 p-3">
-                    <p className="text-[11px] text-text-secondary">UPI PIN (6-digit)</p>
-                    <p className="font-mono text-sm text-ink tabular-nums mt-0.5">••••••</p>
-                  </div>
+                <div className="px-5 py-3 border-t border-border bg-surface-subtle text-[13px] font-mono text-text-secondary flex items-center justify-between">
+                  <span>Auto-clears clipboard</span>
+                  <span className="text-emerald-400">Hardware Biometrics Ready</span>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 3-Step Visual Strip */}
-        <section className="border-t border-line bg-card/40">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-ink text-center mb-8">
-              How It Works in 60 Seconds
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  step: '01',
-                  title: 'Create Local Vault',
-                  desc: 'Set one Master Password. Your 256-bit Vault Key is generated and wrapped locally with Argon2id.',
-                },
-                {
-                  step: '02',
-                  title: 'Import Chrome / Bitwarden in 30s',
-                  desc: 'Bring in logins, 2FA secrets, cards, and notes from 13 password managers with zero server upload.',
-                },
-                {
-                  step: '03',
-                  title: 'Autofill Everywhere',
-                  desc: 'Unlock with hardware biometrics on Android and autofill apps & browsers with Keystore protection.',
-                },
-              ].map((item) => (
-                <div key={item.step} className="rounded-2xl border border-line bg-card p-6 space-y-2">
-                  <span className="font-mono text-xs font-semibold text-accent">{item.step}</span>
-                  <h3 className="font-display text-base font-semibold text-ink">{item.title}</h3>
-                  <p className="text-sm text-text-secondary leading-relaxed">{item.desc}</p>
-                </div>
-              ))}
-            </div>
+        {/* 3. Plain-English "Everything You Need" 6-Card Bento */}
+        <section id="features" className="border-t border-border bg-surface/35">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
+            <RevealBlock>
+              <div className="max-w-2xl mb-10 space-y-2">
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+                  Everything You Need, Without the Cloud
+                </h2>
+                <p className="text-sm sm:text-base text-text-secondary">
+                  Plain-English security engineered for everyday logins, 2FA, and Indian banking.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {[
+                  {
+                    icon: Key,
+                    title: 'Passwords & Live 2FA',
+                    desc: 'Store unlimited logins with a built-in 6-digit RFC 6238 authenticator and live 30-second countdown.',
+                  },
+                  {
+                    icon: Building2,
+                    title: 'Indian Banking & KYC Suite',
+                    desc: 'Dedicated fields for IFSC, UPI PIN, MPIN, cancelled cheque scans, and masked PAN/Aadhaar.',
+                  },
+                  {
+                    icon: FileSpreadsheet,
+                    title: '30-Second Migration',
+                    desc: '1-click local import from Chrome, Bitwarden, 1Password, KeePass, CSV, or JSON.',
+                  },
+                  {
+                    icon: Smartphone,
+                    title: 'Android Biometric Autofill',
+                    desc: 'Hardware Keystore CryptoObject + Fingerprint fill directly inside Android apps and Chrome.',
+                  },
+                  {
+                    icon: HardDrive,
+                    title: 'Single-File Encrypted Backups',
+                    desc: 'Export a portable .aegisvault file and restore your entire vault on any new phone or PC.',
+                  },
+                  {
+                    icon: KeyRound,
+                    title: '24-Word Recovery Kit',
+                    desc: 'Offline BIP-39 recovery phrase so you never get locked out even if you forget your password.',
+                  },
+                ].map((card) => {
+                  const IconComp = card.icon;
+                  return (
+                    <div key={card.title} className="vault-panel rounded-2xl p-6 space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
+                        <IconComp className="h-5 w-5" />
+                      </div>
+                      <h3 className="font-display text-base font-bold text-ink">{card.title}</h3>
+                      <p className="text-sm text-text-secondary leading-relaxed">{card.desc}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </RevealBlock>
           </div>
         </section>
 
-        {/* 3 Focused Feature Spotlights */}
-        <section className="border-t border-line">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 space-y-10">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="rounded-2xl border border-line bg-card p-6 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
-                  <Key className="h-5 w-5" />
-                </div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Passwords + Built-In 2FA
-                </h3>
-                <p className="text-sm text-text-secondary leading-relaxed">
-                  Store unlimited logins with password history, CSPRNG generator, and RFC 6238 TOTP codes with live 30-second countdowns.
+        {/* 4. Platform Download Hub */}
+        <section id="downloads" className="border-t border-border">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
+            <RevealBlock>
+              <div className="max-w-2xl mb-10 space-y-2">
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+                  Platform Download Hub
+                </h2>
+                <p className="text-sm sm:text-base text-text-secondary">
+                  Run AegisVault natively on your phone, desktop, or browser—your encrypted vault moves with you.
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-line bg-card p-6 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
-                  <Building2 className="h-5 w-5" />
-                </div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Native Indian Financial Suite
-                </h3>
-                <p className="text-sm text-text-secondary leading-relaxed">
-                  Dedicated encrypted fields for Bank Accounts, IFSC, MPIN, UPI PIN, masked Aadhaar/PAN, and encrypted cancelled cheque PDFs.
-                </p>
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {[
+                  {
+                    icon: Smartphone,
+                    title: 'Android (.apk)',
+                    desc: 'Biometric Autofill + Offline SQLite',
+                    cta: 'Download APK',
+                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
+                  },
+                  {
+                    icon: Monitor,
+                    title: 'Linux (.AppImage / .deb)',
+                    desc: 'Lightweight Tauri v2 (~40 MB RAM)',
+                    cta: 'Download Linux',
+                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
+                  },
+                  {
+                    icon: Monitor,
+                    title: 'Windows (.msi)',
+                    desc: 'Native Keyring + Offline SQLite',
+                    cta: 'Download Windows',
+                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
+                  },
+                  {
+                    icon: Globe,
+                    title: 'Browser Extension & Web PWA',
+                    desc: 'Chrome, Brave, Edge, Firefox + Instant Web',
+                    cta: 'Get Extension',
+                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
+                  },
+                ].map((item) => {
+                  const IconComp = item.icon;
+                  return (
+                    <div key={item.title} className="vault-panel rounded-2xl p-6 flex flex-col justify-between gap-5">
+                      <div className="space-y-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
+                          <IconComp className="h-5 w-5" />
+                        </div>
+                        <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
+                        <p className="text-sm text-text-secondary leading-relaxed">{item.desc}</p>
+                      </div>
 
-              <div className="rounded-2xl border border-line bg-card p-6 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
-                  <ShieldCheck className="h-5 w-5" />
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-background hover:border-accent/40 text-sm font-semibold text-ink transition-colors"
+                      >
+                        <span>{item.cta}</span>
+                        <ExternalLink className="h-3.5 w-3.5 text-accent" />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            </RevealBlock>
+          </div>
+        </section>
+
+        {/* 5. "Why I Built AegisVault" Founder Story + Buy Me a Coffee */}
+        <section id="story" className="border-t border-border bg-surface/35">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
+            <RevealBlock>
+              <div className="vault-panel rounded-2xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-8 space-y-4">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-mono text-accent font-semibold">
+                    <ShieldCheck className="h-4 w-4" />
+                    <span>Why I Built AegisVault</span>
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+                    Built for real people who are tired of cloud breaches and paywalls.
+                  </h2>
+                  <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
+                    I built AegisVault because every mainstream password manager either stores your vault on someone else&apos;s cloud server, locks basic features behind monthly subscriptions, or completely ignores Indian banking realities like IFSC codes, UPI PINs, MPINs, and cancelled cheque scans.
+                  </p>
+                  <p className="text-sm sm:text-base text-ink font-semibold">
+                    Zero servers. Zero tracking. Free forever.
+                  </p>
                 </div>
-                <h3 className="font-display text-base font-bold text-ink">
-                  Zero-Knowledge Cryptography
-                </h3>
-                <p className="text-sm text-text-secondary leading-relaxed">
-                  Argon2id (64 MB, 3 passes) + XChaCha20-Poly1305 AEAD, 24-word BIP-39 recovery kit, and portable `.aegisvault` backups.
-                </p>
-                <div className="flex items-center gap-3 pt-1 text-xs text-emerald-500 font-medium">
-                  <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Zero Telemetry
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Fingerprint className="h-3.5 w-3.5" />
-                    Keystore Biometrics
-                  </span>
+
+                <div className="lg:col-span-4 flex flex-col items-stretch sm:items-start lg:items-end gap-3">
+                  <BuyMeCoffeeButton className="w-full sm:w-auto" />
+                  <a
+                    href="https://github.com/krrish1411/AegisVault"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl border border-border bg-background hover:border-accent/40 text-sm font-semibold text-ink transition-colors w-full sm:w-auto"
+                  >
+                    <span>View Source on GitHub</span>
+                    <ExternalLink className="h-4 w-4 text-text-secondary" />
+                  </a>
                 </div>
               </div>
-            </div>
+            </RevealBlock>
           </div>
         </section>
       </main>
 
-      {/* Clean Single-Line Footer */}
-      <footer className="border-t border-line bg-card px-4 sm:px-6 py-5">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-secondary">
+      {/* 6. Minimal Footer */}
+      <footer className="border-t border-border bg-surface px-4 sm:px-6 py-6">
+        <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-text-secondary">
           <div className="flex items-center gap-2 font-medium text-ink">
             <Shield className="h-4 w-4 text-accent" />
-            <span>AegisVault · 100% Offline &amp; Zero-Cloud</span>
+            <span>AegisVault · Built by Krish Patel · 100% Offline &amp; Zero-Cloud</span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 text-[13px]">
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}

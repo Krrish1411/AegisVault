@@ -19,7 +19,8 @@ import type {
 import { createEmergencyGrantPackage } from '@/domain/emergency/emergencyAccessEngine';
 import { DEFAULT_VAULT_SETTINGS } from '@/domain/vault/types';
 import type { VaultRepository } from '@/storage/ports/VaultRepository';
-import { sqliteVaultRepository, SqliteVaultRepository, type CapturedCredentialRecord } from '@/storage/sqlite/SqliteVaultRepository';
+import { SqliteVaultRepository, type CapturedCredentialRecord } from '@/storage/sqlite/SqliteVaultRepository';
+import { createDefaultVaultRepository } from '@/storage/createVaultRepository';
 import {
   createEncryptedVault,
   unlockEncryptedVault,
@@ -79,7 +80,7 @@ export class AppVaultService implements VaultService {
   private syncChannel: BroadcastChannel | null = null;
 
   constructor(
-    repository: VaultRepository = sqliteVaultRepository,
+    repository: VaultRepository = createDefaultVaultRepository(),
     cryptoProvider: SodiumCryptoProvider = new SodiumCryptoProvider()
   ) {
     this.repository = repository;
@@ -299,8 +300,9 @@ export class AppVaultService implements VaultService {
   }
 
   async setupBiometricUnlock(): Promise<void> {
-    const { vaultKey } = this.ensureUnlocked();
+    const { domain, vaultKey } = this.ensureUnlocked();
     await setupBiometricUnlock(vaultKey);
+    await this.syncNativeAutofillIndex(domain);
     logger.info('Pure Biometric Unlock configured for hardware-backed access', { component: 'AppVaultService' });
   }
 

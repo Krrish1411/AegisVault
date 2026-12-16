@@ -50,6 +50,7 @@ public class AegisBiometricPlugin extends Plugin {
     private void purgeStoredBiometricMaterial() {
         getBioPrefs().edit().clear().apply();
         AegisKeystoreCrypto.deleteBiometricKey();
+        AegisKeystoreCrypto.clearAutofillAuthKey(getContext());
     }
 
     @PluginMethod
@@ -109,6 +110,77 @@ public class AegisBiometricPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("success", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void bindAutofillAuthKey(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!(getActivity() instanceof FragmentActivity)) {
+                    JSObject err = new JSObject();
+                    err.put("success", false);
+                    err.put("error", "Activity must be a FragmentActivity");
+                    call.resolve(err);
+                    return;
+                }
+
+                Cipher encCipher = AegisKeystoreCrypto.initAutofillEncryptCipher();
+                FragmentActivity activity = (FragmentActivity) getActivity();
+                Executor executor = ContextCompat.getMainExecutor(activity);
+
+                BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("Bind Hardware Autofill Key")
+                        .setSubtitle("Verify biometrics to seal autofill secrets in Android Keystore")
+                        .setNegativeButtonText("Cancel")
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        .build();
+
+                BiometricPrompt biometricPrompt = new BiometricPrompt(activity, executor,
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                super.onAuthenticationSucceeded(result);
+                                try {
+                                    Cipher authCipher = result.getCryptoObject() != null
+                                            ? result.getCryptoObject().getCipher()
+                                            : null;
+                                    if (authCipher == null) {
+                                        JSObject err = new JSObject();
+                                        err.put("success", false);
+                                        err.put("error", "Hardware CryptoObject missing");
+                                        call.resolve(err);
+                                        return;
+                                    }
+                                    AegisKeystoreCrypto.storeWrappedAutofillDataKey(getContext(), authCipher);
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", true);
+                                    call.resolve(ret);
+                                } catch (Exception e) {
+                                    JSObject err = new JSObject();
+                                    err.put("success", false);
+                                    err.put("error", e.getMessage());
+                                    call.resolve(err);
+                                }
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                super.onAuthenticationError(errorCode, errString);
+                                JSObject err = new JSObject();
+                                err.put("success", false);
+                                err.put("error", errString.toString());
+                                call.resolve(err);
+                            }
+                        });
+
+                biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(encCipher));
+            } catch (Exception e) {
+                JSObject err = new JSObject();
+                err.put("success", false);
+                err.put("error", e.getMessage());
+                call.resolve(err);
+            }
+        });
     }
 
     @PluginMethod

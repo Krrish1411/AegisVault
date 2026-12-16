@@ -115,18 +115,33 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [status, handleLock, navigate]);
 
-  const navItems = [
-    { to: '/dashboard', label: 'Vault', icon: <Shield className="h-4 w-4" /> },
-    { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
-    { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
-    { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
-    { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
-    { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
-    { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-    { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
-    { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
-    { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
-    { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
+  const navGroups = [
+    {
+      label: 'Vault',
+      items: [
+        { to: '/dashboard', label: 'Dashboard', icon: <Shield className="h-4 w-4" /> },
+        { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
+        { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
+        { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
+      ],
+    },
+    {
+      label: 'Finance & ID',
+      items: [
+        { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
+        { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
+        { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
+        { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+        { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
+      ],
+    },
+    {
+      label: 'Security',
+      items: [
+        { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
+        { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
+      ],
+    },
   ];
 
   const vaultRevision = useUiStore((s) => s.vaultRevision);
@@ -172,7 +187,7 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
-            className="flex h-9 w-full items-center justify-between rounded-xl border border-line bg-moss/70 hover:bg-moss px-3.5 text-xs text-ink/60 hover:text-ink hover:border-accent/40 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
+            className="flex h-10 w-full items-center justify-between rounded-xl border border-line bg-moss/70 hover:bg-moss px-3.5 text-[13px] text-ink/65 hover:text-ink hover:border-accent/40 transition-all shadow-xs cursor-pointer active:scale-[0.99]"
           >
             <span className="flex items-center gap-2 font-medium">
               <Search className="h-3.5 w-3.5 text-ink/45" />
@@ -199,19 +214,6 @@ export function AppShell({ children }: AppShellProps) {
           >
             <Keyboard className="h-4 w-4" />
           </button>
-
-          <NavLink
-            to="/settings"
-            aria-label="Settings"
-            className={({ isActive }) =>
-              cn(
-                'flex h-9 w-9 items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors',
-                isActive && 'bg-moss text-ink font-bold'
-              )
-            }
-          >
-            <Settings className="h-4 w-4" />
-          </NavLink>
 
           {status === 'unlocked' && (
             <Button
@@ -245,27 +247,31 @@ export function AppShell({ children }: AppShellProps) {
               <VaultSwitcher />
             </div>
 
-            <nav className="space-y-1 overflow-y-auto custom-scrollbar flex-1 pr-1">
-              <div className="px-3 py-2 text-[10.5px] font-bold uppercase tracking-wider text-ink/45">
-                Categories
-              </div>
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.98]',
-                      isActive
-                        ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
-                        : 'text-ink/75 hover:bg-moss hover:text-ink'
-                    )
-                  }
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </NavLink>
+            <nav className="space-y-4 overflow-y-auto custom-scrollbar flex-1 pr-1">
+              {navGroups.map((group) => (
+                <div key={group.label} className="space-y-1">
+                  <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
+                    {group.label}
+                  </div>
+                  {group.items.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.98]',
+                          isActive
+                            ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
+                            : 'text-ink/75 hover:bg-moss hover:text-ink'
+                        )
+                      }
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
               ))}
             </nav>
           </div>

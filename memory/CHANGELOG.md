@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-16 — v1.0.0 Hotfixes & 70/30 Obsidian UI + Extension Alignment
+- Fixed 4 v1.0.0 bugs: `WebClipboardPort` `sodium.from_string`, legacy `timeCost: 2` BIP-39 recovery fallback, Android `bindAutofillAuthKey` + `syncNativeAutofillIndex`, and Tauri `keyring` OS features + `createDefaultVaultRepository()` + `desktop-build.yml` `build_windows` gate.
+- Implemented the 70/30 Obsidian Security & Creator Craft UI overhaul across `tokens.css`/`globals.css` (`#090D16`, `.vault-panel`, zero dot-grid), `VaultMotion.tsx`, `BuyMeCoffeeButton.tsx`, `WelcomeScreen.tsx`, `AppShell.tsx`, `UnlockScreen.tsx`, `DashboardScreen.tsx`, and aligned `extension/` (`popup/style.css`, `popup/App.tsx`, `content.ts`).
+- Verified `WebClipboardPort.test.ts` (1/1), `npm run typecheck` (0 errors), `npm run lint` (0 warnings), `npm test` (56/56 files, 228/228 tests), `npm run build` (`index` 228.63 kB), and `extension` Chrome/Firefox builds (`1.41 MB` each).
+
 ## 2026-12-16 — Phase 5 Track D: v1.0.0 Final Security Audit & Release Gate
 - Verified zero `Math.random`, zero secret/key `localStorage` writes in `src/security/`, zero `zoom:` CSS, and zero `DemoPassword123` in `src/features/unlock/`.
 - Bumped `package.json` to `1.0.0` and verified `typecheck` (0 errors), `lint` (0 warnings), `test` (56/56 files passing), `build` (`index` 226.92 kB, `dist/sw.js` 2.1 KB, 8 self-hosted `.woff2` fonts).

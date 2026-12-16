@@ -41,6 +41,14 @@ export const EncryptedVaultContainerSchema = z.object({
       nonce: z.string().min(1),
       wrappedVaultKey: z.string().min(1),
       verificationHash: z.string().optional(),
+      kdf: z
+        .object({
+          algorithm: z.literal('argon2id'),
+          memoryCost: z.number().int().min(MIN_ARGON2_MEMORY_BYTES).max(MAX_ARGON2_MEMORY_BYTES),
+          timeCost: z.number().int().min(1).max(MAX_ARGON2_TIME_COST),
+          parallelism: z.number().int().min(1).max(MAX_ARGON2_PARALLELISM),
+        })
+        .optional(),
     })
     .optional(),
 });

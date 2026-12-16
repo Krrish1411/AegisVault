@@ -33,6 +33,22 @@ import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 const ONBOARDING_DISMISSED_KEY = 'aegisvault_onboarding_dismissed';
 const LAST_BACKUP_KEY = 'aegisvault_last_backup_at';
 
+const MONOGRAM_TINTS = [
+  'bg-sky-500/15 text-sky-400 border-sky-500/25',
+  'bg-violet-500/15 text-violet-400 border-violet-500/25',
+  'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+  'bg-amber-500/15 text-amber-400 border-amber-500/25',
+  'bg-rose-500/15 text-rose-400 border-rose-500/25',
+] as const;
+
+function getBrandTint(title: string): string {
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) {
+    hash = (hash * 31 + title.charCodeAt(i)) | 0;
+  }
+  return MONOGRAM_TINTS[Math.abs(hash) % MONOGRAM_TINTS.length]!;
+}
+
 export function DashboardScreen() {
   const navigate = useNavigate();
   const vaultRevision = useUiStore((s) => s.vaultRevision);
@@ -192,7 +208,7 @@ export function DashboardScreen() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-display font-bold tracking-tight text-ink">{vaultName}</h1>
-          <p className="text-xs text-text-secondary mt-0.5">
+          <p className="text-sm text-text-secondary mt-0.5">
             Local zero-knowledge vault · Argon2id + XChaCha20-Poly1305
           </p>
         </div>
@@ -201,20 +217,18 @@ export function DashboardScreen() {
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => setShowExportModal(true)}
-            className="min-h-[40px] gap-1.5 text-xs"
+            className="min-h-[44px] px-4 gap-1.5 text-[13px] font-semibold"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-4 w-4" />
             <span>Backup</span>
           </Button>
           <Button
             type="button"
-            size="sm"
             onClick={() => setShowAddModal(true)}
-            className="min-h-[40px] gap-1.5 text-xs"
+            className="min-h-[44px] px-4 gap-1.5 text-[13px] font-semibold"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             <span>Add Login</span>
           </Button>
         </div>
@@ -322,40 +336,49 @@ export function DashboardScreen() {
         </section>
       )}
 
-      {/* 4 Flat Hairline KPI Tiles */}
-      <section aria-label="Vault overview metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="rounded-2xl border border-line bg-card p-4 space-y-1">
-          <p className="text-xs text-text-secondary font-medium">Total Items</p>
-          <p className="text-2xl font-display font-bold text-ink tabular-nums">{items.length}</p>
+      {/* Open 4-Column Hairline Metric Strip */}
+      <section
+        aria-label="Vault overview metrics"
+        className="border-y border-line py-5 grid grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-line"
+      >
+        <div className="space-y-1">
+          <p className="text-[13px] text-text-secondary font-medium">Total Items</p>
+          <p className="text-[28px] leading-tight font-display font-bold text-ink tabular-nums">
+            {items.length}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={() => navigate('/security-center')}
-          className="rounded-2xl border border-line bg-card p-4 space-y-1 text-left hover:border-accent/40 transition-colors cursor-pointer"
+          className="lg:pl-6 space-y-1 text-left hover:text-accent transition-colors cursor-pointer"
         >
-          <p className="text-xs text-text-secondary font-medium flex items-center justify-between">
+          <p className="text-[13px] text-text-secondary font-medium flex items-center gap-1.5">
             <span>Vault Health Score</span>
             <ShieldCheck className="h-4 w-4 text-accent" />
           </p>
-          <p className="text-2xl font-display font-bold text-ink tabular-nums">{healthScore}%</p>
+          <p className="text-[28px] leading-tight font-display font-bold text-ink tabular-nums">
+            {healthScore}%
+          </p>
         </button>
 
-        <div className="rounded-2xl border border-line bg-card p-4 space-y-1">
-          <p className="text-xs text-text-secondary font-medium flex items-center justify-between">
+        <div className="lg:pl-6 space-y-1 pt-4 sm:pt-0">
+          <p className="text-[13px] text-text-secondary font-medium flex items-center gap-1.5">
             <span>Active 2FA Codes</span>
             <Clock className="h-4 w-4 text-accent" />
           </p>
-          <p className="text-2xl font-display font-bold text-ink tabular-nums">{totpItems.length}</p>
+          <p className="text-[28px] leading-tight font-display font-bold text-ink tabular-nums">
+            {totpItems.length}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowExportModal(true)}
-          className="rounded-2xl border border-line bg-card p-4 space-y-1 text-left hover:border-accent/40 transition-colors cursor-pointer"
+          className="lg:pl-6 space-y-1 pt-4 sm:pt-0 text-left hover:text-accent transition-colors cursor-pointer"
         >
-          <p className="text-xs text-text-secondary font-medium">Last Encrypted Backup</p>
-          <p className="text-sm font-mono font-semibold text-ink tabular-nums pt-1">
+          <p className="text-[13px] text-text-secondary font-medium">Last Encrypted Backup</p>
+          <p className="text-sm font-mono font-semibold text-ink tabular-nums pt-1.5">
             {lastBackupAt ? new Date(lastBackupAt).toLocaleDateString() : 'Not backed up yet'}
           </p>
         </button>
@@ -398,10 +421,18 @@ export function DashboardScreen() {
               const totpCode = totpEntry?.code ?? null;
               const totpRemaining = totpEntry?.remainingSeconds ?? 30;
 
+              const totpColorClass =
+                totpRemaining < 4
+                  ? 'text-rose-500'
+                  : totpRemaining < 7
+                    ? 'text-amber-500'
+                    : 'text-accent';
+              const totpOffset = 88 - (88 * totpRemaining) / 30;
+
               return (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-line bg-card p-4 flex flex-col justify-between gap-3 hover:border-accent/40 transition-colors"
+                  className="vault-panel rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-accent/40 transition-colors"
                 >
                   <button
                     type="button"
@@ -411,14 +442,16 @@ export function DashboardScreen() {
                     }}
                     className="flex items-center gap-3 text-left min-w-0 cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center font-display font-bold text-xs shrink-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center font-display font-bold text-[13px] shrink-0 ${getBrandTint(item.title || 'Aegis')}`}
+                    >
                       {initials}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-display font-semibold text-sm text-ink truncate">
                         {item.title}
                       </p>
-                      <p className="text-xs text-text-secondary truncate">
+                      <p className="text-[13px] text-text-secondary truncate">
                         {payload.username || 'No username'}
                       </p>
                     </div>
@@ -426,12 +459,29 @@ export function DashboardScreen() {
 
                   {totpCode && (
                     <div className="flex items-center justify-between rounded-xl border border-line bg-moss/60 px-3 py-1.5">
-                      <span className="font-mono text-sm font-semibold text-accent tabular-nums tracking-wider">
+                      <span className={`font-mono text-sm font-semibold tabular-nums tracking-wider ${totpColorClass}`}>
                         {totpCode.slice(0, 3)} {totpCode.slice(3)}
                       </span>
-                      <span className="font-mono text-xs text-text-secondary tabular-nums">
-                        {totpRemaining}s
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <svg className="w-6 h-6 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                          <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3" className="text-border" />
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="3"
+                            strokeDasharray="88"
+                            strokeDashoffset={totpOffset}
+                            strokeLinecap="round"
+                            className={`transition-colors ${totpColorClass}`}
+                          />
+                        </svg>
+                        <span className="font-mono text-[13px] text-text-secondary tabular-nums">
+                          {totpRemaining}s
+                        </span>
+                      </div>
                     </div>
                   )}
 
@@ -441,7 +491,7 @@ export function DashboardScreen() {
                       onClick={() => handleCopyUser(item)}
                       disabled={!payload.username}
                       aria-label={`Copy username for ${item.title}`}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-line bg-moss/50 hover:bg-moss text-xs font-medium text-ink disabled:opacity-40 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-line bg-moss/50 hover:bg-moss text-[13px] font-medium text-ink disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       {copiedId === `${item.id}-user` ? (
                         <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -456,7 +506,7 @@ export function DashboardScreen() {
                       onClick={() => handleCopyPassword(item)}
                       disabled={!payload.password}
                       aria-label={`Copy password for ${item.title}`}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-line bg-moss/50 hover:bg-moss text-xs font-medium text-ink disabled:opacity-40 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-xl border border-line bg-moss/50 hover:bg-moss text-[13px] font-medium text-ink disabled:opacity-40 transition-colors cursor-pointer"
                     >
                       {copiedId === `${item.id}-pass` ? (
                         <Check className="h-3.5 w-3.5 text-emerald-500" />

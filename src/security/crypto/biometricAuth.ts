@@ -70,6 +70,14 @@ export async function setupBiometricUnlock(vaultKey: Uint8Array): Promise<void> 
     throw new AuthenticationFailedError(wrapRes.error || 'Biometric verification failed');
   }
 
+  if (isNativeAndroid()) {
+    try {
+      await aegisBiometricClient.bindAutofillAuthKey();
+    } catch {
+      // Non-fatal if user cancels autofill key binding; legacy enc_v1 remains fallback
+    }
+  }
+
   if (typeof localStorage !== 'undefined') {
     localStorage.setItem(BIOMETRIC_ENABLED_FLAG_KEY, '1');
   }

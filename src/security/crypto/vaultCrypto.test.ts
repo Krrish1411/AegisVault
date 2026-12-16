@@ -157,4 +157,36 @@ describe('vaultCrypto Operations', () => {
     const { decryptVaultPayloadWithKey } = await import('./vaultCrypto');
     await expect(decryptVaultPayloadWithKey(v2WithoutAad, vaultKey)).rejects.toThrow(/tampered/i);
   });
+
+  it('should recover pre-v1.0 beta recoveryWrap created with legacy timeCost: 2 and no kdf field', async () => {
+    const { cryptoProvider } = await import('./SodiumCryptoProvider');
+    const { generateRecoveryPhrase, normalizeRecoveryPhrase } = await import('./bip39');
+    const { unwrapVaultKeyWithRecovery } = await import('./vaultCrypto');
+
+    await cryptoProvider.init();
+    const vaultKey = cryptoProvider.randomBytes(32);
+    const phrase = generateRecoveryPhrase();
+    const salt = cryptoProvider.randomBytes(16);
+    const saltB64 = cryptoProvider.toBase64(salt);
+
+    const legacyKey = await cryptoProvider.deriveKeyFromPassword({
+      password: normalizeRecoveryPhrase(phrase),
+      salt,
+      params: { algorithm: 'argon2id', memoryCost: 67108864, timeCost: 2, parallelism: 1 },
+    });
+    const aad = cryptoProvider.fromString(`aegis-recovery-v1|${saltB64}`);
+    const wrapped = cryptoProvider.aeadEncrypt({ plaintext: vaultKey, key: legacyKey, aad });
+    cryptoProvider.memzero(legacyKey);
+
+    const legacyWrap = {
+      scheme: 'xchacha20poly1305-ietf',
+      salt: saltB64,
+      nonce: cryptoProvider.toBase64(wrapped.nonce),
+      wrappedVaultKey: cryptoProvider.toBase64(wrapped.ciphertext),
+    };
+
+    const recovered = await unwrapVaultKeyWithRecovery(legacyWrap, phrase);
+    expect(recovered).toEqual(vaultKey);
+    cryptoProvider.memzero(recovered);
+  });
 });

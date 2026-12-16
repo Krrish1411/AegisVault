@@ -42,6 +42,7 @@ export interface AegisBiometricPluginInterface {
   }): Promise<BiometricUnwrapResult>;
   checkAutofillStatus(): Promise<AutofillStatusResult>;
   openAutofillSettings(): Promise<{ success: boolean }>;
+  bindAutofillAuthKey(): Promise<{ success: boolean; error?: string }>;
 }
 
 export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('AegisBiometric', {
@@ -78,6 +79,9 @@ export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('Aeg
     async openAutofillSettings() {
       return { success: false };
     },
+    async bindAutofillAuthKey() {
+      return { success: false };
+    },
   },
 });
 
@@ -111,6 +115,9 @@ export const aegisBiometricClient = {
   },
   openAutofillSettings: async (): Promise<{ success: boolean }> => {
     return await AegisBiometric.openAutofillSettings();
+  },
+  bindAutofillAuthKey: async (): Promise<{ success: boolean; error?: string }> => {
+    return await AegisBiometric.bindAutofillAuthKey();
   },
 };
 

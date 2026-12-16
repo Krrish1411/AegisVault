@@ -60,7 +60,7 @@
 .dark {
   /* Default Dark Mode: Shadcn Preset b7Co9KVtse (Luma Cyan & Mist) */
   --color-ink: #f8fafc;
-  --color-moss: #0a0e17;
+  --color-moss: #090d16;
   --color-card: #111827;
   --color-line: #1e293b;
   --hero-a: #0369a1;
@@ -68,7 +68,7 @@
   --hero-c: #0c4a6e;
   color-scheme: dark;
 
-  --background: #0a0e17;
+  --background: #090d16;
   --foreground: #f8fafc;
 
   --surface: #111827;
@@ -531,7 +531,7 @@
 .dark [data-theme='cyan'] {
   /* Dark Mode */
   --color-ink: #f8fafc;
-  --color-moss: #0a0e17;
+  --color-moss: #090d16;
   --color-card: #111827;
   --color-line: #1e293b;
   --hero-a: #0369a1;
@@ -539,7 +539,7 @@
   --hero-c: #0c4a6e;
   color-scheme: dark;
 
-  --background: #0a0e17;
+  --background: #090d16;
   --foreground: #f8fafc;
 
   --surface: #111827;
