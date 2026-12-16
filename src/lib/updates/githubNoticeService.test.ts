@@ -8,6 +8,8 @@ import {
   markNoticeSeen,
   shouldCheckNotice,
   shouldCheckUpdate,
+  isBackgroundGithubSyncEnabled,
+  setBackgroundGithubSyncEnabled,
 } from './githubNoticeService';
 
 describe('githubNoticeService', () => {
@@ -42,5 +44,13 @@ describe('githubNoticeService', () => {
 
     expect(shouldCheckUpdate(now + UPDATE_CHECK_INTERVAL_MS - 1000)).toBe(false);
     expect(shouldCheckUpdate(now + UPDATE_CHECK_INTERVAL_MS)).toBe(true);
+  });
+
+  it('defaults background GitHub sync to on (true) and allows opting out', () => {
+    expect(isBackgroundGithubSyncEnabled()).toBe(true);
+    setBackgroundGithubSyncEnabled(false);
+    expect(isBackgroundGithubSyncEnabled()).toBe(false);
+    setBackgroundGithubSyncEnabled(true);
+    expect(isBackgroundGithubSyncEnabled()).toBe(true);
   });
 });

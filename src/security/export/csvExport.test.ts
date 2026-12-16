@@ -39,4 +39,31 @@ describe('buildVaultCsv', () => {
     expect(csv).toContain('JBSWY3DPEHPK3PXP');
     expect(csv).not.toContain('Archived Item');
   });
+
+  it('neutralizes CSV formula injection and formats urls arrays cleanly', () => {
+    const items: VaultItemEnvelope[] = [
+      {
+        id: '3',
+        type: 'login',
+        title: '=CMD|calc',
+        favorite: false,
+        archived: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        payload: {
+          username: '+919876543210',
+          password: '@secret-pass',
+          urls: ['https://bank.example', 'https://netbanking.example'],
+          notes: '-dash-note',
+        },
+      },
+    ];
+
+    const csv = buildVaultCsv(items);
+    expect(csv).toContain("'=CMD|calc");
+    expect(csv).toContain("'+919876543210");
+    expect(csv).toContain("'@secret-pass");
+    expect(csv).toContain("'-dash-note");
+    expect(csv).toContain('https://bank.example ; https://netbanking.example');
+  });
 });

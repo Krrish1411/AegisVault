@@ -1,7 +1,11 @@
 import type { VaultItemEnvelope } from '@/domain/vault/types';
 
 function escapeCsvCell(value: unknown): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  // Prevent CSV/spreadsheet formula injection (OWASP CWE-1236)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -43,7 +47,10 @@ export function buildVaultCsv(items: readonly VaultItemEnvelope[]): string {
         p.apiSecret ??
         p.secret ??
         '';
-      const url = p.urls ?? p.loginUrl ?? p.website ?? p.endpoint ?? '';
+      const rawUrls = Array.isArray(p.urls)
+        ? p.urls.map((u) => String(u).trim()).filter(Boolean).join(' ; ')
+        : p.urls;
+      const url = rawUrls ?? p.loginUrl ?? p.website ?? p.endpoint ?? '';
       const totp = p.totpSecret ?? p.totp ?? '';
       const number = p.cardNumber ?? p.accountNumber ?? p.panNumber ?? p.aadhaarNumber ?? '';
       const secondary =

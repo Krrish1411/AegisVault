@@ -43,6 +43,7 @@ export function AppShell({ children }: AppShellProps) {
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState(false);
 
   const status = useSessionStore((state) => state.status);
+  const isDemoMode = useSessionStore((state) => state.isDemoMode);
   const addToast = useUiStore((state) => state.addToast);
   const caps = React.useMemo(() => getPlatformCapabilities(), []);
 
@@ -236,6 +237,29 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Captured Credentials Alert Banner (Android Autofill only) */}
       {caps.supportsAndroidAutofill && <CapturedCredentialsBanner />}
+
+      {/* Persistent Demo Mode Warning Ribbon */}
+      {isDemoMode && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/12 px-4 py-2 text-xs text-amber-200"
+        >
+          <span className="font-medium">
+            Demo Mode (RAM-only) — Nothing is saved on reload. Do not enter real passwords or bank PINs here.
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              await appVaultService.lockVault();
+              navigate('/welcome');
+            }}
+            className="shrink-0 rounded-lg border border-amber-400/45 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30 transition-colors cursor-pointer"
+          >
+            Create My Real Vault →
+          </button>
+        </div>
+      )}
 
       {/* Main Body */}
       <div className="flex flex-1 overflow-hidden relative pb-16 lg:pb-0">

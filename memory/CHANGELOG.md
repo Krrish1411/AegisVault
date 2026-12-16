@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-16 — v1.0.0-rc2 Pre-Tag Hotfixes (4 Surgical Fixes)
+- Fixed `WebClipboardPort.hashText()` non-HTTPS / JSDOM crash by calling `sodium.crypto_generichash(32, text)` directly without `null` key argument.
+- Hardened `csvExport.ts` against OWASP CWE-1236 formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) and formatted `urls` arrays with ` ; ` delimiter.
+- Added persistent Demo Mode RAM-only warning banner in `AppShell.tsx` with a `Create My Real Vault →` action; kept background GitHub Notice & Update Sync on by default (gated to unlocked non-demo mode, with Settings opt-out toggle, `force = true` on manual checks, and `0 Network Calls*` asterisk note on `WelcomeScreen`).
+
 ## 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync
 - Removed Online Breach Check (`api.pwnedpasswords.com`) from `SecurityCenterScreen`, added passwordless RAM-only `Explore Demo Vault (No Password)` on `WelcomeScreen`, removed `Load 150 Demo Records` from user Settings, and added 3-step `OnboardingTourModal`.
 - Upgraded Dashboard `+ Add Login` to comprehensive `+ Add Item` (excluding `secure_note`), surfaced TOTP/CVV/Expiry/IFSC visibly in main add/edit forms, turned `bank_account` into a linked sub-record hub (`+ NetBanking`, `+ Card`, `+ UPI`, `+ ATM PIN`), and refactored `BankingScreen`, `CardsScreen`, and `IdentityScreen` to two-pane Obsidian Master-Detail (`ObsidianItemInspector`).

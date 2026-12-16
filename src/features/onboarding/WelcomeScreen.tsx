@@ -274,9 +274,17 @@ export function WelcomeScreen() {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                   </span>
-                  <span className="font-mono text-[13px] text-ink truncate">
-                    Local Vault · 0 Network Calls · Argon2id 64 MB
-                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className="font-mono text-[13px] text-ink truncate block"
+                      title="Only checks GitHub for app updates & developer notices (can be turned off in Settings)."
+                    >
+                      Local Vault · 0 Network Calls* · Argon2id 64 MB
+                    </span>
+                    <span className="text-[11px] text-text-secondary block truncate">
+                      *Only checks GitHub for updates &amp; notices (toggleable in Settings)
+                    </span>
+                  </div>
                 </div>
 
                 {/* Interactive Rows */}

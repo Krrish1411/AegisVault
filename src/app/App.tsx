@@ -20,6 +20,7 @@ import {
   getCachedDeveloperNotice,
   isNoticeUnseen,
   isUpdateDismissed,
+  isBackgroundGithubSyncEnabled,
   markNoticeSeen,
   markUpdateDismissed,
   type DeveloperNoticePayload,
@@ -121,8 +122,13 @@ export function App() {
     return () => clearInterval(interval);
   }, [status, autoLockMinutes]);
 
-  // 6-hour Developer Notice sync & 1-hour GitHub Release Update check
+  // Optional 6-hour Developer Notice sync & 1-hour GitHub Release Update check (opt-in only)
+  const isDemoMode = useSessionStore((s) => s.isDemoMode);
   React.useEffect(() => {
+    if (status !== 'unlocked' || isDemoMode || !isBackgroundGithubSyncEnabled()) {
+      return;
+    }
+
     let active = true;
 
     const runChecks = async () => {
@@ -160,7 +166,7 @@ export function App() {
       clearInterval(noticeTimer);
       clearInterval(updateTimer);
     };
-  }, []);
+  }, [status, isDemoMode]);
 
   return (
     <>

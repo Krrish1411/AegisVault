@@ -44,6 +44,8 @@ import {
   fetchDeveloperNotice,
   fetchLatestReleaseUpdate,
   getCachedDeveloperNotice,
+  isBackgroundGithubSyncEnabled,
+  setBackgroundGithubSyncEnabled,
   type DeveloperNoticePayload,
   type ReleaseUpdateInfo,
 } from '@/lib/updates/githubNoticeService';
@@ -120,6 +122,7 @@ export function SettingsScreen() {
   const [activeNotice, setActiveNotice] = React.useState<DeveloperNoticePayload | null>(() => getCachedDeveloperNotice());
   const [updateInfo, setUpdateInfo] = React.useState<ReleaseUpdateInfo | null>(null);
   const [isCheckingUpdates, setIsCheckingUpdates] = React.useState(false);
+  const [bgGithubSync, setBgGithubSync] = React.useState(() => isBackgroundGithubSyncEnabled());
   const [primaryVaultNameInput, setPrimaryVaultNameInput] = React.useState(sessionVaultName ?? 'Personal Vault');
   const [isRenamingPrimary, setIsRenamingPrimary] = React.useState(false);
   const [stepUpAction, setStepUpAction] = React.useState<'clear' | 'purge' | null>(null);
@@ -1316,6 +1319,27 @@ export function SettingsScreen() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-surface-subtle cursor-pointer select-none">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-text-primary">
+                    Background Update &amp; Notice Checks (GitHub)
+                  </div>
+                  <p className="text-[11px] text-text-secondary">
+                    On by default — only checks GitHub for app updates &amp; developer notices (zero telemetry or data sent).
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={bgGithubSync}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setBackgroundGithubSyncEnabled(next);
+                    setBgGithubSync(next);
+                  }}
+                  className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
+                />
+              </label>
+
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
                   href="https://github.com/Krrish1411/AegisVault/issues/new"
@@ -1342,7 +1366,7 @@ export function SettingsScreen() {
                   size="sm"
                   variant="outline"
                   onClick={async () => {
-                    const notice = await fetchDeveloperNotice();
+                    const notice = await fetchDeveloperNotice(true);
                     if (notice) {
                       setActiveNotice(notice);
                       setNoticeModalMode('notice');
@@ -1371,7 +1395,7 @@ export function SettingsScreen() {
                   onClick={async () => {
                     setIsCheckingUpdates(true);
                     try {
-                      const update = await fetchLatestReleaseUpdate();
+                      const update = await fetchLatestReleaseUpdate(true);
                       if (update) {
                         setUpdateInfo(update);
                         setNoticeModalMode('update');
