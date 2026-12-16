@@ -84,6 +84,47 @@ public class AegisFileSharePlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void saveRollingBackup(PluginCall call) {
+        String filename = call.getString("filename");
+        String content = call.getString("content");
+        Integer maxKeepObj = call.getInt("maxKeep", 5);
+        int maxKeep = maxKeepObj != null ? Math.max(1, maxKeepObj) : 5;
+
+        if (filename == null || content == null) {
+            call.reject("filename and content are required");
+            return;
+        }
+
+        try {
+            File backupDir = new File(getContext().getExternalFilesDir(null), "AegisVault-Backups");
+            if (!backupDir.exists()) {
+                backupDir.mkdirs();
+            }
+            String safeName = new File(filename).getName();
+            File outFile = new File(backupDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(content.getBytes(StandardCharsets.UTF_8));
+                fos.flush();
+            }
+
+            File[] files = backupDir.listFiles((dir, name) -> name.endsWith(".aegisvault"));
+            if (files != null && files.length > maxKeep) {
+                java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                for (int i = maxKeep; i < files.length; i++) {
+                    files[i].delete();
+                }
+            }
+
+            JSObject ret = new JSObject();
+            ret.put("folderPath", backupDir.getAbsolutePath());
+            ret.put("filePath", outFile.getAbsolutePath());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to save rolling backup: " + e.getMessage());
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
         cleanupExportDir();

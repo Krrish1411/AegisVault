@@ -186,17 +186,30 @@ export function App() {
           </div>
         </div>
 
-        {status?.isUnlocked && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            onClick={handleLock}
-            aria-label="Lock vault"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+            onClick={() => {
+              void browser.tabs.create({ url: browser.runtime.getURL('/vault.html') });
+            }}
+            aria-label="Open Full Vault in New Tab"
+            title="Open Full Vault in New Tab"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--bg)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
           >
-            <Lock size={12} />
-            <span>Lock</span>
+            <span>Full Tab</span>
           </button>
-        )}
+          {status?.isUnlocked && (
+            <button
+              type="button"
+              onClick={handleLock}
+              aria-label="Lock vault"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'var(--bg)', color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+            >
+              <Lock size={12} />
+              <span>Lock</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {!status ? (

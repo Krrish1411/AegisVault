@@ -2,6 +2,13 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-16 — v1.0.1 (Linux WebKitGTK 60fps, Light Theme, Android Safe-Area/Biometrics, Native Auto-Backup & Extension Upgrade)
+- **Linux Desktop (WebKitGTK)**: Set `WEBKIT_DISABLE_DMABUF_RENDERER=1` in `src-tauri/src/main.rs`, added `html.tauri-linux` backdrop-filter bypass, smooth `anim-fade-up` route transitions in `AppShell`, `scrollToSection` anchor buttons on `WelcomeScreen`, and 1500ms-graced `window.blur` lock in `App.tsx`.
+- **Light Theme, Demo & Storage**: Defaulted fresh installs to `'light'` theme (`uiStore.ts`, `index.html`), fixed AAA contrast on Demo Mode ribbon, added `<Shield />` `RouteLoadingFallback`, and displayed total vault + attachment storage in `DocumentsScreen`.
+- **Android UX, Biometrics & Notifications**: Removed unconditional `onStop()` lock in `MainActivity.java`, defaulted `lockOnVisibilityHidden` to `false`, added 300ms visibility delay + 12s timeout on `UnlockScreen` biometric unlock, gated `DeveloperNoticeModal` on `!isRecoverySetupOpen`, and capped toasts to max 2 (`3000ms`).
+- **Native File Save & Auto-Backup**: Added `save_vault_file`, `save_rolling_backup`, `open_backup_folder` (Tauri `lib.rs`) and `saveRollingBackup` (Android `AegisFileSharePlugin.java`), `nativeFileSaver.ts`, and Auto Encrypted Backup on Lock in `SettingsScreen` + `AppVaultService.lockVault()`.
+- **Browser Extension & v1.0.1 Bump**: Added PNG shield icons (`extension/public/icon/`), `vault.html` Full-Tab view, and bumped version to `1.0.1` across all manifests.
+
 ## 2026-12-16 — v1.0.0-rc2 Pre-Tag Hotfixes (4 Surgical Fixes)
 - Fixed `WebClipboardPort.hashText()` non-HTTPS / JSDOM crash by calling `sodium.crypto_generichash(32, text)` directly without `null` key argument.
 - Hardened `csvExport.ts` against OWASP CWE-1236 formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) and formatted `urls` arrays with ` ; ` delimiter.

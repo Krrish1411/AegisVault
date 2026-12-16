@@ -1,4 +1,4 @@
-export const CURRENT_APP_VERSION = '1.0.0';
+export const CURRENT_APP_VERSION = '1.0.1';
 
 export const NOTICE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const UPDATE_CHECK_INTERVAL_MS = 1 * 60 * 60 * 1000; // 1 hour

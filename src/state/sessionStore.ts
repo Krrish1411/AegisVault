@@ -31,7 +31,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   isDemoMode: false,
   lastActiveTimestamp: Date.now(),
   autoLockMinutes: 5,
-  lockOnVisibilityHidden: true,
+  lockOnVisibilityHidden: false,
   clipboardClearSeconds: 30,
 
   setStatus: (status) => set({ status, lastActiveTimestamp: Date.now() }),

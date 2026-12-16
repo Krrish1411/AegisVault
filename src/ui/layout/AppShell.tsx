@@ -243,7 +243,7 @@ export function AppShell({ children }: AppShellProps) {
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/12 px-4 py-2 text-xs text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200"
         >
           <span className="font-medium">
             Demo Mode (RAM-only) — Nothing is saved on reload. Do not enter real passwords or bank PINs here.
@@ -254,7 +254,7 @@ export function AppShell({ children }: AppShellProps) {
               await appVaultService.lockVault();
               navigate('/welcome');
             }}
-            className="shrink-0 rounded-lg border border-amber-400/45 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30 transition-colors cursor-pointer"
+            className="shrink-0 rounded-lg border border-amber-800/30 bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800 dark:border-amber-400/45 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300 transition-colors cursor-pointer"
           >
             Create My Real Vault →
           </button>
@@ -332,7 +332,9 @@ export function AppShell({ children }: AppShellProps) {
         {/* Content View Area */}
         <main className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
           <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
-            {children || <Outlet />}
+            <div key={location.pathname} className="anim-fade-up h-full">
+              {children || <Outlet />}
+            </div>
           </div>
         </main>
       </div>

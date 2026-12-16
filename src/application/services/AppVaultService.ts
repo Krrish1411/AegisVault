@@ -398,6 +398,29 @@ export class AppVaultService implements VaultService {
   }
 
   async lockVault(broadcast = true): Promise<void> {
+    if (
+      !this.demoMode &&
+      this.inMemoryDomain &&
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem('aegis_auto_backup_on_lock') === 'true'
+    ) {
+      try {
+        const container = await this.repository.read();
+        if (container) {
+          const maxKeep = Number(localStorage.getItem('aegis_auto_backup_max_keep') ?? '5') || 5;
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          const { saveRollingBackup } = await import('@/lib/platform/nativeFileSaver');
+          await saveRollingBackup(
+            `AegisVault-AutoBackup-${stamp}.aegisvault`,
+            JSON.stringify(container),
+            maxKeep
+          );
+        }
+      } catch (err) {
+        logger.warn('Auto-backup on lock failed (non-fatal)', { component: 'AppVaultService', error: err });
+      }
+    }
+
     this.demoMode = false;
     // Purge key material and decrypted domain from memory
     if (this.inMemoryVaultKey) {

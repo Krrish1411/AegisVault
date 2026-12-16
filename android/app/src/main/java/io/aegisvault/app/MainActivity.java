@@ -49,15 +49,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
-        // System lock: When the app is minimized, screen locks, or user navigates away,
-        // trigger the webview security zeroing event
-        if (bridge != null && bridge.getWebView() != null) {
-            bridge.getWebView().post(() -> {
-                bridge.getWebView().evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('aegis_system_lock'));",
-                    null
-                );
-            });
-        }
+        // Auto-lock on app switch is controlled by WebView settings (lockOnVisibilityHidden & autoLockMinutes)
     }
 }

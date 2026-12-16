@@ -580,6 +580,81 @@ export function SettingsScreen() {
                   </Button>
                 </div>
               </div>
+
+              {/* Auto Encrypted Rolling Backup on Lock */}
+              <div className="p-4 rounded-lg border border-border bg-surface-subtle space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-text-primary">
+                      Auto Encrypted Backup on Lock / Close
+                    </div>
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      Saves an encrypted <code>.aegisvault</code> snapshot (opens with your exact Master Password &amp; 24-word Recovery Phrase) whenever you lock.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Enable auto encrypted backup on lock"
+                    defaultChecked={
+                      typeof localStorage !== 'undefined' &&
+                      localStorage.getItem('aegis_auto_backup_on_lock') === 'true'
+                    }
+                    onChange={(e) => {
+                      if (typeof localStorage !== 'undefined') {
+                        localStorage.setItem('aegis_auto_backup_on_lock', String(e.target.checked));
+                      }
+                    }}
+                    className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                  <div className="flex items-center gap-2 text-xs text-text-secondary">
+                    <span>Keep latest:</span>
+                    {([3, 5, 10, 20] as const).map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => {
+                          if (typeof localStorage !== 'undefined') {
+                            localStorage.setItem('aegis_auto_backup_max_keep', String(count));
+                            addToast({
+                              title: 'Backup Retention Updated',
+                              description: `Keeping latest ${count} auto-backups.`,
+                              variant: 'default',
+                            });
+                          }
+                        }}
+                        className="px-2 py-1 rounded-md border border-border bg-surface hover:border-accent/50 text-xs font-mono cursor-pointer"
+                      >
+                        {count}
+                      </button>
+                    ))}
+                  </div>
+
+                  {caps.isTauriDesktop && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        const { openBackupFolder, saveRollingBackup } = await import('@/lib/platform/nativeFileSaver');
+                        const res = await saveRollingBackup('.keep', '', 5).catch(() => null);
+                        if (res?.path) await openBackupFolder(res.path);
+                      }}
+                      className="text-xs gap-1.5"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>Open Backup Folder</span>
+                    </Button>
+                  )}
+                </div>
+
+                {!caps.isTauriDesktop && !caps.isAndroidNative && (
+                  <p className="text-[11px] text-warning leading-relaxed">
+                    Web browsers cannot automatically delete old files from your Downloads folder — please delete older <code>AegisVault-AutoBackup-*.aegisvault</code> files periodically.
+                  </p>
+                )}
+              </div>
             </CardContent>
           </Card>
           </>

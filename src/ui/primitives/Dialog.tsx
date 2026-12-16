@@ -81,7 +81,7 @@ export function Dialog({
         aria-describedby={description ? 'dialog-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-modal text-ink transition-all anim-pop max-h-[90vh] flex flex-col focus:outline-none',
+          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-modal text-ink transition-all anim-pop max-h-[90dvh] flex flex-col focus:outline-none',
           maxWidthClasses[size],
           className
         )}
@@ -109,7 +109,7 @@ export function Dialog({
           </button>
         </div>
 
-        <div className="overflow-y-auto flex-1 pr-1 custom-scrollbar">{children}</div>
+        <div className="overflow-y-auto overscroll-contain min-h-0 flex-1 pr-1 custom-scrollbar">{children}</div>
       </div>
     </div>,
     document.body

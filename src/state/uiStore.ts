@@ -29,6 +29,8 @@ interface UiState {
   commandPaletteOpen: boolean;
   activeNavSection: string;
   toasts: readonly ToastItem[];
+  isRecoverySetupOpen: boolean;
+  setRecoverySetupOpen: (open: boolean) => void;
   vaultRevision: number;
 
   setTheme: (theme: ThemeMode) => void;
@@ -50,7 +52,7 @@ const getInitialTheme = (): ThemeMode => {
     const saved = localStorage.getItem('aegis_theme');
     if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
   }
-  return 'dark';
+  return 'light';
 };
 
 const getInitialPalette = (): ThemePalette => {
@@ -138,6 +140,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   commandPaletteOpen: false,
   activeNavSection: 'dashboard',
   toasts: [],
+  isRecoverySetupOpen: false,
+  setRecoverySetupOpen: (isRecoverySetupOpen) => set({ isRecoverySetupOpen }),
   vaultRevision: 0,
   bumpVaultRevision: () => set((state) => ({ vaultRevision: state.vaultRevision + 1 })),
   incrementVaultRevision: () => set((state) => ({ vaultRevision: state.vaultRevision + 1 })),
@@ -203,7 +207,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   addToast: (toast) => {
     const id = generateSecureId('toast');
     set((state) => ({
-      toasts: [...state.toasts, { ...toast, id }],
+      toasts: [...state.toasts.slice(-1), { durationMs: 3000, ...toast, id }],
     }));
     return id;
   },

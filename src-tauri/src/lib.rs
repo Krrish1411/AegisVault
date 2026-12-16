@@ -111,6 +111,86 @@ fn sqlite_migrations() -> Vec<Migration> {
     }]
 }
 
+fn resolve_aegis_base_dir() -> Result<std::path::PathBuf, String> {
+    let docs = std::env::var_os("XDG_DOCUMENTS_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(|h| std::path::PathBuf::from(h).join("Documents"))
+        })
+        .ok_or_else(|| "Could not resolve Documents or Home directory".to_string())?;
+    Ok(docs.join("AegisVault"))
+}
+
+#[tauri::command]
+fn save_vault_file(subdir: String, filename: String, content: String) -> Result<String, String> {
+    let safe_subdir: String = subdir
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let safe_name = std::path::Path::new(&filename)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid filename".to_string())?;
+    let dir = resolve_aegis_base_dir()?.join(if safe_subdir.is_empty() { "Backups" } else { &safe_subdir });
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create directory: {e}"))?;
+    let full_path = dir.join(safe_name);
+    std::fs::write(&full_path, content.as_bytes()).map_err(|e| format!("Failed to write file: {e}"))?;
+    Ok(full_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn save_rolling_backup(filename: String, content: String, max_keep: usize) -> Result<String, String> {
+    let safe_name = std::path::Path::new(&filename)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid filename".to_string())?;
+    let dir = resolve_aegis_base_dir()?.join("Auto-Backups");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create Auto-Backups directory: {e}"))?;
+    let full_path = dir.join(safe_name);
+    std::fs::write(&full_path, content.as_bytes()).map_err(|e| format!("Failed to write backup: {e}"))?;
+
+    let keep = max_keep.max(1);
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut backups: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) == Some("aegisvault") {
+                    let modified = entry.metadata().ok().and_then(|m| m.modified().ok()).unwrap_or(std::time::UNIX_EPOCH);
+                    Some((modified, path))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        backups.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, old_path) in backups.into_iter().skip(keep) {
+            let _ = std::fs::remove_file(old_path);
+        }
+    }
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn open_backup_folder(path: String) -> Result<(), String> {
+    let target = std::path::Path::new(&path);
+    let folder = if target.is_file() {
+        target.parent().unwrap_or(target)
+    } else {
+        target
+    };
+    #[cfg(target_os = "linux")]
+    let status = std::process::Command::new("xdg-open").arg(folder).spawn();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("explorer").arg(folder).spawn();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(folder).spawn();
+
+    status.map(|_| ()).map_err(|e| format!("Failed to open folder: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -123,7 +203,10 @@ pub fn run() {
             keyring_set_secret,
             keyring_get_secret,
             keyring_delete_secret,
-            generate_native_messaging_manifest
+            generate_native_messaging_manifest,
+            save_vault_file,
+            save_rolling_backup,
+            open_backup_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running AegisVault desktop application");

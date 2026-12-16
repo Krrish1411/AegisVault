@@ -37,6 +37,8 @@ export function DocumentsScreen() {
   const vaultRevision = useUiStore((state) => state.vaultRevision);
 
   const [attachments, setAttachments] = React.useState<AttachmentMetadata[]>([]);
+  const [vaultItemBytes, setVaultItemBytes] = React.useState(0);
+  const [vaultItemCount, setVaultItemCount] = React.useState(0);
   const [totalSize, setTotalSize] = React.useState(0);
   const [quota, setQuota] = React.useState<StorageQuotaEstimate | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -64,6 +66,8 @@ export function DocumentsScreen() {
     const domain = appVaultService.getDecryptedVault();
     if (domain) {
       setAttachments([...domain.attachments]);
+      setVaultItemCount(domain.items.length);
+      setVaultItemBytes(new Blob([JSON.stringify(domain.items)]).size);
       const bytes = await appVaultService.getAttachmentTotalBytes();
       setTotalSize(bytes);
     }
@@ -299,11 +303,17 @@ export function DocumentsScreen() {
       {/* Storage Quota Card */}
       <div className="rounded-xl border border-border bg-surface p-4 shadow-subtle space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-text-primary font-medium">
-            <HardDrive className="h-4 w-4 text-accent" />
-            <span>Vault Attachment Storage:</span>
-            <span className="font-mono font-bold text-accent">{formatBytes(totalSize)}</span>
-            <span className="text-text-muted">/ 500 MB recommended target</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-text-primary font-medium">
+            <div className="flex items-center gap-2">
+              <HardDrive className="h-4 w-4 text-accent" />
+              <span>Total Vault Storage:</span>
+              <span className="font-mono font-bold text-accent">{formatBytes(vaultItemBytes + totalSize)}</span>
+              <span className="text-text-muted">across {vaultItemCount} items</span>
+            </div>
+            <span className="text-text-muted">·</span>
+            <span>
+              Encrypted Attachments: <strong className="font-mono text-ink">{attachments.length} files · {formatBytes(totalSize)}</strong>
+            </span>
           </div>
 
           {quota && (

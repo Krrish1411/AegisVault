@@ -1,15 +1,18 @@
+import { Shield } from 'lucide-react';
+
 export function RouteLoadingFallback() {
   return (
     <div
-      className="min-h-[50vh] w-full flex items-center justify-center p-6"
+      className="min-h-[60dvh] w-full flex flex-col items-center justify-center p-6 gap-3 bg-background text-ink"
       aria-busy="true"
-      aria-label="Loading view"
+      aria-label="Preparing Vault"
     >
-      <div className="w-full max-w-md space-y-3 animate-pulse">
-        <div className="h-5 w-1/3 rounded-md bg-surface-subtle" />
-        <div className="h-24 w-full rounded-xl bg-surface-subtle" />
-        <div className="h-16 w-full rounded-xl bg-surface-subtle" />
+      <div className="vault-panel flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/30 bg-accent/10 text-accent animate-pulse">
+        <Shield className="h-6 w-6" />
       </div>
+      <p className="text-xs font-mono text-text-secondary tracking-wide">
+        Preparing Vault…
+      </p>
     </div>
   );
 }

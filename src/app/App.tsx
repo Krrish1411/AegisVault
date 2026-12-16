@@ -93,15 +93,53 @@ export function App() {
     };
   }, [recordActivity]);
 
-  // Visibility change: lock if document is hidden and user has unlocked session
+  // Visibility change: lock if document is hidden and user has unlocked session,
+  // or lock immediately on return if inactivity timeout has already elapsed.
   React.useEffect(() => {
     const unsubscribe = webVisibility.onVisibilityChange((isVisible) => {
       if (!isVisible && status === 'unlocked' && lockOnVisibilityHidden) {
         logger.debug('Visibility hidden: auto-locking vault for protection', { component: 'App' });
         appVaultService.lockVault();
+      } else if (isVisible && status === 'unlocked' && autoLockMinutes > 0) {
+        const lastActive = useSessionStore.getState().lastActiveTimestamp;
+        if (Date.now() - lastActive >= autoLockMinutes * 60 * 1000) {
+          logger.info('Inactivity timeout elapsed while backgrounded: locking vault', { component: 'App' });
+          appVaultService.lockVault();
+        }
       }
     });
     return unsubscribe;
+  }, [status, lockOnVisibilityHidden, autoLockMinutes]);
+
+  // Tauri Desktop window-switch lock (window.blur with 1500ms grace so OS file dialogs never falsely lock)
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+    if (status !== 'unlocked' || !lockOnVisibilityHidden) return;
+
+    let blurTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleBlur = () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (useSessionStore.getState().status === 'unlocked' && useSessionStore.getState().lockOnVisibilityHidden) {
+          logger.debug('Desktop window blur timeout: locking vault', { component: 'App' });
+          appVaultService.lockVault();
+        }
+      }, 1500);
+    };
+    const handleFocus = () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+    };
+
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [status, lockOnVisibilityHidden]);
 
   // Periodic inactivity checker
@@ -124,8 +162,9 @@ export function App() {
 
   // 6-hour Developer Notice sync & 1-hour GitHub Release Update check (default-on while unlocked, toggleable in Settings)
   const isDemoMode = useSessionStore((s) => s.isDemoMode);
+  const isRecoverySetupOpen = useUiStore((s) => s.isRecoverySetupOpen);
   React.useEffect(() => {
-    if (status !== 'unlocked' || isDemoMode || !isBackgroundGithubSyncEnabled()) {
+    if (status !== 'unlocked' || isDemoMode || isRecoverySetupOpen || !isBackgroundGithubSyncEnabled()) {
       return;
     }
 
@@ -166,7 +205,7 @@ export function App() {
       clearInterval(noticeTimer);
       clearInterval(updateTimer);
     };
-  }, [status, isDemoMode]);
+  }, [status, isDemoMode, isRecoverySetupOpen]);
 
   return (
     <>

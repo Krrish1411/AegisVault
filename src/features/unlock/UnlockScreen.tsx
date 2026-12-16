@@ -21,7 +21,6 @@ import { EmergencyUnlockModal } from '@/features/emergency/EmergencyUnlockModal'
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useSessionStore } from '@/state/sessionStore';
-import { useUiStore } from '@/state/uiStore';
 import { AuthenticationFailedError, VaultNotFoundError } from '@/lib/errors/VaultError';
 
 export function UnlockScreen() {
@@ -37,18 +36,17 @@ export function UnlockScreen() {
   const [hasVault, setHasVault] = React.useState<boolean | null>(null);
 
   const vaultName = useSessionStore((state) => state.vaultName) ?? 'Personal Vault';
-  const addToast = useUiStore((state) => state.addToast);
 
   const triggerBiometricUnlock = React.useCallback(async () => {
     setIsUnlocking(true);
     setError(undefined);
     try {
-      await appVaultService.unlockWithBiometric();
-      addToast({
-        title: 'Vault Decrypted',
-        description: 'Biometric identity verified. Session active.',
-        variant: 'success',
-      });
+      await Promise.race([
+        appVaultService.unlockWithBiometric(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Biometric prompt timed out. Please try again or use your Master Password.')), 12000)
+        ),
+      ]);
       navigate('/dashboard');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -58,7 +56,7 @@ export function UnlockScreen() {
     } finally {
       setIsUnlocking(false);
     }
-  }, [addToast, navigate]);
+  }, [navigate]);
 
   // If already unlocked, redirect to dashboard
   const status = useSessionStore((state) => state.status);
@@ -76,8 +74,12 @@ export function UnlockScreen() {
         const bioConfigured = appVaultService.hasBiometricUnlock();
         setHasBiometric(bioConfigured);
 
-        if (bioConfigured) {
-          triggerBiometricUnlock();
+        if (bioConfigured && document.visibilityState === 'visible') {
+          setTimeout(() => {
+            if (document.visibilityState === 'visible') {
+              void triggerBiometricUnlock();
+            }
+          }, 300);
         }
       }
     });
@@ -96,12 +98,6 @@ export function UnlockScreen() {
     try {
       await appVaultService.unlockVault({
         masterPassword: password,
-      });
-
-      addToast({
-        title: 'Vault Decrypted',
-        description: 'Master key verified with Argon2id. Session active.',
-        variant: 'success',
       });
 
       navigate('/dashboard');

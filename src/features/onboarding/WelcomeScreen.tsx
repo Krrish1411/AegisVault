@@ -119,25 +119,41 @@ export function WelcomeScreen() {
       {/* 1. Sticky Frosted Header (64px) */}
       <header className="sticky top-[2px] z-40 h-16 border-b border-border bg-background/85 backdrop-blur-md">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
-          <a href="#top" className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
+          >
             <div className="vault-panel flex h-10 w-10 items-center justify-center rounded-xl text-accent border-accent/40">
               <Shield className="h-5 w-5" />
             </div>
             <span className="font-display text-lg font-bold tracking-tight text-ink">
               AegisVault
             </span>
-          </a>
+          </button>
 
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 text-sm font-semibold text-text-secondary">
-            <a href="#features" className="hover:text-ink transition-colors">
+            <button
+              type="button"
+              onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="hover:text-ink transition-colors cursor-pointer"
+            >
               Features
-            </a>
-            <a href="#downloads" className="hover:text-ink transition-colors">
+            </button>
+            <button
+              type="button"
+              onClick={() => document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="hover:text-ink transition-colors cursor-pointer"
+            >
               Downloads
-            </a>
-            <a href="#story" className="hover:text-ink transition-colors">
+            </button>
+            <button
+              type="button"
+              onClick={() => document.getElementById('story')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="hover:text-ink transition-colors cursor-pointer"
+            >
               Why I Built It
-            </a>
+            </button>
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">

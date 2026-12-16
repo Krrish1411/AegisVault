@@ -1,0 +1,69 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
+
+interface AegisFileShareNative {
+  shareBackupFile(opts: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean }>;
+  saveRollingBackup(opts: { filename: string; content: string; maxKeep: number }): Promise<{ folderPath: string; filePath: string }>;
+}
+
+const AegisFileShare = registerPlugin<AegisFileShareNative>('AegisFileShare');
+
+export interface SavedFileResult {
+  readonly mode: 'tauri' | 'android' | 'web';
+  readonly path?: string;
+}
+
+export async function saveVaultFile(
+  subdir: string,
+  filename: string,
+  content: string,
+  mimeType = 'application/json'
+): Promise<SavedFileResult> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const savedPath = await invoke<string>('save_vault_file', { subdir, filename, content });
+    return { mode: 'tauri', path: savedPath };
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    await AegisFileShare.shareBackupFile({ filename, content, mimeType });
+    return { mode: 'android' };
+  }
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = createTrackedBlobUrl(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => revokeTrackedBlobUrl(url), 1000);
+  return { mode: 'web' };
+}
+
+export async function saveRollingBackup(
+  filename: string,
+  content: string,
+  maxKeep: number
+): Promise<SavedFileResult> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const folderPath = await invoke<string>('save_rolling_backup', { filename, content, maxKeep });
+    return { mode: 'tauri', path: folderPath };
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    const res = await AegisFileShare.saveRollingBackup({ filename, content, maxKeep });
+    return { mode: 'android', path: res.folderPath };
+  }
+
+  return saveVaultFile('Auto-Backups', filename, content, 'application/json');
+}
+
+export async function openBackupFolder(path: string): Promise<void> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_backup_folder', { path });
+  }
+}

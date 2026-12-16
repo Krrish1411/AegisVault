@@ -47,9 +47,15 @@ export default defineConfig({
   },
   manifest: {
     name: 'AegisVault — Zero-Knowledge Password & 2FA',
-    description: 'Offline-first zero-knowledge password manager and TOTP autofill extension.',
-    version: '1.0.0',
-    permissions: ['storage', 'alarms', 'idle', 'activeTab'],
+    description: 'Offline-first zero-knowledge password manager, generator & TOTP autofill for Chromium-based browsers & Firefox.',
+    version: '1.0.1',
+    icons: {
+      16: 'icon/16.png',
+      32: 'icon/32.png',
+      48: 'icon/48.png',
+      128: 'icon/128.png',
+    },
+    permissions: ['storage', 'alarms', 'idle', 'activeTab', 'tabs'],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none';",
     },
