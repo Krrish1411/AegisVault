@@ -82,7 +82,7 @@ export function VaultUpgradeModal({
       open={open}
       onOpenChange={onOpenChange}
       title="Upgrade Vault Cryptographic Parameters"
-      description="Strengthen Argon2id key derivation parameters without re-encrypting your vault items."
+      description="Make your Master Password harder for attackers to guess without changing your saved items."
     >
       <form onSubmit={handleUpgrade} className="space-y-4 pt-2">
         {error && (
@@ -91,36 +91,40 @@ export function VaultUpgradeModal({
           </div>
         )}
 
-        <div className="rounded-lg border border-border bg-surface-subtle p-3 space-y-1.5">
+        <div className="rounded-lg border border-border bg-surface-subtle p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-text-primary">Current Cryptographic Profile</span>
+            <span className="text-xs font-semibold text-text-primary">What this does (Plain English)</span>
             <Badge variant="accent">Argon2id + XChaCha20</Badge>
           </div>
-          <p className="text-[11px] text-text-secondary leading-relaxed">
-            Zero-payload re-wrapping allows upgrading KDF memory parameters instantly while preserving your existing encrypted records intact.
+          <p className="text-xs text-text-secondary leading-relaxed">
+            This strengthens the lock on your vault so brute-force computers take much longer to test passwords — while keeping your Master Password and every saved record unchanged.
+          </p>
+          <p className="text-[11px] font-mono text-text-muted leading-relaxed">
+            Technical: Zero-payload key re-wrapping upgrades Argon2id memory-hardness (32–128 MB) &amp; iteration count instantaneously without re-encrypting vault items.
           </p>
         </div>
 
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-text-secondary">Target Security Profile</label>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-text-secondary">Choose Protection Level</label>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { id: 'standard', name: 'Standard', desc: '32 MB / 2 iter' },
-              { id: 'high', name: 'High (Rec)', desc: '64 MB / 3 iter' },
-              { id: 'maximum', name: 'Maximum', desc: '128 MB / 3 iter' },
+              { id: 'standard', name: 'Fast', plain: 'Quickest unlock on older phones', desc: '32 MB / 2 iter' },
+              { id: 'high', name: 'Balanced (Rec)', plain: 'Best everyday security & speed', desc: '64 MB / 3 iter' },
+              { id: 'maximum', name: 'Maximum', plain: 'Strongest defense on modern PCs', desc: '128 MB / 3 iter' },
             ].map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setSelectedProfile(p.id as typeof selectedProfile)}
-                className={`p-2.5 rounded-lg border text-center transition-all ${
+                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
                   selectedProfile === p.id
                     ? 'border-accent bg-accent/10 text-accent font-semibold'
                     : 'border-border bg-surface text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <div className="text-xs">{p.name}</div>
-                <div className="text-[10px] text-text-muted mt-0.5">{p.desc}</div>
+                <div className="text-xs font-semibold">{p.name}</div>
+                <div className="text-[10px] text-text-secondary mt-0.5 leading-snug">{p.plain}</div>
+                <div className="text-[10px] font-mono text-text-muted mt-1">{p.desc}</div>
               </button>
             ))}
           </div>

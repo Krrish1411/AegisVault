@@ -2,6 +2,16 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync
+- Removed Online Breach Check (`api.pwnedpasswords.com`) from `SecurityCenterScreen`, added passwordless RAM-only `Explore Demo Vault (No Password)` on `WelcomeScreen`, removed `Load 150 Demo Records` from user Settings, and added 3-step `OnboardingTourModal`.
+- Upgraded Dashboard `+ Add Login` to comprehensive `+ Add Item` (excluding `secure_note`), surfaced TOTP/CVV/Expiry/IFSC visibly in main add/edit forms, turned `bank_account` into a linked sub-record hub (`+ NetBanking`, `+ Card`, `+ UPI`, `+ ATM PIN`), and refactored `BankingScreen`, `CardsScreen`, and `IdentityScreen` to two-pane Obsidian Master-Detail (`ObsidianItemInspector`).
+- Added UTF-8 BOM CSV export (`csvExport.ts` + `ExportCsvModal` + `StepUpAuthModal`), Vault Rename (`VaultSwitcher` + Settings), Step-Up Master Password gating on Clear/Destroy Vault, Plain English + Technical KDF specs in `VaultUpgradeModal`, `getPlatformCapabilities()` Android vs Desktop gating, `public/dev-notice.json` + `githubNoticeService.ts` (6h notice & 1h update popup via `DeveloperNoticeModal`), and `@krrish_1411` + GitHub Issues contact card in Settings.
+
+## 2026-12-16 — Obsidian Popup Polish, Contrast Engine, Reordering & Platform Hub
+- Built `contrastEngine.ts` (+ 5 tests) & `AccentPickerModal.tsx` with automatic WCAG `>= 4.5:1` luminance/contrast enforcement and High-Contrast Mode; organized `SettingsScreen.tsx` into 6 category tabs including all 6 presets (`cyan` restored) + custom accent trigger.
+- Upgraded `Dialog`/`Sheet` Obsidian backdrops (`#04070D/80`), enlarged password requirement text (`13px–14px`), replaced fixed `3, 12, 21` recovery word challenge with Web Crypto CSPRNG `pickRandomRecoveryIndices` (`recoveryChallenge.ts`), replaced all native `<select>` tags with portal/ARIA/searchable `CustomSelect`, fixed non-sensitive input caret/backspace bugs (`caretInput.ts`, `AppShell.tsx`), and removed dead `importModalOpen` state.
+- Bifurcated Required vs. Optional item forms across all 29 types (`itemFormConfig.ts`, `AddEditItemModal`, `AddEditPasswordModal`) with Bank Account linking + inline `+ Add Bank Account…`; polished `PasswordsScreen` & rebuilt `WalletsScreen` with `BrandMonogram` + encrypted `ReorderControls`; added single-issue isolation in `SecurityCenterScreen`, Back-to-Welcome on `UnlockScreen`, and `PlatformDownloadModal` (Android APK safety/SHA-256/manifest audit, Linux `.AppImage`/`.deb`/`.rpm`, Windows `.msi`/`.exe`, iOS/macOS PWA + Browser Enclave, Extension install guide).
+
 ## 2026-12-16 — v1.0.0 Hotfixes & 70/30 Obsidian UI + Extension Alignment
 - Fixed 4 v1.0.0 bugs: `WebClipboardPort` `sodium.from_string`, legacy `timeCost: 2` BIP-39 recovery fallback, Android `bindAutofillAuthKey` + `syncNativeAutofillIndex`, and Tauri `keyring` OS features + `createDefaultVaultRepository()` + `desktop-build.yml` `build_windows` gate.
 - Implemented the 70/30 Obsidian Security & Creator Craft UI overhaul across `tokens.css`/`globals.css` (`#090D16`, `.vault-panel`, zero dot-grid), `VaultMotion.tsx`, `BuyMeCoffeeButton.tsx`, `WelcomeScreen.tsx`, `AppShell.tsx`, `UnlockScreen.tsx`, `DashboardScreen.tsx`, and aligned `extension/` (`popup/style.css`, `popup/App.tsx`, `content.ts`).
@@ -61,8 +71,3 @@
 - Audited every `src/` folder, all 14 routes, all 29 item types, 13 external importers, storage schemas (`aegisvault.db` v3 & Dexie v2), `localStorage` keys, and native Android plugins.
 - Expanded `memory/PROJECT_MAP.md` and `memory/DO_NOT_BREAK.md` with complete module connections, database schemas, and invariants, and added the missing `public/sw.js` note to `memory/STATE.md`.
 - Verified `AGENTS.md` enforces reading `memory/` first, planning before edits, and auto-syncing `memory/` after every code change.
-
-## 2026-12-14 — Baseline Sync & Memory System Setup (HEAD `c9bf64d`)
-- Verified `origin/main` is synced at `c9bf64d` (`v1.0.0-beta` tagged earlier), incorporating Android Keystore/Autofill/SQLite v3 hardening, Web CSP & `sanitize.ts` XSS defenses, crypto AAD/subkeys/KDF bounds, Quick PIN v2, and `SaveInfo` credential capture.
-- Verified clean health checks across the repository: `npm run typecheck` (0 errors), `npm run lint` (0 warnings), `npm test` (51/51 files, 219/219 tests passing), and `npm run build` (5.45s, ~1.71 MB JS bundle).
-- Created the `memory/` knowledge base (`PROJECT_MAP.md`, `DO_NOT_BREAK.md`, `STATE.md`, `DECISIONS.md`, `CHANGELOG.md`) and updated `AGENTS.md` with automatic memory-sync rules.

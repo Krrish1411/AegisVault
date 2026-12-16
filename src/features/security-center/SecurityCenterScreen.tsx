@@ -9,7 +9,6 @@ import {
   Edit2,
   Cpu,
   WifiOff,
-  Radio,
   RotateCcw,
   Search,
   Zap,
@@ -25,7 +24,6 @@ import { analyzeVaultHealthInWorker } from '@/domain/security-center/workerScanC
 import { appVaultService } from '@/application/services/AppVaultService';
 import { AddEditPasswordModal } from '@/features/passwords/AddEditPasswordModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
-import { OnlineBreachCheckModal } from './OnlineBreachCheckModal';
 import type { VaultItemEnvelope } from '@/domain/vault/types';
 import { useUiStore } from '@/state/uiStore';
 
@@ -55,7 +53,6 @@ export function SecurityCenterScreen() {
   const [editingItem, setEditingItem] = React.useState<VaultItemEnvelope | null>(null);
   const [showEditModal, setShowEditModal] = React.useState(false);
   const [showExportModal, setShowExportModal] = React.useState(false);
-  const [showBreachModal, setShowBreachModal] = React.useState(false);
 
   const runAudit = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
@@ -231,16 +228,6 @@ export function SecurityCenterScreen() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setShowBreachModal(true)}
-            className="gap-1.5 text-xs text-accent border-accent/30 hover:bg-accent/10"
-          >
-            <Radio className="h-3.5 w-3.5 text-accent" />
-            <span>Online Breach Check</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
             onClick={runAudit}
             className="gap-1.5 text-xs"
           >
@@ -296,7 +283,7 @@ export function SecurityCenterScreen() {
                   </Badge>
                 </div>
                 <p className="text-xs text-text-secondary">
-                  Audited {report.totalLogins} credentials against weak entropy, password reuse, and known breach dictionaries.
+                  Audited {report.totalLogins} credentials against weak entropy, password reuse, and offline security rules.
                 </p>
               </div>
             </div>
@@ -328,7 +315,7 @@ export function SecurityCenterScreen() {
       <Card className="border-border bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Radio className="h-4 w-4 text-accent" />
+            <ShieldCheck className="h-4 w-4 text-accent" />
             <span>Cryptographic & System Security Invariants</span>
           </CardTitle>
         </CardHeader>
@@ -555,7 +542,7 @@ export function SecurityCenterScreen() {
           </div>
         </div>
 
-        {filteredAccounts.length === 0 ? (
+          {filteredAccounts.length === 0 ? (
           <EmptyState
             title={searchQuery ? 'No Matching Accounts' : 'No Vulnerabilities Detected'}
             description={
@@ -566,11 +553,70 @@ export function SecurityCenterScreen() {
             icon={<CheckCircle2 className="h-8 w-8 text-success" />}
           />
         ) : (
-          <div className="space-y-3.5">
-            {filteredAccounts.slice(0, visibleLimit).map((account) => (
+          <div className="space-y-3">
+            {filteredAccounts.slice(0, visibleLimit).map((account) => {
+              const isSingleIssueMode = activeFilter !== 'priority' && activeFilter !== 'all';
+              const visibleFindings = isSingleIssueMode
+                ? account.findings.filter((f) => f.vulnerability === activeFilter)
+                : account.findings;
+
+              const actionLabel =
+                activeFilter === 'missing_2fa'
+                  ? 'Add 2FA'
+                  : account.hasExpired || account.hasExpiringSoon || activeFilter === 'expired' || activeFilter === 'expiring_soon'
+                    ? 'Rotate Password'
+                    : activeFilter === 'weak' || activeFilter === 'common' || activeFilter === 'reused'
+                      ? 'Strengthen Password'
+                      : 'Fix Credential';
+
+              if (isSingleIssueMode && visibleFindings.length > 0) {
+                const primaryFinding = visibleFindings[0]!;
+                return (
+                  <div
+                    key={account.itemId}
+                    className="vault-panel rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:border-accent/40"
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent shrink-0 border border-accent/25">
+                        <Key className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-ink truncate">
+                            {account.itemTitle}
+                          </span>
+                          {account.username && (
+                            <span className="text-[13px] font-mono text-text-secondary truncate">
+                              ({account.username})
+                            </span>
+                          )}
+                          <Badge variant="outline" className="text-xs capitalize text-accent border-accent/30">
+                            {primaryFinding.vulnerability.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                        <p className="text-[13px] text-text-secondary leading-snug">
+                          {primaryFinding.title}: {primaryFinding.remediationAction}
+                        </p>
+                      </div>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant={activeFilter === 'expired' ? 'danger' : 'outline'}
+                      onClick={() => handleFixAccount(account.itemId)}
+                      className="self-start sm:self-auto gap-1.5 text-[13px] shrink-0"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" />
+                      <span>{actionLabel}</span>
+                    </Button>
+                  </div>
+                );
+              }
+
+              return (
               <Card
                 key={account.itemId}
-                className="border-border bg-surface transition-all hover:border-border/80 shadow-subtle overflow-hidden"
+                className="vault-panel border-border bg-surface transition-all hover:border-border/80 shadow-subtle overflow-hidden"
               >
                 <CardContent className="p-4 sm:p-5 space-y-3.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-3">
@@ -584,7 +630,7 @@ export function SecurityCenterScreen() {
                             {account.itemTitle}
                           </span>
                           {account.username && (
-                            <span className="text-xs font-mono text-text-muted truncate">
+                            <span className="text-[13px] font-mono text-text-secondary truncate">
                               ({account.username})
                             </span>
                           )}
@@ -596,12 +642,12 @@ export function SecurityCenterScreen() {
                                   ? 'warning'
                                   : 'default'
                             }
-                            className="text-[10px] uppercase font-bold"
+                            className="text-[11px] uppercase font-bold"
                           >
                             {account.highestSeverity} risk
                           </Badge>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface-subtle border border-border text-text-muted">
-                            {account.findings.length} {account.findings.length === 1 ? 'warning' : 'warnings'}
+                          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-background border border-border text-text-secondary tabular-nums">
+                            {visibleFindings.length} {visibleFindings.length === 1 ? 'warning' : 'warnings'}
                           </span>
                         </div>
                       </div>
@@ -629,10 +675,10 @@ export function SecurityCenterScreen() {
 
                   {/* Grouped Warnings List */}
                   <div className="space-y-2">
-                    {account.findings.map((finding) => (
+                    {visibleFindings.map((finding) => (
                       <div
                         key={finding.id}
-                        className="p-3 rounded-lg bg-surface-subtle/80 border border-border/50 text-xs space-y-1"
+                        className="p-3 rounded-lg bg-background/70 border border-border text-[13px] space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2">
@@ -645,18 +691,18 @@ export function SecurityCenterScreen() {
                                     : 'bg-accent'
                               }`}
                             />
-                            <span className="font-semibold text-text-primary">
+                            <span className="font-semibold text-ink">
                               {finding.title}
                             </span>
                           </div>
-                          <Badge variant="outline" className="text-[10px] capitalize text-text-muted">
+                          <Badge variant="outline" className="text-[11px] capitalize text-text-secondary">
                             {finding.vulnerability.replace('_', ' ')}
                           </Badge>
                         </div>
-                        <p className="text-xs text-text-secondary leading-relaxed pl-4">
+                        <p className="text-[13px] text-text-secondary leading-relaxed pl-4">
                           {finding.description}
                         </p>
-                        <p className="text-[11px] text-accent font-medium pl-4">
+                        <p className="text-xs text-accent font-medium pl-4">
                           Action: {finding.remediationAction}
                         </p>
                       </div>
@@ -664,7 +710,8 @@ export function SecurityCenterScreen() {
                   </div>
                 </CardContent>
               </Card>
-            ))}
+              );
+            })}
 
             {filteredAccounts.length > visibleLimit && (
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 border-t border-border">
@@ -715,12 +762,6 @@ export function SecurityCenterScreen() {
       <ExportBackupModal
         open={showExportModal}
         onOpenChange={setShowExportModal}
-      />
-
-      {/* Online Breach Check Modal */}
-      <OnlineBreachCheckModal
-        open={showBreachModal}
-        onOpenChange={setShowBreachModal}
       />
     </div>
   );

@@ -33,11 +33,11 @@ describe('NetworkGuard Policy', () => {
     networkGuard.install({
       strictBlock: true,
       allowLocalhost: true,
-      allowedDomains: ['api.pwnedpasswords.com'],
+      allowedDomains: ['raw.githubusercontent.com', 'api.github.com'],
     });
 
     await fetch('blob:http://localhost/uuid-123');
-    await fetch('https://api.pwnedpasswords.com/range/21BD1');
+    await fetch('https://raw.githubusercontent.com/Krrish1411/AegisVault/main/public/dev-notice.json');
     await fetch('http://localhost:3000/api/health');
 
     expect(mockFetch).toHaveBeenCalledTimes(3);

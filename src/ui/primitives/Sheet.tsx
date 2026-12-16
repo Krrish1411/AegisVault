@@ -51,7 +51,7 @@ export function Sheet({
     <div className="fixed inset-0 z-50 animate-fade-in">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-ink/50 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-slate-950/60 dark:bg-[#04070D]/80 backdrop-blur-md transition-opacity"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />
@@ -65,21 +65,21 @@ export function Sheet({
         aria-describedby={description ? 'sheet-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'fixed z-50 bg-card p-6 shadow-modal transition-all border-line text-ink focus:outline-none',
+          'vault-panel fixed z-50 bg-surface p-5 sm:p-6 shadow-modal transition-all border-border text-ink focus:outline-none',
           position === 'right' && 'inset-y-0 right-0 h-full w-full max-w-md border-l animate-fade-in',
           position === 'bottom' && 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t animate-slide-up',
           className
         )}
       >
-        <div className="flex items-start justify-between gap-4 mb-4 pb-3 border-b border-line/60">
-          <div>
+        <div className="flex items-start justify-between gap-4 mb-4 pb-3.5 border-b border-border">
+          <div className="min-w-0">
             {title && (
               <h2 id="sheet-title" className="text-lg font-display font-bold leading-tight text-ink">
                 {title}
               </h2>
             )}
             {description && (
-              <p id="sheet-description" className="mt-1 text-xs text-ink/65 leading-relaxed">
+              <p id="sheet-description" className="mt-1 text-[13px] text-text-secondary leading-relaxed">
                 {description}
               </p>
             )}
@@ -88,7 +88,7 @@ export function Sheet({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close sheet"
-            className="rounded-xl p-2 text-ink/50 hover:text-ink hover:bg-moss transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl text-text-secondary hover:text-ink hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95 shrink-0"
           >
             <X className="h-4 w-4" />
           </button>

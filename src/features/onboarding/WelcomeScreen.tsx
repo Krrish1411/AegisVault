@@ -23,9 +23,15 @@ import {
   Ban,
   HeartHandshake,
   ExternalLink,
+  Terminal,
+  Cpu,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { CreateVaultModal } from './CreateVaultModal';
+import {
+  PlatformDownloadModal,
+  type PlatformDownloadTab,
+} from './PlatformDownloadModal';
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
 import { RevealBlock, ScrollProgressBar } from '@/ui/motion/VaultMotion';
 import { BuyMeCoffeeButton } from '@/ui/components/BuyMeCoffeeButton';
@@ -50,7 +56,33 @@ export function WelcomeScreen() {
 
   const [showCreateModal, setShowCreateModal] = React.useState(false);
   const [showRestoreModal, setShowRestoreModal] = React.useState(false);
+  const [showDownloadModal, setShowDownloadModal] = React.useState(false);
+  const [downloadTab, setDownloadTab] = React.useState<PlatformDownloadTab>('android');
   const [hasVault, setHasVault] = React.useState<boolean | null>(null);
+  const [isLaunchingDemo, setIsLaunchingDemo] = React.useState(false);
+
+  const openPlatformTab = (tab: PlatformDownloadTab) => {
+    setDownloadTab(tab);
+    setShowDownloadModal(true);
+  };
+
+  const launchWebEnclave = () => {
+    if (hasVault) {
+      navigate('/unlock');
+    } else {
+      setShowCreateModal(true);
+    }
+  };
+
+  const handleExploreDemo = async () => {
+    setIsLaunchingDemo(true);
+    try {
+      await appVaultService.enterDemoVault();
+      navigate('/dashboard');
+    } finally {
+      setIsLaunchingDemo(false);
+    }
+  };
 
   // Interactive Live Preview state
   const [previewSec, setPreviewSec] = React.useState(() => 30 - (Math.floor(Date.now() / 1000) % 30));
@@ -218,6 +250,17 @@ export function WelcomeScreen() {
                 >
                   <Upload className="h-4 w-4 text-accent" />
                   <span>Restore .aegisvault Backup</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleExploreDemo}
+                  isLoading={isLaunchingDemo}
+                  className="h-12 px-5 gap-2 text-sm font-semibold text-accent hover:bg-accent/10 border border-accent/30"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Explore Demo Vault (No Password)</span>
                 </Button>
               </div>
             </div>
@@ -389,66 +432,85 @@ export function WelcomeScreen() {
         <section id="downloads" className="border-t border-border">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
             <RevealBlock>
-              <div className="max-w-2xl mb-10 space-y-2">
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
-                  Platform Download Hub
-                </h2>
-                <p className="text-sm sm:text-base text-text-secondary">
-                  Run AegisVault natively on your phone, desktop, or browser—your encrypted vault moves with you.
-                </p>
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+                <div className="max-w-2xl space-y-2">
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+                    Platform Download Hub
+                  </h2>
+                  <p className="text-sm sm:text-base text-text-secondary">
+                    GitHub Releases builds for Android, Linux, Windows, iOS/macOS PWA, and Browser Extensions — or launch directly in your browser enclave.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={launchWebEnclave}
+                  className="gap-2 shrink-0 min-h-[44px]"
+                >
+                  <Globe className="h-4 w-4" />
+                  <span>Launch Web Browser Enclave</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {[
-                  {
-                    icon: Smartphone,
-                    title: 'Android (.apk)',
-                    desc: 'Biometric Autofill + Offline SQLite',
-                    cta: 'Download APK',
-                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
-                  },
-                  {
-                    icon: Monitor,
-                    title: 'Linux (.AppImage / .deb)',
-                    desc: 'Lightweight Tauri v2 (~40 MB RAM)',
-                    cta: 'Download Linux',
-                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
-                  },
-                  {
-                    icon: Monitor,
-                    title: 'Windows (.msi)',
-                    desc: 'Native Keyring + Offline SQLite',
-                    cta: 'Download Windows',
-                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
-                  },
-                  {
-                    icon: Globe,
-                    title: 'Browser Extension & Web PWA',
-                    desc: 'Chrome, Brave, Edge, Firefox + Instant Web',
-                    cta: 'Get Extension',
-                    href: 'https://github.com/krrish1411/AegisVault/releases/latest',
-                  },
-                ].map((item) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {(
+                  [
+                    {
+                      tab: 'android' as PlatformDownloadTab,
+                      icon: Smartphone,
+                      title: 'Android (.apk)',
+                      desc: 'Biometric Autofill + Offline SQLite · Manifest & Safety Audit',
+                      cta: 'Safety Check & APK',
+                    },
+                    {
+                      tab: 'linux' as PlatformDownloadTab,
+                      icon: Terminal,
+                      title: 'Linux (.AppImage / .deb / .rpm)',
+                      desc: 'Lightweight Tauri v2 (~40 MB RAM) + OS Keyring',
+                      cta: 'Linux Bundles',
+                    },
+                    {
+                      tab: 'windows' as PlatformDownloadTab,
+                      icon: Monitor,
+                      title: 'Windows (.msi / .exe)',
+                      desc: 'Credential Locker + Offline SQLite Desktop App',
+                      cta: 'Windows Installer',
+                    },
+                    {
+                      tab: 'apple' as PlatformDownloadTab,
+                      icon: Globe,
+                      title: 'iOS & macOS (PWA)',
+                      desc: 'Safari Add to Home Screen / Dock · Zero Install',
+                      cta: 'PWA & Browser Enclave',
+                    },
+                    {
+                      tab: 'extension' as PlatformDownloadTab,
+                      icon: Cpu,
+                      title: 'Browser Extension',
+                      desc: 'Chrome, Brave, Edge (MV3) & Firefox Autofill Guide',
+                      cta: 'Install Guide & Zip',
+                    },
+                  ] as const
+                ).map((item) => {
                   const IconComp = item.icon;
                   return (
-                    <div key={item.title} className="vault-panel rounded-2xl p-6 flex flex-col justify-between gap-5">
+                    <div key={item.tab} className="vault-panel rounded-2xl p-5 flex flex-col justify-between gap-5">
                       <div className="space-y-2.5">
                         <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
                           <IconComp className="h-5 w-5" />
                         </div>
                         <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
-                        <p className="text-sm text-text-secondary leading-relaxed">{item.desc}</p>
+                        <p className="text-[13px] text-text-secondary leading-relaxed">{item.desc}</p>
                       </div>
 
-                      <a
-                        href={item.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-background hover:border-accent/40 text-sm font-semibold text-ink transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => openPlatformTab(item.tab)}
+                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl border border-border bg-background hover:border-accent/40 text-[13px] font-semibold text-ink transition-colors cursor-pointer"
                       >
                         <span>{item.cta}</span>
-                        <ExternalLink className="h-3.5 w-3.5 text-accent" />
-                      </a>
+                        <ArrowRight className="h-3.5 w-3.5 text-accent shrink-0" />
+                      </button>
                     </div>
                   );
                 })}
@@ -533,6 +595,12 @@ export function WelcomeScreen() {
       </footer>
 
       <CreateVaultModal open={showCreateModal} onOpenChange={setShowCreateModal} />
+      <PlatformDownloadModal
+        open={showDownloadModal}
+        onOpenChange={setShowDownloadModal}
+        initialTab={downloadTab}
+        onLaunchWebEnclave={launchWebEnclave}
+      />
       <ImportBackupModal
         open={showRestoreModal}
         onOpenChange={setShowRestoreModal}

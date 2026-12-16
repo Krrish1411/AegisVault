@@ -67,7 +67,7 @@ export function Dialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 anim-fade-up">
       {/* Backdrop with unconditional dismiss */}
       <div
-        className="fixed inset-0 bg-ink/50 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-slate-950/60 dark:bg-[#04070D]/80 backdrop-blur-md transition-opacity"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />
@@ -81,20 +81,20 @@ export function Dialog({
         aria-describedby={description ? 'dialog-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'relative z-50 w-full rounded-2xl border border-line bg-card p-6 shadow-modal text-ink transition-all anim-pop max-h-[90vh] flex flex-col focus:outline-none',
+          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-modal text-ink transition-all anim-pop max-h-[90vh] flex flex-col focus:outline-none',
           maxWidthClasses[size],
           className
         )}
       >
-        <div className="flex items-start justify-between gap-4 mb-4 shrink-0 pb-3 border-b border-line/60">
-          <div>
+        <div className="flex items-start justify-between gap-4 mb-4 shrink-0 pb-3.5 border-b border-border">
+          <div className="min-w-0">
             {title && (
               <h2 id="dialog-title" className="text-xl font-display font-bold leading-tight text-ink">
                 {title}
               </h2>
             )}
             {description && (
-              <p id="dialog-description" className="mt-1 text-xs text-ink/65 leading-relaxed">
+              <p id="dialog-description" className="mt-1.5 text-[13px] text-text-secondary leading-relaxed">
                 {description}
               </p>
             )}
@@ -103,7 +103,7 @@ export function Dialog({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close dialog"
-            className="rounded-xl p-2 text-ink/50 hover:text-ink hover:bg-moss transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl text-text-secondary hover:text-ink hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95 shrink-0"
           >
             <X className="h-5 w-5" />
           </button>

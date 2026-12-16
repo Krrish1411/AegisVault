@@ -89,26 +89,26 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
       >
         <form onSubmit={handleCreate} className="space-y-4 pt-2">
           <div className="space-y-1.5">
-            <label htmlFor="create-vault-name" className="text-xs font-medium text-text-secondary">
+            <label htmlFor="create-vault-name" className="text-[13px] font-semibold text-ink">
               Vault Name
             </label>
             <Input
               id="create-vault-name"
               value={vaultName}
               onChange={(e) => setVaultName(e.target.value)}
-              placeholder="e.g. Personal Vault"
+              placeholder="e.g. Personal Vault…"
               disabled={isCreating}
               required
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label htmlFor="create-master-password" className="text-xs font-medium text-text-secondary">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="create-master-password" className="text-[13px] font-semibold text-ink">
                 Master Password
               </label>
-              <span className="text-[11px] font-mono text-accent">
-                {validation.score === 5 ? 'Institutional Grade' : `${validation.score}/5 criteria`}
+              <span className="text-[13px] font-mono font-semibold text-accent tabular-nums">
+                {validation.score === 5 ? 'Institutional Grade (5/5)' : `${validation.score}/5 criteria met`}
               </span>
             </div>
 
@@ -119,43 +119,43 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
                 setPassword(e.target.value);
                 if (error) setError(undefined);
               }}
-              placeholder="Enter a strong master password..."
+              placeholder="Enter a strong master password…"
               disabled={isCreating}
               allowCopy={false}
             />
 
             {/* Score progress bar */}
-            <div className="grid grid-cols-5 gap-1 pt-1">
+            <div className="grid grid-cols-5 gap-1.5 pt-0.5">
               {[1, 2, 3, 4, 5].map((idx) => (
                 <div
                   key={idx}
-                  className={`h-1.5 rounded-full transition-colors ${
+                  className={`h-2 rounded-full transition-colors ${
                     validation.score >= idx
                       ? validation.score === 5
                         ? 'bg-emerald-500'
                         : validation.score >= 3
                         ? 'bg-accent'
                         : 'bg-amber-500'
-                      : 'bg-moss border border-line/40'
+                      : 'bg-background border border-border'
                   }`}
                 />
               ))}
             </div>
 
             {/* Real-time Checklist */}
-            <div className="rounded-xl border border-line bg-card/60 p-2.5 space-y-1.5 text-xs">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-ink/40 font-mono">
-                Password Requirements
+            <div className="rounded-xl border border-border bg-background/80 p-3.5 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-text-secondary font-mono">
+                Password Strength Requirements ({password.length} chars)
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {checklist.map((c) => (
-                  <div key={c.label} className="flex items-center gap-1.5 text-[11px]">
+                  <div key={c.label} className="flex items-center gap-2 text-[13px] leading-snug">
                     {c.ok ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
                     ) : (
-                      <X className="h-3.5 w-3.5 text-ink/30 shrink-0" />
+                      <X className="h-4 w-4 text-text-muted shrink-0" />
                     )}
-                    <span className={c.ok ? 'text-ink font-medium' : 'text-ink/50'}>{c.label}</span>
+                    <span className={c.ok ? 'text-ink font-semibold' : 'text-text-secondary'}>{c.label}</span>
                   </div>
                 ))}
               </div>
@@ -163,7 +163,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="create-confirm-password" className="text-xs font-medium text-text-secondary">
+            <label htmlFor="create-confirm-password" className="text-[13px] font-semibold text-ink">
               Confirm Master Password
             </label>
             <SecretInput
@@ -173,25 +173,25 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
                 setConfirmPassword(e.target.value);
                 if (error) setError(undefined);
               }}
-              placeholder="Re-enter your master password..."
+              placeholder="Re-enter your master password…"
               disabled={isCreating}
               allowCopy={false}
             />
           </div>
 
-          {error && <p className="text-xs text-danger">{error}</p>}
+          {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
-          <div className="rounded-lg bg-surface-subtle p-3 text-[11px] text-text-secondary space-y-1">
-            <p className="flex items-center gap-1.5 font-medium text-text-primary">
-              <Shield className="h-3.5 w-3.5 text-accent" />
-              <span>Cryptographic Invariant</span>
+          <div className="rounded-xl border border-border bg-background/70 p-3.5 text-[13px] text-text-secondary space-y-1">
+            <p className="flex items-center gap-2 font-semibold text-ink">
+              <Shield className="h-4 w-4 text-accent" />
+              <span>Zero-Knowledge Cryptographic Invariant</span>
             </p>
-            <p>
-              Master password runs through Argon2id key derivation to unwrap a random 256-bit Vault Encryption Key.
+            <p className="leading-relaxed">
+              Your master password derives an Argon2id wrapping key inside a Web Worker to unlock your random 256-bit Vault Encryption Key locally.
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
             <Button
               type="button"
               variant="ghost"

@@ -3,6 +3,7 @@ import { Folder, FolderPlus, Trash2, Edit2, CornerDownRight } from 'lucide-react
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
+import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import { buildFolderTree, type FolderNode } from '@/domain/organization/folderTree';
 import type { VaultFolder } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -231,19 +232,16 @@ export function FolderManagerModal({
               disabled={isSubmitting}
             />
 
-            <select
+            <CustomSelect
               value={selectedParentId ?? ''}
-              onChange={(e) => setSelectedParentId(e.target.value || undefined)}
+              onChange={(val) => setSelectedParentId(val || undefined)}
               disabled={isSubmitting}
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-accent"
-            >
-              <option value="">Root (No Parent)</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  Inside: {f.name}
-                </option>
-              ))}
-            </select>
+              aria-label="Parent folder"
+              options={[
+                { value: '', label: 'Root (No Parent)' },
+                ...folders.map((f) => ({ value: f.id, label: `Inside: ${f.name}` })),
+              ]}
+            />
           </div>
 
           <div className="flex justify-end">

@@ -6,6 +6,7 @@ export type SessionStateStatus = 'uninitialized' | 'locked' | 'unlocked';
 interface SessionState {
   status: SessionStateStatus;
   vaultName: string | null;
+  isDemoMode: boolean;
   lastActiveTimestamp: number;
   autoLockMinutes: number; // 1, 5, 10, 15, 30, 0 (Never)
   lockOnVisibilityHidden: boolean;
@@ -20,12 +21,14 @@ interface SessionState {
   recordActivity: () => void;
   lock: () => void;
   unlock: (vaultName?: string) => void;
+  enterDemo: (vaultName?: string) => void;
   reset: () => void;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
   status: 'uninitialized',
   vaultName: null,
+  isDemoMode: false,
   lastActiveTimestamp: Date.now(),
   autoLockMinutes: 5,
   lockOnVisibilityHidden: true,
@@ -47,6 +50,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   lock: () => {
     set({
       status: 'locked',
+      isDemoMode: false,
       lastActiveTimestamp: Date.now(),
     });
   },
@@ -54,15 +58,26 @@ export const useSessionStore = create<SessionState>((set) => ({
   unlock: (vaultName) => {
     set((state) => ({
       status: 'unlocked',
+      isDemoMode: false,
       vaultName: vaultName ?? state.vaultName,
       lastActiveTimestamp: Date.now(),
     }));
+  },
+
+  enterDemo: (vaultName = 'Demo Vault') => {
+    set({
+      status: 'unlocked',
+      isDemoMode: true,
+      vaultName,
+      lastActiveTimestamp: Date.now(),
+    });
   },
 
   reset: () => {
     set({
       status: 'uninitialized',
       vaultName: null,
+      isDemoMode: false,
       lastActiveTimestamp: Date.now(),
     });
   },

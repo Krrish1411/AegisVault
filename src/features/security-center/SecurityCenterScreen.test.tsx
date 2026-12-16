@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { SecurityCenterScreen } from './SecurityCenterScreen';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { DexieVaultRepository } from '@/storage/indexeddb/DexieVaultRepository';
@@ -23,7 +23,7 @@ describe('SecurityCenterScreen UI', () => {
     expect(screen.getByText(/Optimal Security Posture|Action Required/i)).toBeInTheDocument();
   });
 
-  it('should render consolidated merged cards for accounts with multiple security findings', async () => {
+  it('should render consolidated merged cards for accounts with multiple security findings and isolate single issues on filter click', async () => {
     await appVaultService.saveItem({
       id: 'login-1',
       type: 'login',
@@ -48,7 +48,7 @@ describe('SecurityCenterScreen UI', () => {
       updatedAt: new Date().toISOString(),
       payload: {
         username: 'work@company.com',
-        password: 'password123', // Reused & Weak
+        password: 'password123', // Reused & Weak & Missing 2FA
       },
     });
 
@@ -61,5 +61,11 @@ describe('SecurityCenterScreen UI', () => {
     // The cards should display multiple warnings inside the single merged card
     expect(screen.getAllByText(/Fix Credential/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/Common Password|Predictable Structure|Reused Password/i).length).toBeGreaterThanOrEqual(2);
+
+    // Filter down to Missing 2FA only: unrelated password warnings must not render
+    const missing2faBtn = screen.getByRole('button', { name: /Missing 2FA \(2\)/i });
+    fireEvent.click(missing2faBtn);
+    expect(screen.getAllByText(/Add 2FA/i)).toHaveLength(2);
+    expect(screen.queryByText(/Reused Password/i)).not.toBeInTheDocument();
   });
 });

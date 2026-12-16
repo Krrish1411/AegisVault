@@ -26,6 +26,7 @@ import {
   Upload,
   X,
   MapPin,
+  Plus,
 } from 'lucide-react';
 import { Sheet } from '@/ui/primitives/Sheet';
 import { Button } from '@/ui/primitives/Button';
@@ -36,6 +37,7 @@ import { formatAddress } from '@/domain/generator/burnerPersonaGenerator';
 import { TotpCardDisplay } from './TotpCardDisplay';
 import type {
   VaultItemEnvelope,
+  VaultItemType,
   BankAccountPayload,
   MpinHistoryEntry,
   AttachmentMetadata,
@@ -55,6 +57,7 @@ export interface ItemDetailSheetProps {
   onEdit: (item: VaultItemEnvelope) => void;
   onDeleted: () => void;
   onItemUpdated?: () => void;
+  onQuickAddLinked?: (itemType: VaultItemType, bankAccountId: string) => void;
 }
 
 export function ItemDetailSheet({
@@ -64,6 +67,7 @@ export function ItemDetailSheet({
   onEdit,
   onDeleted,
   onItemUpdated,
+  onQuickAddLinked,
 }: ItemDetailSheetProps) {
   const addToast = useUiStore((state) => state.addToast);
   const clipboardClearSeconds = useSessionStore((state) => state.clipboardClearSeconds);
@@ -107,6 +111,24 @@ export function ItemDetailSheet({
       return (
         docPayload?.linkedItemId === item.id ||
         (item.linkedItemIds && item.linkedItemIds.includes(i.id))
+      );
+    });
+  }, [domain, item]);
+
+  const linkedRelatedRecords = React.useMemo(() => {
+    if (!domain || !item) return [];
+    const directId = (item.payload as Record<string, unknown>)?.linkedBankAccountId as
+      | string
+      | undefined;
+    return domain.items.filter((i) => {
+      if (i.id === item.id || i.type === 'document') return false;
+      const candidateLinkedBank = (i.payload as Record<string, unknown>)?.linkedBankAccountId as
+        | string
+        | undefined;
+      return (
+        (directId && i.id === directId) ||
+        candidateLinkedBank === item.id ||
+        Boolean(item.linkedItemIds && item.linkedItemIds.includes(i.id))
       );
     });
   }, [domain, item]);
@@ -1466,7 +1488,7 @@ export function ItemDetailSheet({
                     >
                       <div className="flex items-center gap-2.5 min-w-0 truncate">
                         <div className="p-1.5 rounded-lg bg-surface-subtle border border-border shrink-0">
-                          <FileText className="h-4 w-4 text-mari-500" />
+                          <FileText className="h-4 w-4 text-accent" />
                         </div>
                         <div className="min-w-0 truncate">
                           <div className="text-xs font-medium text-text-primary truncate">
@@ -1487,6 +1509,113 @@ export function ItemDetailSheet({
               </div>
             )}
           </div>
+
+          {/* Linked Banking & Cross-Item Records + Bank Hub Quick-Add */}
+          {(linkedRelatedRecords.length > 0 || (item.type === 'bank_account' && onQuickAddLinked)) && (
+            <div className="space-y-3 pt-4 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 font-mono">
+                  <Building2 className="h-3.5 w-3.5 text-accent" />
+                  <span>
+                    {item.type === 'bank_account'
+                      ? `Linked Bank Sub-Records (${linkedRelatedRecords.length})`
+                      : `Linked Accounts & Records (${linkedRelatedRecords.length})`}
+                  </span>
+                </h4>
+              </div>
+
+              {item.type === 'bank_account' && onQuickAddLinked && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['bank_login', '+ NetBanking'],
+                      ['debit_card', '+ Debit Card'],
+                      ['credit_card', '+ Credit Card'],
+                      ['upi', '+ UPI ID'],
+                      ['upi_pin', '+ UPI PIN'],
+                      ['atm_pin', '+ ATM PIN'],
+                    ] as const
+                  ).map(([subType, label]) => (
+                    <button
+                      key={subType}
+                      type="button"
+                      onClick={() => onQuickAddLinked(subType, item.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-accent/30 bg-accent/10 text-accent text-xs font-semibold hover:bg-accent/20 transition-colors cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{label.replace('+ ', '')}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {linkedRelatedRecords.length > 0 && (
+                <div className="space-y-2">
+                  {linkedRelatedRecords.map((rel) => {
+                    const rp = (rel.payload ?? {}) as Record<string, string>;
+                    const subtitle =
+                      rel.type === 'bank_account'
+                        ? `${rp.bankName || 'Bank Account'}${rp.accountNumber ? ` •••• ${rp.accountNumber.slice(-4)}` : ''}`
+                        : rp.username || rp.upiId || rel.type.replace(/_/g, ' ');
+                    return (
+                      <div
+                        key={rel.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-background/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-ink truncate">{rel.title}</div>
+                          <div className="text-xs text-text-secondary font-mono truncate capitalize">
+                            {subtitle}
+                          </div>
+                        </div>
+                        <Badge variant="accent" className="text-[11px] capitalize shrink-0">
+                          {rel.type.replace(/_/g, ' ')}
+                        </Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Custom Fields */}
+          {item.customFields && item.customFields.length > 0 && (
+            <div className="space-y-2.5 pt-4 border-t border-border">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-text-secondary font-mono">
+                Custom Fields ({item.customFields.length})
+              </h4>
+              <div className="space-y-2">
+                {item.customFields.map((cf) => (
+                  <div
+                    key={cf.id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-background/60"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs text-text-secondary">{cf.label}</div>
+                      <div className="text-[13px] font-mono font-medium text-ink break-all">
+                        {cf.value || '—'}
+                      </div>
+                    </div>
+                    {cf.value && (
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(cf.label, cf.value, cf.id)}
+                        className="p-2 text-text-secondary hover:text-ink rounded-lg hover:bg-surface-elevated cursor-pointer"
+                        aria-label={`Copy ${cf.label}`}
+                      >
+                        {copiedKey === cf.id ? (
+                          <Check className="h-3.5 w-3.5 text-success" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Metadata Footer */}
           <div className="pt-4 border-t border-border space-y-1 text-[11px] text-text-muted">

@@ -85,9 +85,9 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
       description="Verify your current password and choose a strong new Master Password to re-wrap your Vault Encryption Key."
     >
       <form onSubmit={handleChange} className="space-y-4 pt-2">
-        <div className="space-y-1">
-          <label htmlFor="current-master-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5" />
+        <div className="space-y-1.5">
+          <label htmlFor="current-master-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-accent" />
             <span>Current Master Password</span>
           </label>
           <SecretInput
@@ -104,11 +104,16 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="new-master-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>New Master Password</span>
-          </label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="new-master-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
+              <KeyRound className="h-3.5 w-3.5 text-accent" />
+              <span>New Master Password</span>
+            </label>
+            <span className="text-[13px] font-mono font-semibold text-accent tabular-nums">
+              {validation.score}/5 criteria ({newPassword.length} chars)
+            </span>
+          </div>
           <SecretInput
             id="new-master-password"
             value={newPassword}
@@ -121,25 +126,28 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
             allowCopy={false}
           />
 
-          <div className="rounded-lg border border-border bg-surface-subtle p-2.5 space-y-1 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+          <div className="rounded-xl border border-border bg-background/80 p-3.5 space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-text-secondary font-mono">
+              Password Strength Requirements
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {checklist.map((c) => (
-                <div key={c.label} className="flex items-center gap-1.5 text-[11px]">
+                <div key={c.label} className="flex items-center gap-2 text-[13px] leading-snug">
                   {c.ok ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                    <Check className="h-4 w-4 text-emerald-500 shrink-0" />
                   ) : (
-                    <X className="h-3.5 w-3.5 text-text-muted shrink-0" />
+                    <X className="h-4 w-4 text-text-muted shrink-0" />
                   )}
-                  <span className={c.ok ? 'text-text-primary font-medium' : 'text-text-muted'}>{c.label}</span>
+                  <span className={c.ok ? 'text-ink font-semibold' : 'text-text-secondary'}>{c.label}</span>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="confirm-new-master-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5" />
+        <div className="space-y-1.5">
+          <label htmlFor="confirm-new-master-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-accent" />
             <span>Confirm New Password</span>
           </label>
           <SecretInput
@@ -155,7 +163,7 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
           />
         </div>
 
-        {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+        {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
           <Button

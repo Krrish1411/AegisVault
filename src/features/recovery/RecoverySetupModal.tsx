@@ -13,6 +13,7 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { splitRecoveryPhrase } from '@/security/crypto/bip39';
+import { pickRandomRecoveryIndices } from './recoveryChallenge';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useUiStore } from '@/state/uiStore';
 
@@ -35,12 +36,9 @@ export function RecoverySetupModal({
 
   const words = React.useMemo(() => splitRecoveryPhrase(recoveryPhrase), [recoveryPhrase]);
 
-  // Choose 3 random word indices to verify (e.g. index 3, 11, 19)
-  const challengeIndices = React.useMemo(() => {
-    if (words.length !== 24) return [2, 10, 18];
-    const available = [2, 5, 8, 11, 14, 17, 20, 23];
-    return [available[0]!, available[3]!, available[6]!];
-  }, [words]);
+  const [challengeIndices, setChallengeIndices] = React.useState<[number, number, number]>(() =>
+    pickRandomRecoveryIndices(words.length || 24, 3)
+  );
 
   const [input1, setInput1] = React.useState('');
   const [input2, setInput2] = React.useState('');
@@ -50,12 +48,13 @@ export function RecoverySetupModal({
   React.useEffect(() => {
     if (open) {
       setStep('display');
+      setChallengeIndices(pickRandomRecoveryIndices(words.length || 24, 3));
       setInput1('');
       setInput2('');
       setInput3('');
       setError(undefined);
     }
-  }, [open]);
+  }, [open, words.length]);
 
   const handleCopy = async () => {
     await webClipboard.writeText(recoveryPhrase, { autoClearMs: 30000 });
@@ -189,7 +188,11 @@ export function RecoverySetupModal({
             <Button
               type="button"
               size="sm"
-              onClick={() => setStep('verify')}
+              onClick={() => {
+                setChallengeIndices(pickRandomRecoveryIndices(words.length || 24, 3));
+                setError(undefined);
+                setStep('verify');
+              }}
               className="gap-1.5 text-xs"
             >
               <span>Verify Phrase</span>
@@ -199,13 +202,13 @@ export function RecoverySetupModal({
         </div>
       ) : (
         <form onSubmit={handleVerify} className="space-y-5 pt-2">
-          <div className="rounded-lg border border-border bg-surface-subtle p-3.5 text-xs text-text-secondary leading-relaxed">
-            Please confirm you wrote down your recovery phrase by entering the requested words below:
+          <div className="rounded-xl border border-border bg-background/80 p-3.5 text-[13px] text-text-secondary leading-relaxed">
+            Please confirm you wrote down your recovery phrase by entering the randomly selected words below:
           </div>
 
           <div className="space-y-3">
-            <div className="space-y-1">
-              <label htmlFor="challenge-word-1" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <label htmlFor="challenge-word-1" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5 text-accent" />
                 <span>Word #{challengeIndices[0]! + 1}</span>
               </label>
@@ -219,8 +222,8 @@ export function RecoverySetupModal({
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="challenge-word-2" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <label htmlFor="challenge-word-2" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5 text-accent" />
                 <span>Word #{challengeIndices[1]! + 1}</span>
               </label>
@@ -233,8 +236,8 @@ export function RecoverySetupModal({
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="challenge-word-3" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <label htmlFor="challenge-word-3" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5 text-accent" />
                 <span>Word #{challengeIndices[2]! + 1}</span>
               </label>
@@ -248,7 +251,7 @@ export function RecoverySetupModal({
             </div>
           </div>
 
-          {error && <p className="text-xs text-danger">{error}</p>}
+          {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
           <div className="flex items-center justify-between pt-2 border-t border-border">
             <Button

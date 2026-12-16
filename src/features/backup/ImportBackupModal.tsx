@@ -146,8 +146,8 @@ export function ImportBackupModal({
         </div>
 
         {/* Password */}
-        <div className="space-y-1">
-          <label htmlFor="import-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+        <div className="space-y-1.5">
+          <label htmlFor="import-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-accent" />
             <span>Backup Password</span>
           </label>
@@ -155,15 +155,15 @@ export function ImportBackupModal({
             id="import-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password used to encrypt this backup..."
+            placeholder="Password used to encrypt this backup…"
             disabled={isImporting}
             allowCopy={false}
           />
         </div>
 
         {freshDeviceMode ? (
-          <div className="space-y-1">
-            <label htmlFor="restore-new-master" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+          <div className="space-y-1.5">
+            <label htmlFor="restore-new-master" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
               <Lock className="h-3.5 w-3.5 text-accent" />
               <span>New Master Password (optional, min 12 chars)</span>
             </label>
@@ -179,23 +179,23 @@ export function ImportBackupModal({
         ) : (
         <>
         {/* Mode Selector */}
-        <div className="space-y-1.5 pt-1">
-          <label className="text-xs font-medium text-text-secondary">Import Strategy</label>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="space-y-2 pt-1">
+          <label className="text-[13px] font-semibold text-ink">Import Strategy</label>
+          <div className="grid grid-cols-2 gap-2.5 text-[13px]">
             <button
               type="button"
               onClick={() => setMode('merge')}
-              className={`p-3 rounded-lg border text-left transition-all ${
+              className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                 mode === 'merge'
-                  ? 'border-accent bg-accent/10 text-accent font-semibold'
-                  : 'border-border bg-surface-subtle text-text-secondary hover:text-text-primary'
+                  ? 'border-accent bg-accent/15 text-ink font-semibold'
+                  : 'border-border bg-background/70 text-text-secondary hover:text-ink'
               }`}
             >
               <div className="flex items-center justify-between mb-1">
                 <span>Merge Items</span>
-                {mode === 'merge' && <Check className="h-3.5 w-3.5" />}
+                {mode === 'merge' && <Check className="h-3.5 w-3.5 text-accent" />}
               </div>
-              <p className="text-[10px] font-normal text-text-muted">
+              <p className="text-xs font-normal text-text-secondary leading-relaxed">
                 Add non-duplicate items while preserving existing entries.
               </p>
             </button>
@@ -203,17 +203,17 @@ export function ImportBackupModal({
             <button
               type="button"
               onClick={() => setMode('replace')}
-              className={`p-3 rounded-lg border text-left transition-all ${
+              className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                 mode === 'replace'
                   ? 'border-danger bg-danger/10 text-danger font-semibold'
-                  : 'border-border bg-surface-subtle text-text-secondary hover:text-text-primary'
+                  : 'border-border bg-background/70 text-text-secondary hover:text-ink'
               }`}
             >
               <div className="flex items-center justify-between mb-1">
                 <span>Replace Vault</span>
                 {mode === 'replace' && <Check className="h-3.5 w-3.5" />}
               </div>
-              <p className="text-[10px] font-normal text-text-muted">
+              <p className="text-xs font-normal text-text-secondary leading-relaxed">
                 Overwrite active vault items with the backup contents.
               </p>
             </button>
@@ -221,7 +221,7 @@ export function ImportBackupModal({
         </div>
 
         {mode === 'replace' && (
-          <div className="flex items-center gap-2 p-2 rounded bg-danger/10 border border-danger/20 text-danger text-[11px]">
+          <div className="flex items-center gap-2.5 p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-[13px]">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>Warning: Replacing your vault will overwrite your current items.</span>
           </div>
@@ -229,7 +229,7 @@ export function ImportBackupModal({
         </>
         )}
 
-        {error && <p className="text-xs text-danger">{error}</p>}
+        {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
           <Button

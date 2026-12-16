@@ -1,54 +1,69 @@
 import * as React from 'react';
-import { generateSecureId } from '@/lib/security/ids';
 import {
   Wallet,
-  Key,
-  Terminal,
-  Cpu,
   Plus,
   Copy,
   Eye,
   EyeOff,
   Check,
   Search,
-  Shield,
   Trash2,
   Star,
+  Edit2,
+  Shield,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { Badge } from '@/ui/primitives/Badge';
 import { EmptyState } from '@/ui/primitives/EmptyState';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Input } from '@/ui/primitives/Input';
-import { CustomSelect } from '@/ui/primitives/CustomSelect';
+import { CustomSelect, type SelectOption } from '@/ui/primitives/CustomSelect';
+import { BrandMonogram } from '@/ui/components/BrandMonogram';
+import { ReorderControls } from '@/ui/components/ReorderControls';
+import { AddEditItemModal } from '@/features/items/AddEditItemModal';
+import { ItemDetailSheet } from '@/features/items/ItemDetailSheet';
 import { appVaultService } from '@/application/services/AppVaultService';
+import { inMemorySearchIndex, type SortOrder } from '@/domain/organization/searchIndex';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { cn } from '@/lib/utils';
-import type {
-  VaultItemEnvelope,
-  WalletSeedPayload,
-} from '@/domain/vault/types';
+import type { VaultItemEnvelope, WalletSeedPayload } from '@/domain/vault/types';
+
+function getWalletMonogramBadge(item: VaultItemEnvelope): string {
+  const payload = (item.payload ?? {}) as Record<string, string>;
+  const chain = (payload.blockchain || '').toLowerCase();
+  if (chain.includes('eth')) return 'ETH';
+  if (chain.includes('bit') || chain.includes('btc')) return 'BTC';
+  if (chain.includes('sol')) return 'SOL';
+  if (chain.includes('cos')) return 'ATOM';
+  if (item.type === 'ssh_key') return 'SSH';
+  if (item.type === 'api_key') return 'API';
+  if (item.type === 'private_key') return 'KEY';
+  return item.title.trim().slice(0, 2).toUpperCase() || 'WLT';
+}
 
 export function WalletsScreen() {
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [activeFilter, setActiveFilter] = React.useState<'all' | 'wallet_seed' | 'private_key' | 'ssh_key' | 'api_key'>('all');
+  const [activeFilter, setActiveFilter] = React.useState<
+    'all' | 'wallet_seed' | 'private_key' | 'ssh_key' | 'api_key'
+  >('all');
   const [filterFavoritesOnly, setFilterFavoritesOnly] = React.useState(false);
-  const [showAddModal, setShowAddModal] = React.useState(false);
+  const [sortOrder, setSortOrder] = React.useState<SortOrder>('custom');
+  const [draggedIndex, setDraggedIndex] = React.useState<number | null>(null);
+  const [reorderAnnouncement, setReorderAnnouncement] = React.useState('');
+
+  // Modals & Detail Sheet
+  const [showAddEdit, setShowAddEdit] = React.useState(false);
+  const [editingItem, setEditingItem] = React.useState<VaultItemEnvelope | null>(null);
+  const [showMobileDetail, setShowMobileDetail] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<VaultItemEnvelope | null>(null);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+
   const [revealedSecrets, setRevealedSecrets] = React.useState<Record<string, boolean>>({});
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
-
-  // Form State
-  const [itemType, setItemType] = React.useState<'wallet_seed' | 'private_key' | 'ssh_key' | 'api_key'>('wallet_seed');
-  const [title, setTitle] = React.useState('');
-  const [secretValue, setSecretValue] = React.useState('');
-  const [networkOrService, setNetworkOrService] = React.useState('');
-  const [publicAddress, setPublicAddress] = React.useState('');
-  const [notes, setNotes] = React.useState('');
-  const [isSaving, setIsSaving] = React.useState(false);
 
   const activeVaultId = useUiStore((s) => s.activeVaultId);
   const vaultRevision = useUiStore((s) => s.vaultRevision);
@@ -57,65 +72,40 @@ export function WalletsScreen() {
 
   const loadData = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
-    if (domain) {
-      const cryptoTypes = ['wallet_seed', 'private_key', 'ssh_key', 'api_key'];
-      const filtered = domain.items.filter(
-        (i) => cryptoTypes.includes(i.type) && !i.archived
-      );
-      setItems(filtered);
-      if (filtered.length > 0 && !selectedId) {
-        setSelectedId(filtered[0]?.id ?? null);
-      }
-    }
-  }, [selectedId]);
+    if (!domain) return;
+    const cryptoTypes = new Set(['wallet_seed', 'private_key', 'ssh_key', 'api_key']);
+    const results = inMemorySearchIndex
+      .search({ query: searchQuery, favoriteOnly: filterFavoritesOnly, sortOrder })
+      .filter((i) => {
+        if (!cryptoTypes.has(i.type) || i.archived) return false;
+        if (activeVaultId !== 'all' && i.vaultId && i.vaultId !== activeVaultId) return false;
+        if (activeFilter !== 'all' && i.type !== activeFilter) return false;
+        return true;
+      });
+    setItems(results);
+    setSelectedId((prev) => {
+      if (prev && results.some((r) => r.id === prev)) return prev;
+      return results[0]?.id ?? null;
+    });
+  }, [searchQuery, filterFavoritesOnly, sortOrder, activeVaultId, activeFilter]);
 
   React.useEffect(() => {
     loadData();
   }, [loadData, vaultRevision]);
 
-  const filteredItems = React.useMemo(() => {
-    const list = items.filter((item) => {
-      if (activeVaultId !== 'all' && item.vaultId && item.vaultId !== activeVaultId) {
-        return false;
-      }
-      if (filterFavoritesOnly && !item.favorite) {
-        return false;
-      }
-      if (activeFilter !== 'all' && item.type !== activeFilter) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.type.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-
-    list.sort((a, b) => {
-      if (Boolean(a.favorite) !== Boolean(b.favorite)) {
-        return a.favorite ? -1 : 1;
-      }
-      return a.title.localeCompare(b.title);
-    });
-
-    return list;
-  }, [items, activeVaultId, activeFilter, filterFavoritesOnly, searchQuery]);
-
-  const selectedItem = items.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null;
+  const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
 
   const handleCopy = async (text: string, label: string) => {
+    if (!text) return;
     const clearMs = clipboardClearSeconds > 0 ? clipboardClearSeconds * 1000 : 0;
     await webClipboard.writeText(text, { autoClearMs: clearMs });
     setCopiedKey(label);
     addToast({
-      title: 'Copied to Clipboard',
+      title: `${label} Copied`,
       description:
         clipboardClearSeconds > 0
-          ? `${label} copied securely. Auto-clears in ${clipboardClearSeconds}s.`
-          : `${label} copied to clipboard.`,
+          ? `Copied securely. Auto-clears in ${clipboardClearSeconds}s.`
+          : 'Copied to clipboard.',
       variant: 'default',
     });
     setTimeout(() => setCopiedKey(null), 2000);
@@ -123,86 +113,6 @@ export function WalletsScreen() {
 
   const toggleReveal = (id: string) => {
     setRevealedSecrets((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleSaveItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !secretValue.trim()) return;
-
-    setIsSaving(true);
-    try {
-      const id = generateSecureId('item');
-      const now = new Date().toISOString();
-
-      let payload: Record<string, unknown> = {};
-      if (itemType === 'wallet_seed') {
-        const words = secretValue.trim().split(/\s+/);
-        payload = {
-          walletName: title,
-          seedPhrase: secretValue.trim(),
-          wordCount: words.length,
-          blockchain: networkOrService.trim() || 'Multi-Chain',
-          publicAddress: publicAddress.trim(),
-          notes: notes.trim(),
-        };
-      } else if (itemType === 'private_key') {
-        payload = {
-          privateKey: secretValue.trim(),
-          blockchain: networkOrService.trim() || 'EVM / Bitcoin',
-          publicKeyOrAddress: publicAddress.trim(),
-          notes: notes.trim(),
-        };
-      } else if (itemType === 'ssh_key') {
-        payload = {
-          privateKey: secretValue.trim(),
-          publicKey: publicAddress.trim(),
-          keyType: 'ed25519',
-          notes: notes.trim(),
-        };
-      } else if (itemType === 'api_key') {
-        payload = {
-          apiKey: secretValue.trim(),
-          serviceName: networkOrService.trim() || 'Cloud API',
-          endpoint: publicAddress.trim(),
-          notes: notes.trim(),
-        };
-      }
-
-      const envelope: VaultItemEnvelope = {
-        id,
-        type: itemType,
-        title: title.trim(),
-        favorite: false,
-        archived: false,
-        vaultId: activeVaultId === 'all' ? 'vault-personal' : activeVaultId,
-        createdAt: now,
-        updatedAt: now,
-        payload,
-      };
-
-      await appVaultService.saveItem(envelope);
-      addToast({
-        title: 'Crypto Item Encrypted',
-        description: `Saved "${title}" with authenticated cipher.`,
-        variant: 'success',
-      });
-      loadData();
-      setSelectedId(id);
-      setShowAddModal(false);
-      setTitle('');
-      setSecretValue('');
-      setNetworkOrService('');
-      setPublicAddress('');
-      setNotes('');
-    } catch (err) {
-      addToast({
-        title: 'Save Failed',
-        description: err instanceof Error ? err.message : 'Failed to save',
-        variant: 'danger',
-      });
-    } finally {
-      setIsSaving(false);
-    }
   };
 
   const handleToggleFavorite = async (id: string, e?: React.MouseEvent) => {
@@ -215,88 +125,116 @@ export function WalletsScreen() {
     }
   };
 
-  const handleDeleteItem = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this secret?')) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
     try {
-      await appVaultService.deleteItem(id);
-      addToast({ title: 'Deleted', description: 'Item removed from vault.', variant: 'default' });
-      loadData();
+      await appVaultService.deleteItem(deleteTarget.id);
+      addToast({
+        title: 'Crypto Record Deleted',
+        description: `"${deleteTarget.title}" removed permanently.`,
+        variant: 'default',
+      });
+      setDeleteTarget(null);
       setSelectedId(null);
+      loadData();
     } catch {
       addToast({ title: 'Delete Error', description: 'Failed to delete item', variant: 'danger' });
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const getItemIcon = (type: string) => {
-    switch (type) {
-      case 'wallet_seed':
-        return <Wallet className="h-4 w-4 text-pine-600" />;
-      case 'private_key':
-        return <Key className="h-4 w-4 text-mari-600" />;
-      case 'ssh_key':
-        return <Terminal className="h-4 w-4 text-skyx-600" />;
-      case 'api_key':
-        return <Cpu className="h-4 w-4 text-flare-500" />;
-      default:
-        return <Shield className="h-4 w-4 text-accent" />;
+  const handleMoveItem = async (fromIndex: number, deltaOrTarget: number, isAbsolute = false) => {
+    const targetIndex = isAbsolute ? deltaOrTarget : fromIndex + deltaOrTarget;
+    if (targetIndex < 0 || targetIndex >= items.length || fromIndex === targetIndex) return;
+    const reordered = [...items];
+    const [moved] = reordered.splice(fromIndex, 1);
+    if (!moved) return;
+    reordered.splice(targetIndex, 0, moved);
+    setItems(reordered);
+    setReorderAnnouncement(`Moved ${moved.title} to position ${targetIndex + 1} of ${reordered.length}.`);
+    try {
+      await appVaultService.reorderItems(reordered.map((i) => i.id));
+    } catch {
+      loadData();
     }
   };
+
+  const sortOptions: SelectOption<SortOrder>[] = [
+    { value: 'custom', label: 'Custom Order (Reorder)' },
+    { value: 'recently_updated', label: 'Recently Updated' },
+    { value: 'title_asc', label: 'Name (A to Z)' },
+    { value: 'title_desc', label: 'Name (Z to A)' },
+  ];
+
+  const selectedPayload = (selectedItem?.payload ?? {}) as Record<string, string>;
+  const rawSecret =
+    selectedItem?.type === 'wallet_seed'
+      ? (selectedPayload.seedPhrase ?? '')
+      : selectedPayload.privateKey || selectedPayload.apiKey || '';
+  const publicAddress =
+    selectedPayload.primaryAddress ||
+    selectedPayload.publicKeyOrAddress ||
+    selectedPayload.publicKey ||
+    selectedPayload.endpoint ||
+    '';
 
   return (
-    <div className="h-[calc(100vh-6.5rem)] flex flex-col space-y-4 anim-fade-up">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 border-b border-line pb-4">
+    <div className="flex flex-col h-[calc(100vh-10.5rem)] md:h-[calc(100vh-6.75rem)] w-full gap-4 overflow-hidden animate-fade-in">
+      {/* Top Action Bar matching Passwords Screen */}
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-border pb-3">
         <div>
-          <h1 className="text-2xl font-display font-extrabold tracking-tight text-ink flex items-center gap-2.5">
-            <Wallet className="h-6 w-6 text-accent" />
-            <span>Crypto Wallets & Keys</span>
-          </h1>
-          <p className="text-xs text-ink/65 font-mono mt-0.5">
-            Cold storage seed phrases, raw private keys, Ed25519 SSH credentials, and API secrets.
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-display font-bold tracking-tight text-ink">
+              Crypto Wallets &amp; Keys
+            </h1>
+            <Badge variant="default" className="font-mono text-xs tabular-nums">
+              {items.length} records
+            </Badge>
+          </div>
+          <p className="mt-0.5 text-[13px] text-text-secondary">
+            Cold storage BIP-39 seeds, raw private keys, SSH identities, and API secrets encrypted offline.
           </p>
         </div>
 
-        <Button onClick={() => setShowAddModal(true)} className="gap-2 shrink-0">
+        <Button
+          onClick={() => {
+            setEditingItem(null);
+            setShowAddEdit(true);
+          }}
+          className="gap-2 cursor-pointer"
+        >
           <Plus className="h-4 w-4" />
           <span>New Wallet / Key</span>
         </Button>
       </div>
 
-      {/* Two-Column Master-Detail Layout (Zero Empty Space) */}
-      <div className="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden min-h-0">
-        {/* Left Column: Search & Item List */}
-        <div className="w-full lg:w-96 flex flex-col rounded-2xl border border-line bg-card shadow-card overflow-hidden shrink-0">
-          {/* Search and Filters */}
-          <div className="p-3 border-b border-line space-y-2.5">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink/40" />
-              <input
-                type="text"
-                placeholder="Search wallets, keys, tokens..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-line bg-moss text-xs text-ink placeholder:text-ink/35 outline-none focus:border-accent"
-              />
-            </div>
-
-            {/* Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1">
+      {/* Master-Detail Split View matching PasswordsScreen */}
+      <div className="flex flex-1 min-h-0 gap-6 overflow-hidden">
+        {/* LEFT PANE */}
+        <div className="vault-panel w-full lg:w-[400px] xl:w-[440px] lg:shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
+          <div className="shrink-0 p-4 border-b border-border space-y-3 bg-surface-elevated/35">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'all', label: 'All' },
                 { id: 'wallet_seed', label: 'Seeds' },
-                { id: 'private_key', label: 'Private Keys' },
+                { id: 'private_key', label: 'Keys' },
                 { id: 'ssh_key', label: 'SSH' },
-                { id: 'api_key', label: 'API Keys' },
+                { id: 'api_key', label: 'API' },
               ].map((pill) => (
                 <button
                   key={pill.id}
                   type="button"
-                  onClick={() => setActiveFilter(pill.id as typeof activeFilter)}
+                  onClick={() => {
+                    setActiveFilter(pill.id as typeof activeFilter);
+                    setFilterFavoritesOnly(false);
+                  }}
                   className={cn(
-                    'px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all cursor-pointer',
+                    'min-h-[36px] px-3 py-1 rounded-full text-[13px] font-semibold transition-colors cursor-pointer',
                     activeFilter === pill.id && !filterFavoritesOnly
-                      ? 'bg-accent text-white shadow-xs'
-                      : 'bg-moss text-ink/65 hover:text-ink'
+                      ? 'bg-accent text-accent-foreground shadow-xs'
+                      : 'bg-background text-text-secondary border border-border hover:text-ink'
                   )}
                 >
                   {pill.label}
@@ -306,64 +244,125 @@ export function WalletsScreen() {
                 type="button"
                 onClick={() => setFilterFavoritesOnly((prev) => !prev)}
                 className={cn(
-                  'px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1',
+                  'min-h-[36px] flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-semibold transition-colors cursor-pointer',
                   filterFavoritesOnly
-                    ? 'bg-accent text-white shadow-xs'
-                    : 'bg-moss text-ink/65 hover:text-ink'
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'bg-background text-text-secondary border border-border hover:text-ink'
                 )}
               >
-                <Star className={cn('h-3 w-3', filterFavoritesOnly ? 'fill-white text-white' : 'text-amber-500 fill-amber-500')} />
-                <span>Favs</span>
+                <Star className={cn('h-3.5 w-3.5', filterFavoritesOnly ? 'fill-current' : 'text-warning')} />
+                <span>Favorites</span>
               </button>
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search wallets, chains, addresses…"
+                className="pl-10 h-10 text-sm bg-background border-border"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-xs font-mono text-text-secondary uppercase tracking-wider">Sort / Order</span>
+              <div className="w-52">
+                <CustomSelect value={sortOrder} onChange={setSortOrder} options={sortOptions} />
+              </div>
+            </div>
+
+            <div className="sr-only" aria-live="polite">
+              {reorderAnnouncement}
             </div>
           </div>
 
-          {/* Items List */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-1.5 space-y-1">
-            {filteredItems.length === 0 ? (
-              <div className="py-12 text-center text-xs text-ink/45">
-                No crypto items found.
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border">
+            {items.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5">
+                <Wallet className="h-8 w-8 mx-auto text-text-muted" />
+                <p className="text-sm font-semibold text-ink">No crypto items stored yet</p>
+                <p className="text-[13px] text-text-secondary">
+                  {searchQuery ? 'Clear search filters to view your keys.' : 'Add a cold storage seed phrase, SSH key, or API secret.'}
+                </p>
               </div>
             ) : (
-              filteredItems.map((item) => {
-                const isSelected = item.id === selectedItem?.id;
+              items.map((item, idx) => {
+                const isSelected = selectedItem?.id === item.id;
+                const p = (item.payload ?? {}) as Record<string, string>;
+                const rowSub =
+                  p.blockchain ||
+                  p.keyType ||
+                  p.endpoint ||
+                  item.type.replace(/_/g, ' ');
+
                 return (
                   <div
                     key={item.id}
-                    onClick={() => setSelectedId(item.id)}
+                    draggable={sortOrder === 'custom'}
+                    onDragStart={() => setDraggedIndex(idx)}
+                    onDragOver={(e) => {
+                      if (sortOrder === 'custom') e.preventDefault();
+                    }}
+                    onDrop={() => {
+                      if (sortOrder === 'custom' && draggedIndex !== null) {
+                        void handleMoveItem(draggedIndex, idx, true);
+                        setDraggedIndex(null);
+                      }
+                    }}
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      if (window.innerWidth < 1024) {
+                        setShowMobileDetail(true);
+                      }
+                    }}
                     className={cn(
-                      'w-full flex items-center justify-between p-3 rounded-xl text-left transition-all cursor-pointer active:scale-[0.99]',
-                      isSelected
-                        ? 'bg-moss border border-line shadow-xs font-bold text-ink'
-                        : 'text-ink/80 hover:bg-moss/50'
+                      'relative px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors',
+                      isSelected ? 'bg-surface-elevated/80' : 'hover:bg-surface-elevated/40'
                     )}
                   >
-                    <div className="flex items-center gap-3 truncate">
-                      <div className="p-2 rounded-lg bg-card border border-line/60 shrink-0">
-                        {getItemIcon(item.type)}
-                      </div>
-                      <div className="truncate">
-                        <div className="text-xs font-display font-bold text-ink truncate">
-                          {item.title}
-                        </div>
-                        <div className="text-[10px] text-ink/50 font-mono capitalize">
-                          {item.type.replace('_', ' ')}
+                    {isSelected && (
+                      <div aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-accent" />
+                    )}
+
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <BrandMonogram
+                        title={item.title}
+                        badgeText={getWalletMonogramBadge(item)}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[15px] font-semibold text-ink truncate">{item.title}</div>
+                        <div className="text-[13px] text-text-secondary truncate capitalize">
+                          {rowSub}
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => handleToggleFavorite(item.id, e)}
-                      title={item.favorite ? 'Remove favorite' : 'Mark as favorite'}
-                      className="p-1.5 rounded-md hover:bg-card text-ink/40 hover:text-amber-500 cursor-pointer transition-colors shrink-0"
-                    >
-                      <Star
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          item.favorite ? 'fill-amber-500 text-amber-500' : 'stroke-current'
-                        )}
-                      />
-                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Badge variant="outline" className="text-[11px] font-mono uppercase">
+                        {getWalletMonogramBadge(item)}
+                      </Badge>
+                      {sortOrder === 'custom' ? (
+                        <ReorderControls
+                          label={item.title}
+                          index={idx}
+                          total={items.length}
+                          onMove={(i, delta) => void handleMoveItem(i, delta)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleToggleFavorite(item.id, e)}
+                          className="h-9 w-9 flex items-center justify-center rounded-lg text-text-muted hover:text-warning hover:bg-background cursor-pointer"
+                          aria-label={`Toggle favorite for ${item.title}`}
+                        >
+                          <Star
+                            className={cn('h-4 w-4', item.favorite && 'fill-warning text-warning')}
+                          />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -371,54 +370,65 @@ export function WalletsScreen() {
           </div>
         </div>
 
-        {/* Right Column: Full Rich Inspector Pane */}
-        <div className="flex-1 rounded-2xl border border-line bg-card shadow-card p-5 sm:p-6 overflow-y-auto custom-scrollbar flex flex-col justify-between">
+        {/* RIGHT PANE: Obsidian Detail Inspector */}
+        <div className="vault-panel hidden lg:flex flex-1 flex-col rounded-2xl overflow-hidden h-full">
           {selectedItem ? (
-            <div className="space-y-6">
-              {/* Header with Title & Badges */}
-              <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="p-1.5 rounded-lg bg-moss border border-line">
-                      {getItemIcon(selectedItem.type)}
-                    </span>
-                    <h2 className="text-xl font-display font-extrabold text-ink">
-                      {selectedItem.title}
-                    </h2>
-                    <Badge variant="accent" className="capitalize">
-                      {selectedItem.type.replace('_', ' ')}
-                    </Badge>
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6 space-y-5">
+              {/* Inspector Header */}
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+                <div className="flex items-center gap-4 min-w-0">
+                  <BrandMonogram
+                    title={selectedItem.title}
+                    badgeText={getWalletMonogramBadge(selectedItem)}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-xl font-display font-bold text-ink truncate">
+                        {selectedItem.title}
+                      </h2>
+                      <Badge variant="accent" className="text-xs font-mono capitalize">
+                        {selectedItem.type.replace(/_/g, ' ')}
+                      </Badge>
+                    </div>
+                    <p className="text-[13px] text-text-secondary mt-0.5">
+                      Updated {new Date(selectedItem.updatedAt).toLocaleDateString()}
+                    </p>
                   </div>
-                  <p className="text-xs text-ink/50 font-mono">
-                    Updated: {new Date(selectedItem.updatedAt).toLocaleDateString()}
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <Button
-                    variant="outline"
                     size="sm"
-                    onClick={(e) => handleToggleFavorite(selectedItem.id, e)}
-                    className={cn(
-                      'h-8 text-xs cursor-pointer gap-1.5',
-                      selectedItem.favorite
-                        ? 'text-amber-500 border-amber-500/40 bg-amber-500/10'
-                        : 'text-ink/70'
-                    )}
+                    variant="ghost"
+                    onClick={(e) => void handleToggleFavorite(selectedItem.id, e)}
+                    className="gap-1.5"
                   >
                     <Star
                       className={cn(
-                        'h-3.5 w-3.5',
-                        selectedItem.favorite ? 'fill-amber-500 text-amber-500' : 'text-current'
+                        'h-4 w-4',
+                        selectedItem.favorite && 'fill-warning text-warning'
                       )}
                     />
                     <span>{selectedItem.favorite ? 'Favorited' : 'Favorite'}</span>
                   </Button>
                   <Button
-                    variant="outline"
                     size="sm"
-                    onClick={() => handleDeleteItem(selectedItem.id)}
-                    className="h-8 text-xs text-flare-600 hover:text-flare-700"
+                    variant="outline"
+                    onClick={() => {
+                      setEditingItem(selectedItem);
+                      setShowAddEdit(true);
+                    }}
+                    className="gap-1.5"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                    <span>Edit</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setDeleteTarget(selectedItem)}
+                    className="gap-1.5 text-danger hover:bg-danger/10"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete</span>
@@ -426,19 +436,20 @@ export function WalletsScreen() {
                 </div>
               </div>
 
-              {/* Seed Phrase Rendering (Grid of words) */}
-              {selectedItem.type === 'wallet_seed' && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink/50">
-                      BIP-39 Mnemonic Seed Phrase (
-                      {(selectedItem.payload as WalletSeedPayload).wordCount || 12} Words)
+              {/* BIP-39 Words Grid */}
+              {selectedItem.type === 'wallet_seed' ? (
+                <div className="rounded-xl border border-border bg-background p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold font-mono uppercase tracking-wider text-text-secondary">
+                      BIP-39 Seed Phrase ({(selectedItem.payload as WalletSeedPayload).wordCount || rawSecret.split(/\s+/).filter(Boolean).length} Words)
                     </span>
                     <div className="flex items-center gap-2">
-                      <button
+                      <Button
                         type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => toggleReveal(selectedItem.id)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-moss text-xs text-ink/70 hover:text-ink cursor-pointer"
+                        className="gap-1.5 text-xs"
                       >
                         {revealedSecrets[selectedItem.id] ? (
                           <EyeOff className="h-3.5 w-3.5" />
@@ -446,254 +457,203 @@ export function WalletsScreen() {
                           <Eye className="h-3.5 w-3.5" />
                         )}
                         <span>{revealedSecrets[selectedItem.id] ? 'Mask' : 'Reveal'}</span>
-                      </button>
-
+                      </Button>
                       <Button
+                        type="button"
                         size="sm"
-                        variant="secondary"
-                        onClick={() =>
-                          handleCopy(
-                            (selectedItem.payload as WalletSeedPayload).seedPhrase || '',
-                            'Seed Phrase'
-                          )
-                        }
-                        className="h-7 text-xs gap-1"
+                        onClick={() => void handleCopy(rawSecret, 'Seed Phrase')}
+                        className="gap-1.5 text-xs"
                       >
                         {copiedKey === 'Seed Phrase' ? (
-                          <Check className="h-3 w-3 text-pine-600" />
+                          <Check className="h-3.5 w-3.5" />
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-3.5 w-3.5" />
                         )}
                         <span>Copy All Words</span>
                       </Button>
                     </div>
                   </div>
 
-                  {/* Words Grid */}
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 p-4 rounded-2xl border border-line bg-moss/60">
-                    {((selectedItem.payload as WalletSeedPayload).seedPhrase || '')
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    {rawSecret
                       .split(/\s+/)
-                      .map((word: string, idx: number) => (
+                      .filter(Boolean)
+                      .map((word, idx) => (
                         <div
                           key={idx}
-                          className="flex items-center gap-1.5 p-2 rounded-xl bg-card border border-line shadow-xs font-mono text-xs"
+                          className="flex items-center gap-2 p-2.5 rounded-lg bg-surface border border-border font-mono text-[13px]"
                         >
-                          <span className="text-[10px] text-ink/40 w-4 select-none font-bold">
+                          <span className="text-xs text-text-muted w-5 text-right select-none tabular-nums">
                             {idx + 1}.
                           </span>
-                          <span className="font-bold text-ink">
+                          <span className="font-semibold text-ink truncate">
                             {revealedSecrets[selectedItem.id] ? word : '••••••'}
                           </span>
                         </div>
                       ))}
                   </div>
-
-                  {/* Public Address */}
-                  {(selectedItem.payload as WalletSeedPayload).primaryAddress && (
-                    <div className="p-3.5 rounded-xl border border-line bg-card space-y-1">
-                      <span className="text-[10.5px] font-mono uppercase text-ink/50 block">
-                        Public Address
-                      </span>
-                      <div className="flex items-center justify-between gap-2">
-                        <code className="text-xs font-mono font-bold text-ink truncate">
-                          {(selectedItem.payload as WalletSeedPayload).primaryAddress}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopy(
-                              (selectedItem.payload as WalletSeedPayload).primaryAddress || '',
-                              'Public Address'
-                            )
-                          }
-                          className="p-1.5 text-ink/60 hover:text-ink rounded-lg hover:bg-moss"
-                        >
+                </div>
+              ) : (
+                <div className="rounded-xl border border-border bg-background p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold font-mono uppercase tracking-wider text-text-secondary">
+                      Secret Key / Token Payload
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => toggleReveal(selectedItem.id)}
+                        className="gap-1.5 text-xs"
+                      >
+                        {revealedSecrets[selectedItem.id] ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        <span>{revealedSecrets[selectedItem.id] ? 'Mask' : 'Reveal'}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleCopy(rawSecret, 'Secret Key')}
+                        className="gap-1.5 text-xs"
+                      >
+                        {copiedKey === 'Secret Key' ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
                           <Copy className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                        )}
+                        <span>Copy Key</span>
+                      </Button>
                     </div>
-                  )}
-                </div>
-              )}
-
-              {/* Private Key / API / SSH Secret Rendering */}
-              {selectedItem.type !== 'wallet_seed' && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl border border-line bg-moss/50 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold font-mono uppercase tracking-wider text-ink/60">
-                        Secret Key Payload
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal(selectedItem.id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-card text-xs text-ink/70 hover:text-ink cursor-pointer"
-                        >
-                          {revealedSecrets[selectedItem.id] ? (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" />
-                          )}
-                          <span>{revealedSecrets[selectedItem.id] ? 'Mask' : 'Reveal'}</span>
-                        </button>
-
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            const payload = selectedItem.payload as Record<string, unknown>;
-                            const raw =
-                              (payload.privateKey as string) ||
-                              (payload.apiKey as string) ||
-                              '';
-                            handleCopy(raw, 'Secret Key');
-                          }}
-                          className="h-7 text-xs gap-1"
-                        >
-                          {copiedKey === 'Secret Key' ? (
-                            <Check className="h-3 w-3 text-pine-600" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>Copy Key</span>
-                        </Button>
-                      </div>
-                    </div>
-
-                    <pre className="p-3.5 rounded-xl bg-card border border-line text-xs font-mono font-bold text-ink overflow-x-auto whitespace-pre-wrap break-all">
-                      {revealedSecrets[selectedItem.id]
-                        ? ((selectedItem.payload as Record<string, unknown>).privateKey as string) ||
-                          ((selectedItem.payload as Record<string, unknown>).apiKey as string) ||
-                          ''
-                        : '••••••••••••••••••••••••••••••••••••••••••••••••••••••••'}
-                    </pre>
                   </div>
+
+                  <pre className="p-3.5 rounded-lg bg-surface border border-border text-[13px] font-mono text-ink overflow-x-auto whitespace-pre-wrap break-all">
+                    {revealedSecrets[selectedItem.id]
+                      ? rawSecret || '—'
+                      : '••••••••••••••••••••••••••••••••••••••••'}
+                  </pre>
                 </div>
               )}
 
-              {/* Notes */}
-              {Boolean((selectedItem.payload as Record<string, unknown>).notes) && (
-                <div className="p-4 rounded-2xl border border-line bg-card space-y-1.5">
-                  <span className="text-xs font-bold text-ink/50 uppercase tracking-wider font-mono">
-                    Notes & Architecture
-                  </span>
-                  <p className="text-xs text-ink/75 leading-relaxed">
-                    {(selectedItem.payload as Record<string, unknown>).notes as string}
-                  </p>
+              {/* Public Address & Metadata Card */}
+              <div className="rounded-xl border border-border bg-background divide-y divide-border">
+                {publicAddress && (
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-mono uppercase tracking-wider text-text-secondary">
+                        {selectedItem.type === 'api_key' ? 'API Endpoint' : 'Public Address / Key'}
+                      </div>
+                      <div className="text-[13px] font-mono text-ink break-all mt-0.5">
+                        {publicAddress}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleCopy(publicAddress, 'Public Address')}
+                      aria-label="Copy public address"
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+
+                {selectedPayload.notes && (
+                  <div className="p-4 space-y-1">
+                    <div className="text-xs font-mono uppercase tracking-wider text-text-secondary">
+                      Encrypted Notes
+                    </div>
+                    <p className="text-[13px] text-ink leading-relaxed whitespace-pre-wrap">
+                      {selectedPayload.notes}
+                    </p>
+                  </div>
+                )}
+
+                <div className="p-4 flex items-center gap-2 text-xs text-text-secondary">
+                  <Shield className="h-4 w-4 text-accent shrink-0" />
+                  <span>Protected in local RAM only when unlocked · Zero network exfiltration.</span>
                 </div>
-              )}
+              </div>
             </div>
           ) : (
-            <EmptyState
-              icon={<Wallet className="h-8 w-8 text-accent" />}
-              title="Select a wallet or key"
-              description="Choose an item on the left to view cold storage phrases and private keys."
-            />
+            <div className="flex-1 flex items-center justify-center p-6">
+              <EmptyState
+                icon={<Wallet className="h-8 w-8 text-accent" />}
+                title="Select a wallet or key"
+                description="Choose an entry on the left to reveal seed phrases, private keys, or copy public addresses."
+                primaryAction={
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setEditingItem(null);
+                      setShowAddEdit(true);
+                    }}
+                  >
+                    Add Wallet / Key
+                  </Button>
+                }
+              />
+            </div>
           )}
         </div>
       </div>
 
-      {/* Add Wallet Modal */}
+      {/* Mobile Detail Sheet */}
+      <ItemDetailSheet
+        item={selectedItem}
+        open={showMobileDetail}
+        onOpenChange={setShowMobileDetail}
+        onEdit={(item) => {
+          setShowMobileDetail(false);
+          setEditingItem(item);
+          setShowAddEdit(true);
+        }}
+        onDeleted={loadData}
+        onItemUpdated={loadData}
+      />
+
+      {/* Add / Edit Modal (Uses unified AddEditItemModal with Mandatory/Optional bifurcation) */}
+      <AddEditItemModal
+        open={showAddEdit}
+        onOpenChange={setShowAddEdit}
+        defaultType="wallet_seed"
+        editingItem={editingItem}
+        onSaved={loadData}
+      />
+
+      {/* Obsidian Delete Confirmation Dialog */}
       <Dialog
-        open={showAddModal}
-        onOpenChange={setShowAddModal}
-        title="Add Crypto Wallet or Key"
-        description="Encrypted locally before touching IndexedDB. Zero cloud telemetry."
-        size="xl"
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete Crypto Record"
+        description={`Are you sure you want to permanently delete "${deleteTarget?.title}"? Seed phrases cannot be recovered once deleted.`}
       >
-        <form onSubmit={handleSaveItem} className="space-y-4 pt-2">
-          <CustomSelect
-            label="Key Type"
-            value={itemType}
-            onChange={(val) => setItemType(val as typeof itemType)}
-            options={[
-              { value: 'wallet_seed', label: 'BIP-39 Mnemonic Seed Phrase (12/24 Words)' },
-              { value: 'private_key', label: 'Private Key (EVM hex, Bitcoin WIF, Solana)' },
-              { value: 'ssh_key', label: 'SSH Key (OpenSSH Ed25519 / RSA)' },
-              { value: 'api_key', label: 'Developer API Key / Secret Token' },
-            ]}
-          />
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink/75">Title</label>
-            <Input
-              placeholder="e.g. Ledger Ethereum Cold Storage, Production SSH..."
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink/75">
-              {itemType === 'wallet_seed'
-                ? 'Seed Words (space separated)'
-                : itemType === 'ssh_key'
-                  ? 'Private Key PEM Block'
-                  : 'Secret Key / Token'}
-            </label>
-            <textarea
-              rows={3}
-              value={secretValue}
-              onChange={(e) => setSecretValue(e.target.value)}
-              placeholder={
-                itemType === 'wallet_seed'
-                  ? 'abandon abandon abandon...'
-                  : 'Enter raw private secret...'
-              }
-              className="w-full rounded-xl border border-line bg-card p-3 text-xs font-mono text-ink placeholder:text-ink/35 outline-none focus:border-accent"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink/75">
-                {itemType === 'api_key' ? 'Service / Provider' : 'Blockchain / Network'}
-              </label>
-              <Input
-                placeholder="e.g. Ethereum, Solana, OpenAI..."
-                value={networkOrService}
-                onChange={(e) => setNetworkOrService(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-ink/75">
-                {itemType === 'api_key' ? 'API Endpoint' : 'Public Address / Key'}
-              </label>
-              <Input
-                placeholder="0x... or ssh-ed25519..."
-                value={publicAddress}
-                onChange={(e) => setPublicAddress(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-ink/75">Notes</label>
-            <Input
-              placeholder="Hardware wallet location, threshold rules..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAddModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" isLoading={isSaving}>
-              Save Secret
-            </Button>
-          </div>
-        </form>
+        <div className="flex items-center justify-end gap-3 pt-4">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setDeleteTarget(null)}
+            disabled={isDeleting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            onClick={handleConfirmDelete}
+            isLoading={isDeleting}
+          >
+            Delete Permanently
+          </Button>
+        </div>
       </Dialog>
     </div>
   );

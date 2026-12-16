@@ -1,0 +1,217 @@
+export const CURRENT_APP_VERSION = '1.0.0';
+
+export const NOTICE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
+export const UPDATE_CHECK_INTERVAL_MS = 1 * 60 * 60 * 1000; // 1 hour
+
+const DEV_NOTICE_URL =
+  'https://raw.githubusercontent.com/Krrish1411/AegisVault/main/public/dev-notice.json';
+const LATEST_RELEASE_URL =
+  'https://api.github.com/repos/Krrish1411/AegisVault/releases/latest';
+
+const KEYS = {
+  noticeSeenId: 'aegis_notice_seen_id',
+  noticeLastChecked: 'aegis_notice_last_checked_at',
+  noticeCachedJson: 'aegis_notice_cached_json',
+  updateLastChecked: 'aegis_update_last_checked_at',
+  updateDismissedVersion: 'aegis_update_dismissed_version',
+  syncEnabled: 'aegis_github_sync_enabled',
+} as const;
+
+export interface DeveloperNoticePayload {
+  readonly id: string;
+  readonly title: string;
+  readonly highlight: string;
+  readonly bullets: readonly string[];
+  readonly latestVersion?: string;
+  readonly publishedAt?: string;
+}
+
+export interface ReleaseUpdateInfo {
+  readonly version: string;
+  readonly title: string;
+  readonly highlight: string;
+  readonly bullets: readonly string[];
+  readonly releaseUrl: string;
+}
+
+export const FALLBACK_DEVELOPER_NOTICE: DeveloperNoticePayload = {
+  id: 'notice-v1.0.0-launch',
+  title: 'Hey! Actually Using AegisVault?',
+  highlight:
+    "If you're actually using AegisVault (and not just peeking at it 👀), drop a quick hi and tell me how it's going — it genuinely makes my day!",
+  bullets: [
+    'v1.0.0 brings Obsidian milled-glass UI, Bank Account sub-record linking, randomized recovery verification, custom ordering, and Tauri/WXT builds.',
+    'Found a bug or have a feature idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice.',
+  ],
+  latestVersion: CURRENT_APP_VERSION,
+  publishedAt: '2026-12-16',
+};
+
+export function isBackgroundGithubSyncEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  return localStorage.getItem(KEYS.syncEnabled) !== 'false';
+}
+
+export function setBackgroundGithubSyncEnabled(enabled: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(KEYS.syncEnabled, String(enabled));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isNewerVersion(remote: string, current: string = CURRENT_APP_VERSION): boolean {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]!
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const r = parse(remote);
+  const c = parse(current);
+  const maxLen = Math.max(r.length, c.length);
+  for (let i = 0; i < maxLen; i++) {
+    const rv = r[i] ?? 0;
+    const cv = c[i] ?? 0;
+    if (rv > cv) return true;
+    if (rv < cv) return false;
+  }
+  return false;
+}
+
+export function shouldCheckNotice(now = Date.now()): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  const last = Number(localStorage.getItem(KEYS.noticeLastChecked) ?? '0');
+  return !Number.isFinite(last) || now - last >= NOTICE_SYNC_INTERVAL_MS;
+}
+
+export function shouldCheckUpdate(now = Date.now()): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  const last = Number(localStorage.getItem(KEYS.updateLastChecked) ?? '0');
+  return !Number.isFinite(last) || now - last >= UPDATE_CHECK_INTERVAL_MS;
+}
+
+export function getCachedDeveloperNotice(): DeveloperNoticePayload {
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(KEYS.noticeCachedJson);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<DeveloperNoticePayload>;
+        if (parsed.id && parsed.title && parsed.highlight && Array.isArray(parsed.bullets)) {
+          return parsed as DeveloperNoticePayload;
+        }
+      }
+    } catch {
+      // fall back to built-in notice
+    }
+  }
+  return FALLBACK_DEVELOPER_NOTICE;
+}
+
+export function isNoticeUnseen(noticeId: string): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  return localStorage.getItem(KEYS.noticeSeenId) !== noticeId;
+}
+
+export function markNoticeSeen(noticeId: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(KEYS.noticeSeenId, noticeId);
+  } catch {
+    // ignore
+  }
+}
+
+export function isUpdateDismissed(version: string): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  return localStorage.getItem(KEYS.updateDismissedVersion) === version;
+}
+
+export function markUpdateDismissed(version: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(KEYS.updateDismissedVersion, version);
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchDeveloperNotice(force = false): Promise<DeveloperNoticePayload | null> {
+  if (!isBackgroundGithubSyncEnabled() && !force) return null;
+  if (!force && !shouldCheckNotice()) return null;
+
+  try {
+    const res = await fetch(DEV_NOTICE_URL, { cache: 'no-store' });
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(KEYS.noticeLastChecked, String(Date.now()));
+    }
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<DeveloperNoticePayload>;
+    if (!data.id || !data.title || !data.highlight || !Array.isArray(data.bullets)) {
+      return null;
+    }
+    const clean: DeveloperNoticePayload = {
+      id: data.id,
+      title: data.title,
+      highlight: data.highlight,
+      bullets: data.bullets.filter((b): b is string => typeof b === 'string').slice(0, 5),
+      ...(data.latestVersion ? { latestVersion: data.latestVersion } : {}),
+      ...(data.publishedAt ? { publishedAt: data.publishedAt } : {}),
+    };
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(KEYS.noticeCachedJson, JSON.stringify(clean));
+    }
+    return clean;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUpdateInfo | null> {
+  if (!isBackgroundGithubSyncEnabled() && !force) return null;
+  if (!force && !shouldCheckUpdate()) return null;
+
+  try {
+    const res = await fetch(LATEST_RELEASE_URL, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(KEYS.updateLastChecked, String(Date.now()));
+    }
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      tag_name?: string;
+      name?: string;
+      body?: string;
+      html_url?: string;
+    };
+    const tag = data.tag_name ?? '';
+    if (!tag || !isNewerVersion(tag, CURRENT_APP_VERSION)) {
+      return null;
+    }
+
+    const bodyLines = (data.body ?? '')
+      .split('\n')
+      .map((l) => l.replace(/^[-*•]\s*/, '').trim())
+      .filter((l) => l.length > 0 && !l.startsWith('#'))
+      .slice(0, 3);
+
+    return {
+      version: tag.replace(/^v/i, ''),
+      title: data.name || `AegisVault ${tag} is Available!`,
+      highlight: `A new release (${tag}) is ready on GitHub Releases with the latest fixes and improvements.`,
+      bullets:
+        bodyLines.length > 0
+          ? bodyLines
+          : [
+              'Download the latest verified build from GitHub Releases.',
+              'Your encrypted .aegisvault backups and local database remain 100% compatible.',
+            ],
+      releaseUrl: data.html_url || 'https://github.com/Krrish1411/AegisVault/releases/latest',
+    };
+  } catch {
+    return null;
+  }
+}

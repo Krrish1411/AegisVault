@@ -23,10 +23,10 @@ import { CommandPalette } from '@/ui/navigation/CommandPalette';
 import { MobileBottomNav } from '@/ui/layout/MobileBottomNav';
 import { VaultSwitcher } from '@/ui/navigation/VaultSwitcher';
 import { ThemeSelector } from '@/ui/navigation/ThemeSelector';
-import { ImportExternalModal } from '@/features/migration/ImportExternalModal';
 import { KeyboardShortcutsModal } from '@/features/shortcuts/KeyboardShortcutsModal';
 import { CapturedCredentialsBanner } from '@/features/autofill/CapturedCredentialsBanner';
 import { getShortcuts, matchesShortcut } from '@/domain/shortcuts/shortcutEngine';
+import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -40,11 +40,11 @@ export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
-  const [importModalOpen, setImportModalOpen] = React.useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState(false);
 
   const status = useSessionStore((state) => state.status);
   const addToast = useUiStore((state) => state.addToast);
+  const caps = React.useMemo(() => getPlatformCapabilities(), []);
 
   const handleLock = React.useCallback(async () => {
     await appVaultService.lockVault();
@@ -56,8 +56,9 @@ export function AppShell({ children }: AppShellProps) {
     navigate('/unlock');
   }, [addToast, navigate]);
 
-  // Global Dynamic Keyboard Shortcuts Engine
+  // Global Dynamic Keyboard Shortcuts Engine (Desktop & Web only)
   React.useEffect(() => {
+    if (!caps.supportsKeyboardShortcuts) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const shortcuts = getShortcuts();
       for (const sc of shortcuts) {
@@ -113,7 +114,7 @@ export function AppShell({ children }: AppShellProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [status, handleLock, navigate]);
+  }, [status, handleLock, navigate, caps.supportsKeyboardShortcuts]);
 
   const navGroups = [
     {
@@ -152,7 +153,7 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   return (
-    <div className="flex h-screen w-full flex-col page-bg text-ink overflow-hidden select-none">
+    <div className="flex h-screen w-full flex-col page-bg text-ink overflow-hidden">
       {/* Executive Header */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 sm:px-6 z-20 backdrop-blur-md">
         <div className="flex items-center gap-3">
@@ -193,9 +194,11 @@ export function AppShell({ children }: AppShellProps) {
               <Search className="h-3.5 w-3.5 text-ink/45" />
               <span>{vaultItemCount > 0 ? `Search ${vaultItemCount} vault items…` : 'Search your vault…'}</span>
             </span>
-            <kbd className="rounded-lg border border-line bg-card px-1.5 py-0.5 text-[10px] font-mono text-ink/65 shadow-xs">
-              ⌘K
-            </kbd>
+            {caps.supportsKeyboardShortcuts && (
+              <kbd className="rounded-lg border border-line bg-card px-1.5 py-0.5 text-[10px] font-mono text-ink/65 shadow-xs">
+                ⌘K
+              </kbd>
+            )}
           </button>
         </div>
 
@@ -204,16 +207,18 @@ export function AppShell({ children }: AppShellProps) {
           {/* Theme Palette & Dark Mode Selector */}
           <ThemeSelector />
 
-          {/* Keyboard Shortcuts Guide */}
-          <button
-            type="button"
-            onClick={() => setShortcutsModalOpen(true)}
-            aria-label="Keyboard Shortcuts"
-            title="Keyboard Shortcuts (Press ? or Cmd+/)"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
-          >
-            <Keyboard className="h-4 w-4" />
-          </button>
+          {/* Keyboard Shortcuts Guide (Desktop / Web only) */}
+          {caps.supportsKeyboardShortcuts && (
+            <button
+              type="button"
+              onClick={() => setShortcutsModalOpen(true)}
+              aria-label="Keyboard Shortcuts"
+              title="Keyboard Shortcuts (Press ? or Cmd+/)"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+          )}
 
           {status === 'unlocked' && (
             <Button
@@ -229,8 +234,8 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
-      {/* Captured Credentials Alert Banner */}
-      <CapturedCredentialsBanner />
+      {/* Captured Credentials Alert Banner (Android Autofill only) */}
+      {caps.supportsAndroidAutofill && <CapturedCredentialsBanner />}
 
       {/* Main Body */}
       <div className="flex flex-1 overflow-hidden relative pb-16 lg:pb-0">
@@ -313,13 +318,6 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Global Interactive Command Palette */}
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
-
-      {/* External CSV / Password Manager Importer Modal */}
-      <ImportExternalModal
-        open={importModalOpen}
-        onOpenChange={setImportModalOpen}
-        onImportComplete={() => navigate('/passwords')}
-      />
 
       {/* Keyboard Shortcuts Cheat-sheet Modal */}
       <KeyboardShortcutsModal

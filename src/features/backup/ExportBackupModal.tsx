@@ -107,31 +107,31 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       description="Create a standalone encrypted .aegisvault backup file protected by Argon2id and XChaCha20-Poly1305."
     >
       <form onSubmit={handleExport} className="space-y-4 pt-2">
-        <div className="rounded-lg border border-border bg-surface-subtle p-3 text-xs text-text-secondary flex items-start gap-2.5">
+        <div className="rounded-xl border border-border bg-background/80 p-3.5 text-[13px] text-text-secondary flex items-start gap-2.5 leading-relaxed">
           <FileArchive className="h-4 w-4 text-accent shrink-0 mt-0.5" />
           <p>
-            This backup file is encrypted end-to-end. It cannot be opened or decrypted without the backup password specified below.
+            This backup file is encrypted end-to-end (minimum 12-character password). It cannot be opened without the backup password specified below.
           </p>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="backup-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+        <div className="space-y-1.5">
+          <label htmlFor="backup-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-accent" />
-            <span>Backup Password</span>
+            <span>Backup Password (min 12 chars)</span>
           </label>
           <SecretInput
             id="backup-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Choose password to encrypt backup..."
+            placeholder="Choose password to encrypt backup…"
             disabled={isExporting}
             allowCopy={false}
             autoFocus
           />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="backup-confirm-password" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+        <div className="space-y-1.5">
+          <label htmlFor="backup-confirm-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-accent" />
             <span>Confirm Backup Password</span>
           </label>
@@ -139,13 +139,13 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
             id="backup-confirm-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Re-enter backup password..."
+            placeholder="Re-enter backup password…"
             disabled={isExporting}
             allowCopy={false}
           />
         </div>
 
-        {error && <p className="text-xs text-danger">{error}</p>}
+        {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
           <Button

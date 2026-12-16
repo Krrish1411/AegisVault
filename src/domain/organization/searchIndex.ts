@@ -1,6 +1,7 @@
 import type { DecryptedVaultDomain, VaultItemEnvelope } from '@/domain/vault/types';
 
 export type SortOrder =
+  | 'custom'
   | 'recently_updated'
   | 'oldest_updated'
   | 'title_asc'
@@ -125,6 +126,13 @@ export class InMemorySearchIndex {
   private sortItems(items: VaultItemEnvelope[], sort: SortOrder): VaultItemEnvelope[] {
     const sorted = [...items];
     switch (sort) {
+      case 'custom':
+        return sorted.sort((a, b) => {
+          const ao = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+          const bo = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+          if (ao !== bo) return ao - bo;
+          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        });
       case 'recently_updated':
         return sorted.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
       case 'oldest_updated':

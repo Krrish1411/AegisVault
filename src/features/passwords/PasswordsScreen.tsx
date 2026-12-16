@@ -27,6 +27,8 @@ import { Input } from '@/ui/primitives/Input';
 import { Badge } from '@/ui/primitives/Badge';
 import { CustomSelect, type SelectOption } from '@/ui/primitives/CustomSelect';
 import { Dialog } from '@/ui/primitives/Dialog';
+import { BrandMonogram } from '@/ui/components/BrandMonogram';
+import { ReorderControls } from '@/ui/components/ReorderControls';
 import { AddEditPasswordModal } from './AddEditPasswordModal';
 import { PasswordDetailSheet } from './PasswordDetailSheet';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -63,6 +65,8 @@ export function PasswordsScreen() {
   const [showHistory, setShowHistory] = React.useState(false);
   const [showTotpSecret, setShowTotpSecret] = React.useState(false);
   const [revealedHistoryIds, setRevealedHistoryIds] = React.useState<Record<string, boolean>>({});
+  const [draggedIndex, setDraggedIndex] = React.useState<number | null>(null);
+  const [reorderAnnouncement, setReorderAnnouncement] = React.useState('');
 
   // TOTP live state
   const [totpData, setTotpData] = React.useState<{
@@ -288,7 +292,29 @@ export function PasswordsScreen() {
     }
   };
 
+  const handleMoveItem = async (fromIndex: number, deltaOrTarget: number, isAbsolute = false) => {
+    const targetIndex = isAbsolute ? deltaOrTarget : fromIndex + deltaOrTarget;
+    if (targetIndex < 0 || targetIndex >= items.length || fromIndex === targetIndex) return;
+    const reordered = [...items];
+    const [moved] = reordered.splice(fromIndex, 1);
+    if (!moved) return;
+    reordered.splice(targetIndex, 0, moved);
+    setItems(reordered);
+    setReorderAnnouncement(`Moved ${moved.title} to position ${targetIndex + 1} of ${reordered.length}.`);
+    try {
+      await appVaultService.reorderItems(reordered.map((i) => i.id));
+    } catch (err) {
+      refreshVault();
+      addToast({
+        title: 'Reorder Failed',
+        description: err instanceof Error ? err.message : 'Could not persist item order.',
+        variant: 'danger',
+      });
+    }
+  };
+
   const sortOptions: SelectOption<SortOrder>[] = [
+    { value: 'custom', label: 'Custom Order (Reorder)' },
     { value: 'recently_updated', label: 'Recently Updated' },
     { value: 'title_asc', label: 'Name (A to Z)' },
     { value: 'title_desc', label: 'Name (Z to A)' },
@@ -366,12 +392,12 @@ export function PasswordsScreen() {
 
       {/* Main Two-Pane Master-Detail Layout */}
       <div className="flex flex-1 min-h-0 gap-6 overflow-hidden">
-        {/* LEFT PANE: Master List */}
-        <div className="w-full lg:w-[380px] xl:w-[420px] lg:shrink-0 flex flex-col rounded-2xl border border-line bg-card/60 backdrop-blur-md overflow-hidden shadow-xs h-full">
+        {/* LEFT PANE: Stitch Obsidian Master List */}
+        <div className="vault-panel w-full lg:w-[400px] xl:w-[440px] lg:shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
           {/* Filters & Search */}
-          <div className="shrink-0 p-3.5 border-b border-line space-y-3 bg-card/80">
+          <div className="shrink-0 p-4 border-b border-border space-y-3 bg-surface-elevated/35">
             {/* Filter Pills */}
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -379,10 +405,10 @@ export function PasswordsScreen() {
                   setFilterArchivedOnly(false);
                 }}
                 className={cn(
-                  'px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer',
+                  'min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer',
                   !filterFavoriteOnly && !filterArchivedOnly
-                    ? 'bg-accent text-white shadow-xs'
-                    : 'text-ink/60 hover:text-ink hover:bg-moss'
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'bg-background text-text-secondary border border-border hover:text-ink'
                 )}
               >
                 All
@@ -395,10 +421,10 @@ export function PasswordsScreen() {
                   setFilterArchivedOnly(false);
                 }}
                 className={cn(
-                  'flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer',
+                  'min-h-[36px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer',
                   filterFavoriteOnly
-                    ? 'bg-accent text-white shadow-xs'
-                    : 'text-ink/60 hover:text-ink hover:bg-moss'
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'bg-background text-text-secondary border border-border hover:text-ink'
                 )}
               >
                 <Star className={cn('h-3.5 w-3.5', filterFavoriteOnly ? 'fill-current' : 'text-warning')} />
@@ -412,10 +438,10 @@ export function PasswordsScreen() {
                   setFilterFavoriteOnly(false);
                 }}
                 className={cn(
-                  'flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer',
+                  'min-h-[36px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer',
                   filterArchivedOnly
-                    ? 'bg-accent text-white shadow-xs'
-                    : 'text-ink/60 hover:text-ink hover:bg-moss'
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'bg-background text-text-secondary border border-border hover:text-ink'
                 )}
               >
                 <Archive className="h-3.5 w-3.5" />
@@ -425,19 +451,19 @@ export function PasswordsScreen() {
 
             {/* Search Input */}
             <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-ink/45" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by title, username, URL..."
-                className="pl-9 h-9 text-xs bg-moss/50 border-line"
+                placeholder="Search logins, usernames, URLs…"
+                className="pl-10 h-10 text-sm bg-background border-border"
               />
             </div>
 
             {/* Sort Dropdown */}
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px] font-mono text-ink/45 uppercase tracking-wider">Sort by</span>
-              <div className="w-48">
+              <span className="text-xs font-mono text-text-secondary uppercase tracking-wider">Sort / Order</span>
+              <div className="w-52">
                 <CustomSelect
                   value={sortOrder}
                   onChange={setSortOrder}
@@ -445,20 +471,24 @@ export function PasswordsScreen() {
                 />
               </div>
             </div>
+
+            <div className="sr-only" aria-live="polite">
+              {reorderAnnouncement}
+            </div>
           </div>
 
           {/* List Rows - Scrollable independent list */}
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-line/60">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border">
             {items.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <Key className="h-8 w-8 mx-auto text-ink/30" />
+              <div className="p-8 text-center space-y-2.5">
+                <Key className="h-8 w-8 mx-auto text-text-muted" />
                 <p className="text-sm font-semibold text-ink">No passwords in vault yet</p>
-                <p className="text-xs text-ink/50">
+                <p className="text-[13px] text-text-secondary">
                   {searchQuery ? 'Try clearing search filters' : 'Add your first login password to this vault.'}
                 </p>
               </div>
             ) : (
-              items.map((item) => {
+              items.map((item, idx) => {
                 const isSelected = selectedItem?.id === item.id;
                 const payload = (item.payload ?? {}) as Partial<LoginPayload> & {
                   totp?: string;
@@ -471,6 +501,17 @@ export function PasswordsScreen() {
                 return (
                   <div
                     key={item.id}
+                    draggable={sortOrder === 'custom'}
+                    onDragStart={() => setDraggedIndex(idx)}
+                    onDragOver={(e) => {
+                      if (sortOrder === 'custom') e.preventDefault();
+                    }}
+                    onDrop={() => {
+                      if (sortOrder === 'custom' && draggedIndex !== null) {
+                        void handleMoveItem(draggedIndex, idx, true);
+                        setDraggedIndex(null);
+                      }
+                    }}
                     onClick={() => {
                       setSelectedItem(item);
                       if (window.innerWidth < 1024) {
@@ -478,31 +519,35 @@ export function PasswordsScreen() {
                       }
                     }}
                     className={cn(
-                      'p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors select-none',
+                      'relative px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors',
                       isSelected
-                        ? 'bg-accent/15 border-l-4 border-l-accent'
-                        : 'hover:bg-moss/70'
+                        ? 'bg-surface-elevated/80'
+                        : 'hover:bg-surface-elevated/40'
                     )}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-moss border border-line text-ink/75">
-                        <Key className="h-4 w-4 text-accent" />
-                      </div>
+                    {isSelected && (
+                      <div aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-accent" />
+                    )}
 
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-ink truncate">{item.title}</span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-moss text-ink/60 border border-line shrink-0">
-                            {itemVault}
-                          </span>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <BrandMonogram title={item.title} size="md" />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[15px] font-semibold text-ink truncate">{item.title}</span>
+                          {activeVaultId === 'all' && (
+                            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-background text-text-secondary border border-border shrink-0">
+                              {itemVault}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-[11px] text-ink/50 truncate">
+                        <p className="text-[13px] text-text-secondary truncate">
                           {payload.username || 'No username'}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       {payload.expiresAt && (() => {
                         const expMs = new Date(payload.expiresAt).getTime();
                         const nowMs = Date.now();
@@ -510,15 +555,15 @@ export function PasswordsScreen() {
                         const daysLeft = Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24));
                         if (isExpired) {
                           return (
-                            <span className="text-[10px] font-mono font-bold text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20">
+                            <span className="text-[11px] font-mono font-bold text-rose-400 bg-rose-500/15 px-2 py-0.5 rounded border border-rose-500/30 tabular-nums">
                               Expired
                             </span>
                           );
                         }
                         if (daysLeft <= 14) {
                           return (
-                            <span className="text-[10px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                              Exp {daysLeft}d
+                            <span className="text-[11px] font-mono font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30 tabular-nums">
+                              {daysLeft}d
                             </span>
                           );
                         }
@@ -526,23 +571,71 @@ export function PasswordsScreen() {
                       })()}
 
                       {(payload.totp || payload.totpSecret) && (
-                        <span className="text-[10px] font-mono font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded border border-accent/20">
+                        <span className="text-[11px] font-mono font-bold text-accent bg-accent/15 px-2 py-0.5 rounded border border-accent/30 tabular-nums">
                           2FA
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleFavorite(item);
-                        }}
-                        className="p-1 text-ink/40 hover:text-warning cursor-pointer"
-                        aria-label="Toggle favorite"
-                      >
-                        <Star
-                          className={cn('h-3.5 w-3.5', item.favorite && 'fill-warning text-warning')}
+
+                      {sortOrder === 'custom' ? (
+                        <ReorderControls
+                          label={item.title}
+                          index={idx}
+                          total={items.length}
+                          onMove={(i, delta) => void handleMoveItem(i, delta)}
                         />
-                      </button>
+                      ) : (
+                        <>
+                          {payload.username && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleCopy(`${item.id}-row-user`, payload.username || '', 'Username');
+                              }}
+                              aria-label={`Copy username for ${item.title}`}
+                              title="Copy username"
+                              className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:text-ink hover:bg-background cursor-pointer"
+                            >
+                              {copiedField === `${item.id}-row-user` ? (
+                                <Check className="h-4 w-4 text-emerald-400" />
+                              ) : (
+                                <User className="h-4 w-4" />
+                              )}
+                            </button>
+                          )}
+                          {payload.password && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleCopy(`${item.id}-row-pass`, payload.password || '', 'Password');
+                              }}
+                              aria-label={`Copy password for ${item.title}`}
+                              title="Copy password"
+                              className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:text-ink hover:bg-background cursor-pointer"
+                            >
+                              {copiedField === `${item.id}-row-pass` ? (
+                                <Check className="h-4 w-4 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-4 w-4" />
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleFavorite(item);
+                            }}
+                            className="h-9 w-9 flex items-center justify-center rounded-lg text-text-muted hover:text-warning hover:bg-background cursor-pointer"
+                            aria-label={`Toggle favorite for ${item.title}`}
+                          >
+                            <Star
+                              className={cn('h-4 w-4', item.favorite && 'fill-warning text-warning')}
+                            />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -551,16 +644,14 @@ export function PasswordsScreen() {
           </div>
         </div>
 
-        {/* RIGHT PANE: Proton Pass Detail Inspector (Desktop View) */}
-        <div className="hidden lg:flex flex-1 flex-col rounded-2xl border border-line bg-card/75 backdrop-blur-md overflow-hidden shadow-xs h-full">
+        {/* RIGHT PANE: Stitch Obsidian Detail Inspector */}
+        <div className="vault-panel hidden lg:flex flex-1 flex-col rounded-2xl overflow-hidden h-full">
           {selectedItem ? (
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6 space-y-5">
               {/* Detail Header */}
-              <div className="flex items-start justify-between gap-4 border-b border-line pb-5">
+              <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
                 <div className="flex items-center gap-4 min-w-0">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-accent/20 to-accent/5 text-accent border border-accent/25 shadow-xs font-bold text-xl">
-                    {selectedItem.title.charAt(0).toUpperCase()}
-                  </div>
+                  <BrandMonogram title={selectedItem.title} size="lg" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-xl font-bold text-ink truncate">{selectedItem.title}</h2>
@@ -816,9 +907,9 @@ export function PasswordsScreen() {
               {/* Credentials Group (Username & Password) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Username / Email Field */}
-                <div className="rounded-xl border border-line bg-card/60 p-3.5 space-y-1.5 shadow-xs">
+                <div className="rounded-xl border border-border bg-background p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-ink/50 flex items-center gap-1.5">
+                    <span className="text-xs font-mono uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
                       <User className="h-3.5 w-3.5" />
                       <span>Username / Email</span>
                     </span>
@@ -826,7 +917,7 @@ export function PasswordsScreen() {
                       <button
                         type="button"
                         onClick={() => handleCopy('user', selectedPayload.username || '', 'Username')}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[13px] font-semibold text-accent hover:underline cursor-pointer"
                       >
                         {copiedField === 'user' ? (
                           <>
@@ -842,15 +933,15 @@ export function PasswordsScreen() {
                       </button>
                     )}
                   </div>
-                  <p className="text-sm font-semibold text-ink select-all break-all">
+                  <p className="text-sm font-mono font-semibold text-ink select-all break-all">
                     {selectedPayload.username || '—'}
                   </p>
                 </div>
 
                 {/* Password Field */}
-                <div className="rounded-xl border border-line bg-card/60 p-3.5 space-y-2 shadow-xs">
+                <div className="rounded-xl border border-border bg-background p-4 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-ink/50 flex items-center gap-1.5">
+                    <span className="text-xs font-mono uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
                       <Lock className="h-3.5 w-3.5" />
                       <span>Password</span>
                     </span>

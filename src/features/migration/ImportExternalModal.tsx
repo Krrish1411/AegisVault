@@ -3,6 +3,7 @@ import { Upload, CheckCircle2 } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Badge } from '@/ui/primitives/Badge';
+import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import {
   importExternalPasswordFile,
   detectExternalFormat,
@@ -166,24 +167,28 @@ export function ImportExternalModal({
                 </div>
               </div>
 
-              <select
-                value={selectedFormat}
-                onChange={(e) => handleFormatChange(e.target.value as ExternalFormat)}
-                className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary"
-              >
-                <option value="bitwarden_json">Bitwarden JSON</option>
-                <option value="bitwarden_csv">Bitwarden CSV</option>
-                <option value="1password_csv">1Password CSV</option>
-                <option value="lastpass_csv">LastPass CSV</option>
-                <option value="dashlane_csv">Dashlane CSV</option>
-                <option value="keepass_csv">KeePass CSV</option>
-                <option value="safari_csv">Apple Safari / iCloud Keychain CSV</option>
-                <option value="proton_csv">Proton Pass CSV</option>
-                <option value="roboform_csv">RoboForm CSV</option>
-                <option value="enpass_csv">Enpass CSV</option>
-                <option value="browser_csv">Chrome / Edge / Firefox CSV</option>
-                <option value="generic_csv">Generic CSV</option>
-              </select>
+              <div className="w-56">
+                <CustomSelect
+                  value={selectedFormat}
+                  onChange={(val) => handleFormatChange(val as ExternalFormat)}
+                  aria-label="Import file format"
+                  searchable
+                  options={[
+                    { value: 'bitwarden_json', label: 'Bitwarden JSON' },
+                    { value: 'bitwarden_csv', label: 'Bitwarden CSV' },
+                    { value: '1password_csv', label: '1Password CSV' },
+                    { value: 'lastpass_csv', label: 'LastPass CSV' },
+                    { value: 'dashlane_csv', label: 'Dashlane CSV' },
+                    { value: 'keepass_csv', label: 'KeePass CSV' },
+                    { value: 'safari_csv', label: 'Apple Safari / iCloud Keychain CSV' },
+                    { value: 'proton_csv', label: 'Proton Pass CSV' },
+                    { value: 'roboform_csv', label: 'RoboForm CSV' },
+                    { value: 'enpass_csv', label: 'Enpass CSV' },
+                    { value: 'browser_csv', label: 'Chrome / Edge / Firefox CSV' },
+                    { value: 'generic_csv', label: 'Generic CSV' },
+                  ]}
+                />
+              </div>
             </div>
 
             <div className="rounded-lg border border-border bg-surface p-3 space-y-2">

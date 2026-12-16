@@ -18,7 +18,6 @@ import {
   Printer,
   AlertTriangle,
   FileText,
-  Database,
   Sparkles,
   Trash2,
   Users,
@@ -30,7 +29,28 @@ import {
   ArrowRight,
   Fingerprint,
   ExternalLink,
+  Palette,
+  Contrast,
+  FileSpreadsheet,
+  MessageSquarePlus,
+  Bell,
+  HelpCircle,
+  RefreshCw,
 } from 'lucide-react';
+import { AccentPickerModal } from '@/ui/navigation/AccentPickerModal';
+import { getPlatformCapabilities } from '@/lib/platform/capabilities';
+import {
+  CURRENT_APP_VERSION,
+  fetchDeveloperNotice,
+  fetchLatestReleaseUpdate,
+  getCachedDeveloperNotice,
+  type DeveloperNoticePayload,
+  type ReleaseUpdateInfo,
+} from '@/lib/updates/githubNoticeService';
+import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
+import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
+import { ExportCsvModal } from '@/features/backup/ExportCsvModal';
+import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
 import { networkGuard } from '@/lib/network/networkGuard';
 import { WebDavSyncProvider } from '@/domain/sync/webdavSyncProvider';
@@ -62,11 +82,12 @@ import {
   formatShortcut,
   type ShortcutAction,
 } from '@/domain/shortcuts/shortcutEngine';
-import { seedActiveVaultWithDemoData } from '@/domain/demo/demoSeeder';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore, type ThemePalette } from '@/state/uiStore';
 import { useSessionStore } from '@/state/sessionStore';
 import type { ThemeMode } from '@/domain/vault/types';
+
+const SHOW_SYNC_UI = false;
 
 export function SettingsScreen() {
   const navigate = useNavigate();
@@ -84,7 +105,26 @@ export function SettingsScreen() {
   const setClipboardClearSeconds = useSessionStore((state) => state.setClipboardClearSeconds);
 
   // Biometric & Autofill state
+  const caps = React.useMemo(() => getPlatformCapabilities(), []);
+  const isDemoMode = useSessionStore((state) => state.isDemoMode);
+  const sessionVaultName = useSessionStore((state) => state.vaultName);
   const [hasBiometric, setHasBiometric] = React.useState(() => appVaultService.hasBiometricUnlock());
+  const [activeSettingsSection, setActiveSettingsSection] = React.useState<
+    'appearance' | 'security' | 'backups' | 'sync' | 'sharing' | 'system'
+  >('security');
+  const [showAccentPicker, setShowAccentPicker] = React.useState(false);
+  const [showCsvExportModal, setShowCsvExportModal] = React.useState(false);
+  const [showTourModal, setShowTourModal] = React.useState(false);
+  const [showNoticeModal, setShowNoticeModal] = React.useState(false);
+  const [noticeModalMode, setNoticeModalMode] = React.useState<'notice' | 'update'>('notice');
+  const [activeNotice, setActiveNotice] = React.useState<DeveloperNoticePayload | null>(() => getCachedDeveloperNotice());
+  const [updateInfo, setUpdateInfo] = React.useState<ReleaseUpdateInfo | null>(null);
+  const [isCheckingUpdates, setIsCheckingUpdates] = React.useState(false);
+  const [primaryVaultNameInput, setPrimaryVaultNameInput] = React.useState(sessionVaultName ?? 'Personal Vault');
+  const [isRenamingPrimary, setIsRenamingPrimary] = React.useState(false);
+  const [stepUpAction, setStepUpAction] = React.useState<'clear' | 'purge' | null>(null);
+  const highContrast = useUiStore((state) => state.highContrast);
+  const customAccentHex = useUiStore((state) => state.customAccentHex);
   const [biometricSupported, setBiometricSupported] = React.useState(false);
   const [autofillEnabled, setAutofillEnabled] = React.useState(false);
   const [autofillSupported, setAutofillSupported] = React.useState(false);
@@ -275,16 +315,46 @@ export function SettingsScreen() {
     <>
       <div className="space-y-8 animate-fade-in w-full">
         {/* Header */}
-        <div className="border-b border-border pb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Settings & Security</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Configure interface appearance, session safety parameters, and manage encrypted backups.
-          </p>
+        <div className="border-b border-border pb-6 space-y-4">
+          <div>
+            <h1 className="text-2xl font-display font-bold tracking-tight text-ink">Settings &amp; Security</h1>
+            <p className="mt-1 text-sm text-text-secondary">
+              Organized controls for Obsidian appearance, session hardening, encrypted backups, sync, and vault data.
+            </p>
+          </div>
+
+          {/* Section Switcher Bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'security', label: 'Security & Auto-Lock' },
+              { id: 'appearance', label: 'Appearance & Contrast' },
+              { id: 'backups', label: 'Recovery & Backups' },
+              ...(SHOW_SYNC_UI ? [{ id: 'sync', label: 'Zero-Knowledge Sync' }] : []),
+              { id: 'sharing', label: 'Sharing & Legacy' },
+              { id: 'system', label: caps.supportsKeyboardShortcuts ? 'Shortcuts, Vault & Info' : 'Vault, Updates & Info' },
+            ].map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSettingsSection(sec.id as typeof activeSettingsSection)}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
+                  activeSettingsSection === sec.id
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'bg-surface border border-border text-text-secondary hover:text-ink'
+                }`}
+              >
+                {sec.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6">
+          {/* SECTION: SECURITY & KEY MANAGEMENT */}
+          {activeSettingsSection === 'security' && (
+          <>
           {/* Master Password & Recovery Card */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Master Password & Key Management</CardTitle>
               <CardDescription className="text-xs">
@@ -323,6 +393,8 @@ export function SettingsScreen() {
               </div>
 
               {/* Pure Biometric Unlock (Fingerprint / Face ID) */}
+              {caps.isAndroidNative && (
+              <>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg border border-border bg-surface-subtle">
                 <div className="flex items-center gap-3">
                   <Fingerprint className="h-5 w-5 text-accent shrink-0" />
@@ -397,11 +469,18 @@ export function SettingsScreen() {
                   </Button>
                 </div>
               </div>
+              </>
+              )}
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: RECOVERY & BACKUPS */}
+          {activeSettingsSection === 'backups' && (
+          <>
           {/* Encrypted Backup & Portability */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Encrypted Portability & Backups</CardTitle>
               <CardDescription className="text-xs">
@@ -475,12 +554,39 @@ export function SettingsScreen() {
                     <span>Import Passwords / CSV</span>
                   </Button>
                 </div>
+
+                {/* Unencrypted CSV Export Card */}
+                <div className="p-4 rounded-lg border border-warning/35 bg-warning/5 space-y-3 flex flex-col justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <FileSpreadsheet className="h-4 w-4 text-warning" />
+                      <span className="text-xs font-semibold text-text-primary">Export Unencrypted CSV</span>
+                    </div>
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      Spreadsheet-ready UTF-8 CSV (requires Master Password confirmation &amp; security warning).
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowCsvExportModal(true)}
+                    className="w-full text-xs gap-1.5 border-warning/40 text-warning hover:bg-warning/10"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Export CSV…</span>
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: APPEARANCE & ACCESSIBILITY */}
+          {activeSettingsSection === 'appearance' && (
+          <>
           {/* Appearance Settings */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Appearance & Theming</CardTitle>
               <CardDescription className="text-xs">
@@ -529,11 +635,32 @@ export function SettingsScreen() {
                 </button>
               </div>
 
-              {/* Theme Palette Chooser */}
-              <div className="pt-3 border-t border-border space-y-2">
-                <label className="text-xs font-semibold text-text-primary">Theme Palette Accent</label>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {/* Theme Palette Chooser + Custom Accent Engine */}
+              <div className="pt-3 border-t border-border space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-ink">Theme Palette &amp; Readability Engine</label>
+                  <div className="flex items-center gap-2">
+                    {highContrast && (
+                      <Badge variant="accent" className="text-xs gap-1">
+                        <Contrast className="h-3 w-3" />
+                        <span>High Contrast Active</span>
+                      </Badge>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setShowAccentPicker(true)}
+                      className="gap-1.5 text-[13px]"
+                    >
+                      <Palette className="h-3.5 w-3.5 text-accent" />
+                      <span>Custom Color Picker…</span>
+                    </Button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   {[
+                    { id: 'cyan', name: 'Luma Cyan', color: '#0ea5e9' },
                     { id: 'proton', name: 'Proton Violet', color: '#6d4aff' },
                     { id: 'indigo', name: 'Linear Indigo', color: '#5865f2' },
                     { id: 'slate', name: 'Titanium Slate', color: '#38bdf8' },
@@ -552,14 +679,14 @@ export function SettingsScreen() {
                             description: `Switched to ${p.name}.`,
                           });
                         }}
-                        className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
+                        className={`flex items-center gap-2 min-h-[42px] px-3 py-2 rounded-xl border text-[13px] font-medium transition-all cursor-pointer ${
                           isSelected
-                            ? 'border-accent bg-accent/10 text-accent font-bold shadow-xs'
-                            : 'border-border bg-surface-subtle text-text-secondary hover:text-text-primary'
+                            ? 'border-accent bg-accent/15 text-accent font-bold shadow-xs'
+                            : 'border-border bg-background/60 text-text-secondary hover:text-ink'
                         }`}
                       >
                         <span
-                          className="h-3 w-3 rounded-full shrink-0 border border-white/20"
+                          className="h-3.5 w-3.5 rounded-full shrink-0 border border-white/20"
                           style={{ backgroundColor: p.color }}
                         />
                         <span className="truncate">{p.name}</span>
@@ -567,12 +694,22 @@ export function SettingsScreen() {
                     );
                   })}
                 </div>
+                {themePalette === 'custom' && (
+                  <p className="text-[13px] text-text-secondary">
+                    Active custom accent: <code className="font-mono text-accent">{customAccentHex}</code> (auto-tuned for readability).
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: SESSION SAFETY & AUTO-LOCK */}
+          {activeSettingsSection === 'security' && (
+          <>
           {/* Session Safety & Inactivity Auto-Lock */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Session Safety & Auto-Lock</CardTitle>
               <CardDescription className="text-xs">
@@ -706,9 +843,14 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: SHARING & LEGACY */}
+          {activeSettingsSection === 'sharing' && (
+          <>
           {/* Family & Peer Encrypted Sharing */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-semibold">Granular Sharing & Family Packages</CardTitle>
@@ -766,9 +908,14 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: ZERO-KNOWLEDGE SYNC */}
+          {SHOW_SYNC_UI && activeSettingsSection === 'sync' && (
+          <>
           {/* Zero-Knowledge BYO Sync */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-semibold">Zero-Knowledge Sync</CardTitle>
@@ -874,9 +1021,14 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* SECTION: SHARING & LEGACY (EMERGENCY ACCESS) */}
+          {activeSettingsSection === 'sharing' && (
+          <>
           {/* Emergency Access & Digital Legacy */}
-          <Card className="border-border bg-surface">
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-semibold">Emergency Access & Digital Legacy</CardTitle>
@@ -948,9 +1100,15 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
 
-          {/* Dynamic Keyboard Shortcuts Management */}
-          <Card className="border-border bg-surface">
+          {/* SECTION: SHORTCUTS, AUDIT & VAULT DATA */}
+          {activeSettingsSection === 'system' && (
+          <>
+          {/* Dynamic Keyboard Shortcuts Management (Desktop & Web only) */}
+          {caps.supportsKeyboardShortcuts && (
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1019,6 +1177,7 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* Security Diagnostics & Information */}
           <Card className="border-border bg-surface">
@@ -1068,53 +1227,175 @@ export function SettingsScreen() {
             </CardContent>
           </Card>
 
-          {/* Demo Dataset & Evaluation Lab */}
-          <Card className="border-border bg-surface">
+          {/* Vault Identity, 3-Step Tour & Developer Contact */}
+          <Card className="vault-panel border-border bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="text-base font-semibold">Evaluation Lab & Demo Dataset</CardTitle>
-                <Badge variant="accent">150+ Records</Badge>
+                <CardTitle className="text-base font-semibold">Vault Name &amp; Guided Tour</CardTitle>
+                <Badge variant="outline">v{CURRENT_APP_VERSION}</Badge>
               </div>
               <CardDescription className="text-xs">
-                Populate your vault with realistic mock records (logins, cards, Indian IDs, bank accounts, UPI, notes, and attachments) to explore the entire UI/UX.
+                Rename your primary vault or replay the 3-step onboarding walkthrough anytime.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-accent/30 bg-accent/5">
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-text-primary flex items-center gap-2">
-                    <Database className="h-4 w-4 text-accent" />
-                    <span>Seed 150+ Realistic Entries & Attachments</span>
-                  </div>
-                  <p className="text-[11px] text-text-secondary leading-relaxed">
-                    Includes Google, GitHub, Netflix, Credit/Debit cards with Luhn numbers, Indian PAN/Aadhaar/Passports, UPI handles, Markdown notes, crypto wallet seeds, and mock encrypted PDFs/PNGs.
-                  </p>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 p-4 rounded-lg border border-border bg-surface-subtle">
+                <div className="flex-1 space-y-1.5">
+                  <label className="text-xs font-semibold text-text-primary">Primary Vault Name</label>
+                  <Input
+                    value={primaryVaultNameInput}
+                    onChange={(e) => setPrimaryVaultNameInput(e.target.value)}
+                    placeholder="Personal Vault"
+                    disabled={isRenamingPrimary}
+                  />
                 </div>
                 <Button
                   size="sm"
-                  variant="default"
+                  variant="outline"
+                  isLoading={isRenamingPrimary}
+                  disabled={!primaryVaultNameInput.trim()}
                   onClick={async () => {
+                    setIsRenamingPrimary(true);
                     try {
-                      const res = await seedActiveVaultWithDemoData();
+                      await appVaultService.renamePrimaryVault(primaryVaultNameInput.trim());
                       addToast({
-                        title: 'Demo Vault Populated',
-                        description: `Loaded ${res.itemCount} realistic records and ${res.attachmentCount} encrypted attachments.`,
+                        title: 'Vault Renamed',
+                        description: `Primary vault renamed to "${primaryVaultNameInput.trim()}".`,
                         variant: 'success',
                       });
                     } catch (err) {
                       addToast({
-                        title: 'Seeding Error',
-                        description: err instanceof Error ? err.message : 'Failed to seed demo data',
+                        title: 'Rename Failed',
+                        description: err instanceof Error ? err.message : 'Could not rename vault.',
                         variant: 'danger',
+                      });
+                    } finally {
+                      setIsRenamingPrimary(false);
+                    }
+                  }}
+                >
+                  Save Vault Name
+                </Button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-border bg-surface-subtle">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-text-primary flex items-center gap-2">
+                    <HelpCircle className="h-4 w-4 text-accent" />
+                    <span>3-Step Product Tour</span>
+                  </div>
+                  <p className="text-xs text-text-secondary">
+                    Reopen the quick walkthrough for vault tabs, Bank Hub linking, and offline encryption backups.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowTourModal(true)}
+                  className="shrink-0 text-xs gap-1.5"
+                >
+                  <Compass className="h-3.5 w-3.5 text-accent" />
+                  <span>Open Tour</span>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Feedback, Bug Reports, Developer Notice & Updates */}
+          <Card className="vault-panel border-border bg-surface">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MessageSquarePlus className="h-5 w-5 text-accent" />
+                  <CardTitle className="text-base font-semibold">Feedback, Bug Reports &amp; Contact</CardTitle>
+                </div>
+                <Badge variant="accent">v{CURRENT_APP_VERSION}</Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Spotted an issue or want a new feature? Reach out directly or check GitHub for developer notices &amp; updates.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="https://github.com/Krrish1411/AegisVault/issues/new"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  <span>Report Bug / Feature Request (GitHub)</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+
+                <a
+                  href="https://www.instagram.com/krrish_1411/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-surface-subtle text-ink text-xs font-semibold hover:border-accent/50 transition-colors"
+                >
+                  <span>Instagram (@krrish_1411)</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const notice = await fetchDeveloperNotice();
+                    if (notice) {
+                      setActiveNotice(notice);
+                      setNoticeModalMode('notice');
+                      setShowNoticeModal(true);
+                    } else if (activeNotice) {
+                      setNoticeModalMode('notice');
+                      setShowNoticeModal(true);
+                    } else {
+                      addToast({
+                        title: 'No Developer Notice',
+                        description: 'Could not fetch developer notice right now (offline or empty).',
+                        variant: 'default',
                       });
                     }
                   }}
-                  className="gap-1.5 shrink-0 text-xs"
+                  className="text-xs gap-1.5"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Load 150 Demo Records</span>
+                  <Bell className="h-3.5 w-3.5 text-accent" />
+                  <span>Developer Notice</span>
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isLoading={isCheckingUpdates}
+                  onClick={async () => {
+                    setIsCheckingUpdates(true);
+                    try {
+                      const update = await fetchLatestReleaseUpdate();
+                      if (update) {
+                        setUpdateInfo(update);
+                        setNoticeModalMode('update');
+                        setShowNoticeModal(true);
+                      } else {
+                        addToast({
+                          title: 'Up to Date',
+                          description: `You are running AegisVault v${CURRENT_APP_VERSION}.`,
+                          variant: 'success',
+                        });
+                      }
+                    } finally {
+                      setIsCheckingUpdates(false);
+                    }
+                  }}
+                  className="text-xs gap-1.5"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-accent" />
+                  <span>Check Updates</span>
                 </Button>
               </div>
+              <p className="text-[11px] text-text-muted">
+                Zero background tracking: AegisVault never sends telemetry or logs. Notices (6h) and release checks (1h) fetch only static public GitHub metadata.
+              </p>
             </CardContent>
           </Card>
 
@@ -1253,19 +1534,24 @@ export function SettingsScreen() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
         </div>
       </div>
+
+      {/* Custom Accent & Auto-Contrast Picker */}
+      <AccentPickerModal open={showAccentPicker} onOpenChange={setShowAccentPicker} />
 
       {/* Clear All Data Confirmation Dialog */}
       <Dialog
         open={showClearDataModal}
         onOpenChange={setShowClearDataModal}
         title="Clear All Vault Data"
-        description="Are you sure you want to delete all stored credentials, cards, and secure notes? Your master password and vault containers will be kept intact so you can start fresh."
+        description="Are you sure you want to delete all stored credentials, cards, and secure notes? Your master password and vault containers will be kept intact."
       >
         <div className="space-y-4 pt-2">
-          <div className="p-3 rounded-lg border border-warning/30 bg-warning/5 text-xs text-warning font-medium">
-            Warning: All items and attachments will be permanently deleted from local storage.
+          <div className="p-3 rounded-lg border border-danger/40 bg-danger/10 text-xs text-danger font-medium leading-relaxed">
+            Irreversible Action (No Undo): All items and attachments will be permanently deleted from local encrypted storage. Master Password verification is required.
           </div>
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button
@@ -1280,28 +1566,12 @@ export function SettingsScreen() {
               variant="danger"
               size="sm"
               isLoading={isClearing}
-              onClick={async () => {
-                setIsClearing(true);
-                try {
-                  const res = await appVaultService.clearAllItems();
-                  addToast({
-                    title: 'Vault Data Cleared',
-                    description: `Successfully deleted ${res.deletedCount} items and mock attachments.`,
-                    variant: 'default',
-                  });
-                  setShowClearDataModal(false);
-                } catch (err) {
-                  addToast({
-                    title: 'Clear Failed',
-                    description: err instanceof Error ? err.message : 'Unknown error',
-                    variant: 'danger',
-                  });
-                } finally {
-                  setIsClearing(false);
-                }
+              onClick={() => {
+                setShowClearDataModal(false);
+                setStepUpAction('clear');
               }}
             >
-              Clear All Data
+              Verify Password &amp; Clear Data
             </Button>
           </div>
         </div>
@@ -1312,11 +1582,11 @@ export function SettingsScreen() {
         open={showPurgeVaultModal}
         onOpenChange={setShowPurgeVaultModal}
         title="Permanently Delete Entire Vault"
-        description="This will irreversibly destroy your entire encrypted vault, all keys, and settings. Type 'DELETE' to confirm."
+        description="This will irreversibly destroy your entire encrypted vault, all keys, and settings. Type 'DELETE' and verify your Master Password to confirm."
       >
         <div className="space-y-4 pt-2">
-          <div className="p-3 rounded-lg border border-danger/30 bg-danger/5 text-xs text-danger font-medium">
-            Caution: After this action, you will be locked out and returned to the initial Welcome screen. All encrypted data will be wiped.
+          <div className="p-3 rounded-lg border border-danger/40 bg-danger/10 text-xs text-danger font-medium leading-relaxed">
+            Irreversible Action (No Undo): You will be locked out and returned to the Welcome screen. All encrypted data will be permanently wiped.
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-text-primary">Type DELETE to confirm</label>
@@ -1341,28 +1611,12 @@ export function SettingsScreen() {
               size="sm"
               disabled={purgeConfirmText !== 'DELETE' || isPurging}
               isLoading={isPurging}
-              onClick={async () => {
-                setIsPurging(true);
-                try {
-                  await appVaultService.purgeEntireVault();
-                  addToast({
-                    title: 'Vault Purged',
-                    description: 'Entire vault database permanently destroyed.',
-                    variant: 'default',
-                  });
-                  setShowPurgeVaultModal(false);
-                  navigate('/welcome');
-                } catch (err) {
-                  addToast({
-                    title: 'Purge Failed',
-                    description: err instanceof Error ? err.message : 'Unknown error',
-                    variant: 'danger',
-                  });
-                  setIsPurging(false);
-                }
+              onClick={() => {
+                setShowPurgeVaultModal(false);
+                setStepUpAction('purge');
               }}
             >
-              Purge Entire Vault
+              Verify Password &amp; Destroy Vault
             </Button>
           </div>
         </div>
@@ -1514,6 +1768,60 @@ export function SettingsScreen() {
           </div>
         </div>
       </Dialog>
+
+      {/* Export Unencrypted CSV Modal */}
+      <ExportCsvModal open={showCsvExportModal} onOpenChange={setShowCsvExportModal} />
+
+      {/* 3-Step Product Tour Modal */}
+      <OnboardingTourModal open={showTourModal} onOpenChange={setShowTourModal} isDemoMode={isDemoMode} />
+
+      {/* Developer Notice / Update Modal */}
+      <DeveloperNoticeModal
+        open={showNoticeModal}
+        onOpenChange={setShowNoticeModal}
+        mode={noticeModalMode}
+        notice={activeNotice ?? undefined}
+        updateInfo={updateInfo}
+        onAcknowledge={() => {}}
+      />
+
+      {/* Master Password Step-Up Verification for Clear / Destroy Vault */}
+      <StepUpAuthModal
+        open={stepUpAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setStepUpAction(null);
+        }}
+        actionLabel={stepUpAction === 'purge' ? 'permanently destroy entire vault' : 'clear all vault records'}
+        onVerified={async () => {
+          if (stepUpAction === 'clear') {
+            setIsClearing(true);
+            try {
+              const res = await appVaultService.clearAllItems();
+              addToast({
+                title: 'Vault Data Cleared',
+                description: `Successfully deleted ${res.deletedCount} items.`,
+                variant: 'default',
+              });
+            } finally {
+              setIsClearing(false);
+            }
+          } else if (stepUpAction === 'purge') {
+            setIsPurging(true);
+            try {
+              await appVaultService.purgeEntireVault();
+              addToast({
+                title: 'Vault Purged',
+                description: 'All local encrypted data has been permanently removed.',
+                variant: 'default',
+              });
+              navigate('/');
+            } finally {
+              setIsPurging(false);
+            }
+          }
+          setStepUpAction(null);
+        }}
+      />
     </>
   );
 }

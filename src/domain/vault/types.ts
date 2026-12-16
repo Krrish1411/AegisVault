@@ -96,6 +96,8 @@ export interface CardPayload {
   readonly cvv?: string;
   readonly pin?: string;
   readonly cardType?: 'visa' | 'mastercard' | 'amex' | 'rupay' | 'discover' | 'other';
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly billingAddress?: string;
   readonly notes?: string;
 }
@@ -139,6 +141,8 @@ export interface BankLoginPayload {
   readonly username?: string;
   readonly password?: string;
   readonly transactionPassword?: string;
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly securityQuestions?: readonly { question: string; answer: string }[];
   readonly notes?: string;
 }
@@ -148,6 +152,8 @@ export interface BankProfilePayload {
   readonly userId?: string;
   readonly profilePassword?: string;
   readonly transactionPin?: string;
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly notes?: string;
 }
 
@@ -155,6 +161,8 @@ export interface UpiPayload {
   readonly upiId?: string;
   readonly registeredPhone?: string;
   readonly linkedBank?: string;
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly upiPin?: string;
   readonly notes?: string;
 }
@@ -163,6 +171,8 @@ export interface UpiPinPayload {
   readonly upiId?: string;
   readonly upiPin?: string;
   readonly linkedAccount?: string;
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly notes?: string;
 }
 
@@ -171,6 +181,8 @@ export interface AtmPinPayload {
   readonly bankName?: string;
   readonly pin?: string;
   readonly last4Digits?: string;
+  readonly linkedBankAccountId?: string;
+  readonly linkedBankAccountTitle?: string;
   readonly notes?: string;
 }
 
@@ -386,6 +398,7 @@ export interface VaultItemEnvelope<TPayload = Record<string, unknown>> {
   readonly attachmentIds?: readonly AttachmentId[] | undefined;
   readonly linkedItemIds?: readonly string[] | undefined;
   readonly expiresAt?: string | undefined;
+  readonly sortOrder?: number | undefined;
 }
 
 export interface EmergencyContact {

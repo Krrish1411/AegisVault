@@ -31,6 +31,7 @@ import { Input } from '@/ui/primitives/Input';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Badge } from '@/ui/primitives/Badge';
 import { EmptyState } from '@/ui/primitives/EmptyState';
+import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
 import type {
@@ -1036,23 +1037,20 @@ export function NotesScreen() {
           </div>
 
           {/* Folder Assignment */}
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
-              <Folder className="h-3.5 w-3.5 text-accent" />
-              <span>Assign to Folder</span>
-            </label>
-            <select
+          <div className="space-y-1.5">
+            <CustomSelect
+              label="Assign to Folder"
               value={noteFolderId}
-              onChange={(e) => setNoteFolderId(e.target.value)}
-              className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-            >
-              <option value="">No Folder (Unorganized)</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  📁 {f.name}
-                </option>
-              ))}
-            </select>
+              onChange={setNoteFolderId}
+              options={[
+                { value: '', label: 'No Folder (Unorganized)' },
+                ...folders.map((f) => ({
+                  value: f.id,
+                  label: f.name,
+                  icon: <Folder className="h-3.5 w-3.5 text-accent" />,
+                })),
+              ]}
+            />
           </div>
 
           {/* 2-Way Linked Items Section */}

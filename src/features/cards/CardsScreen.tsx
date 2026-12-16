@@ -1,246 +1,345 @@
 import * as React from 'react';
-import { CreditCard, Plus, Search, Star, Filter, ChevronRight } from 'lucide-react';
+import { CreditCard, Plus, Search, Star } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
-import { ListRow } from '@/ui/primitives/ListRow';
-import { EmptyState } from '@/ui/primitives/EmptyState';
 import { Badge } from '@/ui/primitives/Badge';
+import { Dialog } from '@/ui/primitives/Dialog';
+import { BrandMonogram } from '@/ui/components/BrandMonogram';
+import { ReorderControls } from '@/ui/components/ReorderControls';
 import { AddEditItemModal } from '@/features/items/AddEditItemModal';
 import { ItemDetailSheet } from '@/features/items/ItemDetailSheet';
+import { ObsidianItemInspector } from '@/features/items/ObsidianItemInspector';
 import { detectCardIssuer, maskCardNumber } from '@/domain/cards/cardHelpers';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { inMemorySearchIndex } from '@/domain/organization/searchIndex';
 import { useUiStore } from '@/state/uiStore';
+import { cn } from '@/lib/utils';
 import type { VaultItemEnvelope, CardPayload } from '@/domain/vault/types';
 
 export function CardsScreen() {
   const vaultRevision = useUiStore((state) => state.vaultRevision);
+  const addToast = useUiStore((state) => state.addToast);
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
+  const [allVaultItems, setAllVaultItems] = React.useState<VaultItemEnvelope[]>([]);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [filterType, setFilterType] = React.useState<'all' | 'credit_card' | 'debit_card'>('all');
   const [filterFavoritesOnly, setFilterFavoritesOnly] = React.useState(false);
+  const [reorderMode, setReorderMode] = React.useState(false);
 
-  const [selectedItem, setSelectedItem] = React.useState<VaultItemEnvelope | null>(null);
-  const [showDetail, setShowDetail] = React.useState(false);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [showMobileDetail, setShowMobileDetail] = React.useState(false);
   const [showAddEdit, setShowAddEdit] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<VaultItemEnvelope | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<VaultItemEnvelope | null>(null);
 
   const refreshCards = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
-    if (domain) {
-      const results = inMemorySearchIndex.search({
-        query: searchQuery,
-      }).filter((i) => {
-        if (i.archived) return false;
-        if (filterFavoritesOnly && !i.favorite) return false;
-        if (filterType === 'all') return i.type === 'credit_card' || i.type === 'debit_card';
-        return i.type === filterType;
-      });
+    if (!domain) return;
+    setAllVaultItems(domain.items.filter((i) => !i.archived));
+    const results = inMemorySearchIndex.search({ query: searchQuery }).filter((i) => {
+      if (i.archived) return false;
+      if (filterFavoritesOnly && !i.favorite) return false;
+      if (filterType === 'all') return i.type === 'credit_card' || i.type === 'debit_card';
+      return i.type === filterType;
+    });
 
-      // Float favorites to top
-      results.sort((a, b) => {
-        if (Boolean(a.favorite) !== Boolean(b.favorite)) {
-          return a.favorite ? -1 : 1;
-        }
-        return a.title.localeCompare(b.title);
-      });
+    results.sort((a, b) => {
+      if (reorderMode || typeof a.sortOrder === 'number' || typeof b.sortOrder === 'number') {
+        const ao = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+        const bo = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+        if (ao !== bo) return ao - bo;
+      }
+      if (Boolean(a.favorite) !== Boolean(b.favorite)) {
+        return a.favorite ? -1 : 1;
+      }
+      return a.title.localeCompare(b.title);
+    });
 
-      setItems(results);
-    }
-  }, [searchQuery, filterType, filterFavoritesOnly]);
+    setItems(results);
+    setSelectedId((prev) => {
+      if (prev && results.some((i) => i.id === prev)) return prev;
+      return results[0]?.id ?? null;
+    });
+  }, [searchQuery, filterType, filterFavoritesOnly, reorderMode]);
 
   React.useEffect(() => {
     refreshCards();
   }, [refreshCards, vaultRevision]);
 
-  const handleAddNew = () => {
-    setEditingItem(null);
-    setShowAddEdit(true);
+  const selectedItem = React.useMemo(
+    () => items.find((i) => i.id === selectedId) ?? items[0] ?? null,
+    [items, selectedId]
+  );
+
+  const handleMoveCard = async (idx: number, delta: -1 | 1) => {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= items.length) return;
+    const copy = [...items];
+    const [moved] = copy.splice(idx, 1);
+    if (!moved) return;
+    copy.splice(nextIdx, 0, moved);
+    setItems(copy);
+    await appVaultService.reorderItems(copy.map((i) => i.id));
   };
 
-  const handleEdit = (item: VaultItemEnvelope) => {
-    setEditingItem(item);
-    setShowAddEdit(true);
+  const handleToggleFavorite = async (itemId: string) => {
+    await appVaultService.toggleFavoriteItem(itemId);
+    refreshCards();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    await appVaultService.deleteItem(deleteTarget.id);
+    addToast({
+      title: 'Card Deleted',
+      description: `${deleteTarget.title} removed from vault.`,
+      variant: 'default',
+    });
+    setDeleteTarget(null);
+    refreshCards();
   };
 
   return (
-    <div className="space-y-6 animate-fade-in w-full">
+    <div className="flex flex-col h-[calc(100dvh-7.5rem)] min-h-[540px] gap-4 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Payment & Credit Cards</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Credit cards, debit cards, CVVs, and expiry records with secure masked display.
+          <h1 className="text-2xl font-display font-bold tracking-tight text-ink flex items-center gap-2.5">
+            <CreditCard className="h-6 w-6 text-accent" />
+            <span>Payment &amp; Credit Cards</span>
+          </h1>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Credit cards, debit cards, CVVs, and expiry records with zero plaintext persistence.
           </p>
         </div>
 
-        <Button onClick={handleAddNew} className="gap-2 shrink-0">
+        <Button
+          onClick={() => {
+            setEditingItem(null);
+            setShowAddEdit(true);
+          }}
+          className="gap-2 shrink-0"
+        >
           <Plus className="h-4 w-4" />
           <span>Add Card</span>
         </Button>
       </div>
 
-      {/* Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-text-muted" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search cards by name or cardholder..."
-            className="pl-9 h-10"
-          />
+      {/* Master-Detail Split View */}
+      <div className="flex-1 min-h-0 flex gap-4">
+        {/* LEFT PANE: Cards List */}
+        <div className="vault-panel w-full lg:w-[390px] xl:w-[420px] shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
+          <div className="p-3.5 border-b border-border space-y-2.5 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search cards by name or cardholder…"
+                className="pl-10 h-10 text-sm bg-background border-border"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'All Cards'],
+                  ['credit_card', 'Credit'],
+                  ['debit_card', 'Debit'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterType(key)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                    filterType === key
+                      ? 'bg-accent text-white'
+                      : 'bg-background text-text-secondary hover:text-ink border border-border'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setFilterFavoritesOnly((v) => !v)}
+                className={cn(
+                  'px-2 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer',
+                  filterFavoritesOnly
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-background text-text-secondary hover:text-ink border border-border'
+                )}
+              >
+                <Star className="h-3 w-3" />
+                <span>Fav</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReorderMode((v) => !v)}
+                className={cn(
+                  'px-2 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ml-auto',
+                  reorderMode
+                    ? 'bg-accent/20 text-accent border border-accent/40'
+                    : 'bg-background text-text-secondary hover:text-ink border border-border'
+                )}
+              >
+                {reorderMode ? 'Done' : 'Reorder'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border">
+            {items.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5">
+                <CreditCard className="h-8 w-8 mx-auto text-text-muted" />
+                <p className="text-sm font-semibold text-ink">No payment cards stored</p>
+                <p className="text-[13px] text-text-secondary">
+                  {searchQuery ? 'Clear filters to view your cards.' : 'Add a credit or debit card to keep card details handy offline.'}
+                </p>
+              </div>
+            ) : (
+              items.map((item, idx) => {
+                const payload = item.payload as Partial<CardPayload>;
+                const issuer = detectCardIssuer(payload.cardNumber ?? '');
+                const isSelected = selectedItem?.id === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      if (window.innerWidth < 1024) setShowMobileDetail(true);
+                    }}
+                    className={cn(
+                      'relative px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors',
+                      isSelected ? 'bg-surface-elevated/80' : 'hover:bg-surface-elevated/40'
+                    )}
+                  >
+                    {isSelected && (
+                      <div aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-accent" />
+                    )}
+
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <BrandMonogram
+                        title={item.title}
+                        badgeText={issuer.slice(0, 2).toUpperCase()}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[15px] font-semibold text-ink truncate">{item.title}</div>
+                        <div className="text-[13px] text-text-secondary truncate flex items-center gap-2 font-mono tabular-nums">
+                          <span>{maskCardNumber(payload.cardNumber ?? '')}</span>
+                          {payload.expiryMonth && payload.expiryYear && (
+                            <span className="text-xs text-text-muted">
+                              {payload.expiryMonth}/{payload.expiryYear}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Badge variant="outline" className="text-[11px] font-mono uppercase">
+                        {issuer}
+                      </Badge>
+                      {reorderMode ? (
+                        <ReorderControls
+                          label={item.title}
+                          index={idx}
+                          total={items.length}
+                          onMove={(i, delta) => void handleMoveCard(i, delta)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleFavorite(item.id);
+                          }}
+                          className="h-9 w-9 flex items-center justify-center rounded-lg text-text-muted hover:text-warning hover:bg-background cursor-pointer"
+                          aria-label={`Toggle favorite for ${item.title}`}
+                        >
+                          <Star className={cn('h-4 w-4', item.favorite && 'fill-warning text-warning')} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
-          <Button
-            size="sm"
-            variant={filterType === 'all' ? 'default' : 'ghost'}
-            onClick={() => setFilterType('all')}
-            className="h-8 text-xs"
-          >
-            All Cards
-          </Button>
-          <Button
-            size="sm"
-            variant={filterType === 'credit_card' ? 'default' : 'ghost'}
-            onClick={() => setFilterType('credit_card')}
-            className="h-8 text-xs"
-          >
-            Credit
-          </Button>
-          <Button
-            size="sm"
-            variant={filterType === 'debit_card' ? 'default' : 'ghost'}
-            onClick={() => setFilterType('debit_card')}
-            className="h-8 text-xs"
-          >
-            Debit
-          </Button>
-
-          <Button
-            size="sm"
-            variant={filterFavoritesOnly ? 'default' : 'ghost'}
-            onClick={() => setFilterFavoritesOnly(!filterFavoritesOnly)}
-            className={`h-8 text-xs gap-1.5 ${filterFavoritesOnly ? 'bg-amber-500 text-white hover:bg-amber-600' : 'text-text-secondary'}`}
-          >
-            <Star className={`h-3.5 w-3.5 ${filterFavoritesOnly ? 'fill-current text-white' : 'text-amber-500'}`} />
-            <span>Favorites</span>
-          </Button>
+        {/* RIGHT PANE: Obsidian Detail Inspector */}
+        <div className="vault-panel hidden lg:flex flex-1 flex-col rounded-2xl overflow-hidden h-full">
+          {selectedItem ? (
+            <ObsidianItemInspector
+              item={selectedItem}
+              badgeText={detectCardIssuer((selectedItem.payload as Partial<CardPayload>).cardNumber ?? '').slice(0, 4).toUpperCase()}
+              allItems={allVaultItems}
+              onToggleFavorite={(id) => void handleToggleFavorite(id)}
+              onEdit={(item) => {
+                setEditingItem(item);
+                setShowAddEdit(true);
+              }}
+              onDelete={setDeleteTarget}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <CreditCard className="h-10 w-10 text-text-muted" />
+              <p className="text-sm font-semibold text-ink">Select a card to inspect</p>
+              <p className="text-xs text-text-secondary max-w-sm">
+                Reveal full card numbers, CVVs, expiry dates, and linked bank accounts cleanly.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* List / Empty State */}
-      {items.length === 0 ? (
-        !searchQuery && filterType === 'all' ? (
-          <EmptyState
-            icon={<CreditCard className="h-6 w-6 text-accent" />}
-            title="No payment cards added"
-            description="Store credit and debit card information with zero plaintext persistence."
-            primaryAction={
-              <Button onClick={handleAddNew} className="gap-2">
-                <Plus className="h-4 w-4" />
-                <span>Add payment card</span>
-              </Button>
-            }
-          />
-        ) : (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center text-text-muted">
-            <Filter className="h-6 w-6 mx-auto mb-2 text-text-muted opacity-60" />
-            <p className="text-sm">No payment cards match your search query.</p>
-          </div>
-        )
-      ) : (
-        <div className="space-y-2.5">
-          {items.map((item) => {
-            const payload = item.payload as Partial<CardPayload>;
-            const issuer = detectCardIssuer(payload.cardNumber ?? '');
-
-            return (
-              <ListRow
-                key={item.id}
-                icon={<CreditCard className="h-5 w-5" />}
-                title={item.title}
-                subtitle={
-                  <span className="flex items-center gap-3 text-xs text-text-secondary">
-                    <span className="font-mono font-medium">
-                      {maskCardNumber(payload.cardNumber ?? '')}
-                    </span>
-                    {payload.expiryMonth && payload.expiryYear && (
-                      <span className="font-mono text-[11px] text-text-muted">
-                        Exp: {payload.expiryMonth}/{payload.expiryYear}
-                      </span>
-                    )}
-                    {payload.cardholderName && (
-                      <span className="text-[11px] text-text-muted truncate">
-                        {payload.cardholderName}
-                      </span>
-                    )}
-                  </span>
-                }
-                badges={
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="outline" className="font-mono uppercase text-[10px]">
-                      {issuer}
-                    </Badge>
-                    {item.favorite && (
-                      <Badge variant="accent" className="h-5 px-1.5 text-[10px]">
-                        <Star className="h-2.5 w-2.5 fill-current mr-0.5" />
-                        Fav
-                      </Badge>
-                    )}
-                  </div>
-                }
-                trailing={
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await appVaultService.toggleFavoriteItem(item.id);
-                        refreshCards();
-                      }}
-                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                        item.favorite
-                          ? 'text-amber-500 hover:text-amber-600 bg-amber-500/10'
-                          : 'text-text-muted hover:text-amber-500 hover:bg-surface-subtle'
-                      }`}
-                      title={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                      aria-label={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                    >
-                      <Star className={`h-4 w-4 ${item.favorite ? 'fill-current' : ''}`} />
-                    </button>
-                    <ChevronRight className="h-4 w-4 text-text-muted" />
-                  </div>
-                }
-                onClick={() => {
-                  setSelectedItem(item);
-                  setShowDetail(true);
-                }}
-              />
-            );
-          })}
-        </div>
-      )}
+      {/* Mobile Detail Sheet */}
+      <ItemDetailSheet
+        item={selectedItem}
+        open={showMobileDetail}
+        onOpenChange={setShowMobileDetail}
+        onEdit={(item) => {
+          setEditingItem(item);
+          setShowAddEdit(true);
+        }}
+        onDeleted={refreshCards}
+        onItemUpdated={refreshCards}
+      />
 
       {/* Add / Edit Card Modal */}
       <AddEditItemModal
         open={showAddEdit}
-        onOpenChange={setShowAddEdit}
+        onOpenChange={(open) => {
+          setShowAddEdit(open);
+          if (!open) setEditingItem(null);
+        }}
         defaultType="credit_card"
         editingItem={editingItem}
         onSaved={refreshCards}
       />
 
-      {/* Card Detail Sheet */}
-      <ItemDetailSheet
-        item={selectedItem}
-        open={showDetail}
-        onOpenChange={setShowDetail}
-        onEdit={handleEdit}
-        onDeleted={refreshCards}
-        onItemUpdated={refreshCards}
-      />
+      {/* Delete Confirmation */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete Card?"
+        description={`Permanently delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        size="sm"
+      >
+        <div className="flex justify-end gap-2 pt-3">
+          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => void handleConfirmDelete()}>
+            Delete Permanently
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -2,14 +2,15 @@
 
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.0.0` release-ready).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 56/56 files (228/228 tests) passing | `build` passes (`index` entry **228.63 kB**, `dist/sw.js` 2.1 KB) | `extension` Chrome MV3 & Firefox MV2 builds (`1.41 MB` each).
-- **v1.0.0 Hotfixes & 70/30 Obsidian UI Completed**:
-  - Hotfixes: `WebClipboardPort` realm-safe `sodium.from_string`, legacy `timeCost: 2` BIP-39 recovery fallback + `kdf` persistence, Android `enc_v2:` `bindAutofillAuthKey` + `syncNativeAutofillIndex` wiring, Tauri `keyring` OS backends + `createDefaultVaultRepository()` + `desktop-build.yml` `build_windows` gate.
-  - 70/30 Obsidian UI + Extension Alignment: `#090D16` canvas, `.vault-panel` milled glass (`#111827`, `1px solid #1E293B`, `inset 0 1px 0 rgba(255,255,255,0.06)`), zero 24px dot-grid, `VaultMotion.tsx` (`RevealBlock`, `ScrollProgressBar`), `BuyMeCoffeeButton.tsx`, redesigned `WelcomeScreen`, `AppShell` (3 grouped nav sections, no duplicate Settings icon), `UnlockScreen`, `DashboardScreen` (open 4-col hairline metric strip, deterministic brand monograms, color-shifting TOTP rings), and `extension/` (`popup/style.css`, `popup/App.tsx`, `content.ts`) aligned to Obsidian tokens.
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 62/62 files passing | `build` passes (`index` entry **278.71 kB**, `dist/sw.js` 2.1 KB) | `extension` Chrome MV3 & Firefox MV2 builds (`1.41 MB` each).
+- **Pre-Release Polish, Demo Vault, Bank Hub & Developer Notice Completed**:
+  - **Offline Purity & Passwordless Demo Vault**: Removed Online Breach Check UI (`api.pwnedpasswords.com`) from `SecurityCenterScreen`; added RAM-only passwordless `Explore Demo Vault (No Password)` on `WelcomeScreen` (`AppVaultService.enterDemoVault()`); removed `Load 150 Demo Records` from user-created vault Settings.
+  - **Visible Optional Fields, Dashboard `+ Add Item` & Bank Hub**: Promoted 2FA TOTP, Expiry/CVV, and IFSC to main forms of `AddEditPasswordModal`/`AddEditItemModal`; upgraded Dashboard `+ Add Login` to comprehensive `+ Add Item` (excluding `secure_note`); added Bank Account Hub quick-add sub-record buttons (`+ NetBanking`, `+ Card`, `+ UPI`, `+ ATM PIN`) and upgraded `BankingScreen`, `CardsScreen`, and `IdentityScreen` to two-pane Obsidian Master-Detail (`ObsidianItemInspector`).
+  - **CSV Export, Platform Gating, Vault Rename & Notices/Updates**: Added UTF-8 BOM `.csv` export (`csvExport.ts` + `ExportCsvModal` with security warning & `StepUpAuthModal`), vault rename (`VaultSwitcher` + Settings), Step-Up Master Password gate on Clear/Delete Vault, Plain English + Technical KDF specs in `VaultUpgradeModal`, `getPlatformCapabilities()` gating (hiding shortcuts on Android & Android biometrics/autofill on Web/Desktop), removed `All Sections` & hid Sync UI (`SHOW_SYNC_UI = false`), added 3-step `OnboardingTourModal`, 6h `public/dev-notice.json` + 1h GitHub release checker (`githubNoticeService.ts` + `DeveloperNoticeModal` in notice & update modes), and `@krrish_1411` + GitHub Issues contact card in Settings.
 
 ## Known Security & Bug Debt (Audited Pass #1 & #2)
 - **Critical Security**: None outstanding in Phases 0–2 (Android APK compilation pending GitHub Actions CI).
-- **Bugs & UX Debt**: Unused `ImportExternalModal` state in `AppShell.tsx`, stale `e2e/app.spec.ts`, stale `PROGRESS.md`.
+- **Bugs & UX Debt**: `FolderManagerModal.tsx` still uses native `window.confirm` for folder delete; stale `e2e/app.spec.ts` and `PROGRESS.md`. (`importModalOpen` dead state in `AppShell.tsx`, all native `<select>` tags, and cursor/backspace issues resolved.)
 
 ## 6-Phase v1.0 Release Roadmap
 - **Phase 0 (Cleanup & Hygiene)** `[DONE]`: Deleted dead `kdf.ts`, fixed `App.tsx` effect deps, replaced all 21 `Math.random()` IDs with `generateSecureId`, removed `v1SigningEnabled` & stale DuckDuckGo release notes.

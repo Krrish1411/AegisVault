@@ -1,14 +1,17 @@
 import * as React from 'react';
-import { Palette, Sun, Moon, Check } from 'lucide-react';
+import { Palette, Sun, Moon, Check, Sparkles } from 'lucide-react';
 import { useUiStore, type ThemePalette } from '@/state/uiStore';
+import { AccentPickerModal } from '@/ui/navigation/AccentPickerModal';
 import { cn } from '@/lib/utils';
 
 export function ThemeSelector() {
   const [open, setOpen] = React.useState(false);
+  const [accentPickerOpen, setAccentPickerOpen] = React.useState(false);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
   const themePalette = useUiStore((s) => s.themePalette);
   const setThemePalette = useUiStore((s) => s.setThemePalette);
+  const customAccentHex = useUiStore((s) => s.customAccentHex);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
 
@@ -54,13 +57,13 @@ export function ThemeSelector() {
           aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
           className="flex h-9 w-9 items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
         >
-          {theme === 'dark' ? <Sun className="h-4 w-4 text-mari-400" /> : <Moon className="h-4 w-4" />}
+          {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
         </button>
       </div>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-2xl border border-line bg-card p-1.5 shadow-modal backdrop-blur-md anim-pop">
-          <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-ink/45 font-mono">
+        <div className="vault-panel absolute right-0 top-full mt-1.5 z-50 w-60 rounded-2xl p-1.5 shadow-modal anim-pop">
+          <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary font-mono">
             Theme Palettes
           </div>
           <div className="space-y-0.5">
@@ -88,7 +91,7 @@ export function ThemeSelector() {
                     />
                     <div>
                       <div className="font-semibold">{p.name}</div>
-                      <div className="text-[10px] text-ink/45">{p.desc}</div>
+                      <div className="text-[11px] text-text-secondary">{p.desc}</div>
                     </div>
                   </div>
                   {isSelected && <Check className="h-3.5 w-3.5 text-accent shrink-0" />}
@@ -96,8 +99,35 @@ export function ThemeSelector() {
               );
             })}
           </div>
+
+          <div className="mt-1.5 pt-1.5 border-t border-border">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setAccentPickerOpen(true);
+              }}
+              className={cn(
+                'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all text-left cursor-pointer',
+                themePalette === 'custom'
+                  ? 'bg-accent/15 text-accent font-semibold border border-accent/30'
+                  : 'text-ink hover:bg-moss'
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="h-3 w-3 rounded-full shrink-0 border border-white/25"
+                  style={{ backgroundColor: customAccentHex }}
+                />
+                <span>Custom Accent &amp; Contrast…</span>
+              </div>
+              <Sparkles className="h-3.5 w-3.5 text-accent shrink-0" />
+            </button>
+          </div>
         </div>
       )}
+
+      <AccentPickerModal open={accentPickerOpen} onOpenChange={setAccentPickerOpen} />
     </div>
   );
 }

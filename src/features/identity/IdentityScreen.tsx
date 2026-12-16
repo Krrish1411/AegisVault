@@ -1,34 +1,38 @@
 import * as React from 'react';
-import { UserCheck, Plus, Search, Star, Filter, ChevronRight, MapPin, Sparkles, Copy, Check } from 'lucide-react';
+import { UserCheck, Plus, Search, Star, Sparkles } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
-import { ListRow } from '@/ui/primitives/ListRow';
-import { EmptyState } from '@/ui/primitives/EmptyState';
 import { Badge } from '@/ui/primitives/Badge';
+import { Dialog } from '@/ui/primitives/Dialog';
+import { BrandMonogram } from '@/ui/components/BrandMonogram';
 import { AddEditItemModal } from '@/features/items/AddEditItemModal';
 import { ItemDetailSheet } from '@/features/items/ItemDetailSheet';
-import { maskAadhaar } from '@/domain/cards/cardHelpers';
+import { ObsidianItemInspector } from '@/features/items/ObsidianItemInspector';
 import { generateBurnerPersona, formatAddress } from '@/domain/generator/burnerPersonaGenerator';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { inMemorySearchIndex } from '@/domain/organization/searchIndex';
 import { useUiStore } from '@/state/uiStore';
 import { generateSecureId } from '@/lib/security/ids';
-import type { VaultItemEnvelope, AddressPayload } from '@/domain/vault/types';
+import { cn } from '@/lib/utils';
+import type { VaultItemEnvelope } from '@/domain/vault/types';
 
 export function IdentityScreen() {
   const vaultRevision = useUiStore((state) => state.vaultRevision);
   const addToast = useUiStore((state) => state.addToast);
+  const activeVaultId = useUiStore((state) => state.activeVaultId);
+
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
+  const [allVaultItems, setAllVaultItems] = React.useState<VaultItemEnvelope[]>([]);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [categoryFilter, setCategoryFilter] = React.useState<'all' | 'address' | 'indian' | 'travel' | 'insurance'>('all');
   const [filterFavoritesOnly, setFilterFavoritesOnly] = React.useState(false);
-  const [copiedId, setCopiedId] = React.useState<string | null>(null);
 
-  const [selectedItem, setSelectedItem] = React.useState<VaultItemEnvelope | null>(null);
-  const [showDetail, setShowDetail] = React.useState(false);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [showMobileDetail, setShowMobileDetail] = React.useState(false);
   const [showAddEdit, setShowAddEdit] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<VaultItemEnvelope | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<VaultItemEnvelope | null>(null);
 
   const identityTypes = React.useMemo(
     () =>
@@ -49,56 +53,42 @@ export function IdentityScreen() {
 
   const refreshIdentity = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
-    if (domain) {
-      const results = inMemorySearchIndex.search({
-        query: searchQuery,
-      }).filter((i) => {
-        if (i.archived) return false;
-        if (filterFavoritesOnly && !i.favorite) return false;
-        if (!identityTypes.has(i.type)) return false;
+    if (!domain) return;
+    setAllVaultItems(domain.items.filter((i) => !i.archived));
+    const results = inMemorySearchIndex.search({ query: searchQuery }).filter((i) => {
+      if (i.archived) return false;
+      if (filterFavoritesOnly && !i.favorite) return false;
+      if (!identityTypes.has(i.type)) return false;
 
-        if (categoryFilter === 'address') {
-          return i.type === 'address' || i.type === 'identity';
-        }
-        if (categoryFilter === 'indian') {
-          return i.type === 'pan' || i.type === 'aadhaar' || i.type === 'voter_id';
-        }
-        if (categoryFilter === 'travel') {
-          return i.type === 'passport' || i.type === 'driving_license';
-        }
-        if (categoryFilter === 'insurance') {
-          return i.type === 'insurance' || i.type === 'emergency_contact';
-        }
-        return true;
-      });
+      if (categoryFilter === 'address') return i.type === 'address' || i.type === 'identity';
+      if (categoryFilter === 'indian') return i.type === 'pan' || i.type === 'aadhaar' || i.type === 'voter_id';
+      if (categoryFilter === 'travel') return i.type === 'passport' || i.type === 'driving_license';
+      if (categoryFilter === 'insurance') return i.type === 'insurance' || i.type === 'emergency_contact';
+      return true;
+    });
 
-      // Float favorites to top
-      results.sort((a, b) => {
-        if (Boolean(a.favorite) !== Boolean(b.favorite)) {
-          return a.favorite ? -1 : 1;
-        }
-        return a.title.localeCompare(b.title);
-      });
+    results.sort((a, b) => {
+      if (Boolean(a.favorite) !== Boolean(b.favorite)) {
+        return a.favorite ? -1 : 1;
+      }
+      return a.title.localeCompare(b.title);
+    });
 
-      setItems(results);
-    }
+    setItems(results);
+    setSelectedId((prev) => {
+      if (prev && results.some((i) => i.id === prev)) return prev;
+      return results[0]?.id ?? null;
+    });
   }, [searchQuery, categoryFilter, filterFavoritesOnly, identityTypes]);
 
   React.useEffect(() => {
     refreshIdentity();
   }, [refreshIdentity, vaultRevision]);
 
-  const handleAddNew = () => {
-    setEditingItem(null);
-    setShowAddEdit(true);
-  };
-
-  const handleEdit = (item: VaultItemEnvelope) => {
-    setEditingItem(item);
-    setShowAddEdit(true);
-  };
-
-  const activeVaultId = useUiStore((state) => state.activeVaultId);
+  const selectedItem = React.useMemo(
+    () => items.find((i) => i.id === selectedId) ?? items[0] ?? null,
+    [items, selectedId]
+  );
 
   const handleQuickCreateBurner = async () => {
     const burner = generateBurnerPersona();
@@ -119,264 +109,250 @@ export function IdentityScreen() {
     await webClipboard.writeText(formatted);
     addToast({
       title: 'Burner Persona Created & Copied',
-      description: `Saved ${burner.fullName} (${burner.city}) and copied address to clipboard!`,
+      description: `Saved ${burner.fullName} (${burner.city}) and copied address to clipboard.`,
       variant: 'default',
     });
     refreshIdentity();
   };
 
+  const handleToggleFavorite = async (itemId: string) => {
+    await appVaultService.toggleFavoriteItem(itemId);
+    refreshIdentity();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    await appVaultService.deleteItem(deleteTarget.id);
+    addToast({
+      title: 'Identity Record Deleted',
+      description: `${deleteTarget.title} removed from vault.`,
+      variant: 'default',
+    });
+    setDeleteTarget(null);
+    refreshIdentity();
+  };
+
   return (
-    <div className="space-y-6 animate-fade-in w-full">
+    <div className="flex flex-col h-[calc(100dvh-7.5rem)] min-h-[540px] gap-4 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Personal Data & Identity Documents</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Passports, addresses, disposable burner personas, PAN, Aadhaar, driving licenses, and insurance policies.
+          <h1 className="text-2xl font-display font-bold tracking-tight text-ink flex items-center gap-2.5">
+            <UserCheck className="h-6 w-6 text-accent" />
+            <span>Identity &amp; Documents</span>
+          </h1>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Passports, addresses, burner personas, PAN, Aadhaar, licenses, and insurance.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            onClick={handleQuickCreateBurner}
-            className="gap-1.5 text-xs text-accent border-accent/30 hover:bg-accent/10 shadow-xs cursor-pointer h-9"
-            title="Instantly generate and copy a throwaway persona for untrusted sites"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Quick Burner Persona</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={() => void handleQuickCreateBurner()} className="gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            <span>Burner Persona</span>
           </Button>
-
-          <Button onClick={handleAddNew} className="gap-2 shrink-0 text-xs shadow-xs cursor-pointer h-9">
+          <Button
+            onClick={() => {
+              setEditingItem(null);
+              setShowAddEdit(true);
+            }}
+            className="gap-2"
+          >
             <Plus className="h-4 w-4" />
-            <span>Add Identity / Address</span>
+            <span>Add Identity</span>
           </Button>
         </div>
       </div>
 
-      {/* Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-text-muted" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search identities, addresses, or records..."
-            className="pl-9 h-10"
-          />
-        </div>
+      {/* Master-Detail Split View */}
+      <div className="flex-1 min-h-0 flex gap-4">
+        {/* LEFT PANE: Identity List */}
+        <div className="vault-panel w-full lg:w-[390px] xl:w-[420px] shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
+          <div className="p-3.5 border-b border-border space-y-2.5 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search IDs, passports, addresses…"
+                className="pl-10 h-10 text-sm bg-background border-border"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <Button
-            size="sm"
-            variant={categoryFilter === 'all' ? 'default' : 'ghost'}
-            onClick={() => setCategoryFilter('all')}
-            className="h-8 text-xs"
-          >
-            All Records
-          </Button>
-          <Button
-            size="sm"
-            variant={categoryFilter === 'address' ? 'default' : 'ghost'}
-            onClick={() => setCategoryFilter('address')}
-            className="h-8 text-xs gap-1.5"
-          >
-            <MapPin className="h-3 w-3" />
-            <span>Addresses & Personas</span>
-          </Button>
-          <Button
-            size="sm"
-            variant={categoryFilter === 'indian' ? 'default' : 'ghost'}
-            onClick={() => setCategoryFilter('indian')}
-            className="h-8 text-xs"
-          >
-            PAN / Aadhaar / Voter
-          </Button>
-          <Button
-            size="sm"
-            variant={categoryFilter === 'travel' ? 'default' : 'ghost'}
-            onClick={() => setCategoryFilter('travel')}
-            className="h-8 text-xs"
-          >
-            Passports & DLs
-          </Button>
-          <Button
-            size="sm"
-            variant={categoryFilter === 'insurance' ? 'default' : 'ghost'}
-            onClick={() => setCategoryFilter('insurance')}
-            className="h-8 text-xs"
-          >
-            Insurance & Contacts
-          </Button>
-
-          <Button
-            size="sm"
-            variant={filterFavoritesOnly ? 'default' : 'ghost'}
-            onClick={() => setFilterFavoritesOnly(!filterFavoritesOnly)}
-            className={`h-8 text-xs gap-1.5 ${filterFavoritesOnly ? 'bg-amber-500 text-white hover:bg-amber-600' : 'text-text-secondary'}`}
-          >
-            <Star className={`h-3.5 w-3.5 ${filterFavoritesOnly ? 'fill-current text-white' : 'text-amber-500'}`} />
-            <span>Favorites</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* List / Empty State */}
-      {items.length === 0 ? (
-        !searchQuery && categoryFilter === 'all' ? (
-          <EmptyState
-            icon={<UserCheck className="h-6 w-6 text-accent" />}
-            title="No identity records added"
-            description="Store government identification, PAN cards, passports, and insurance policies securely."
-            primaryAction={
-              <Button onClick={handleAddNew} className="gap-2">
-                <Plus className="h-4 w-4" />
-                <span>Add identity record</span>
-              </Button>
-            }
-          />
-        ) : (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center text-text-muted">
-            <Filter className="h-6 w-6 mx-auto mb-2 text-text-muted opacity-60" />
-            <p className="text-sm">No identity records match your active search or filter.</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'All'],
+                  ['address', 'Address'],
+                  ['indian', 'PAN/Aadhaar'],
+                  ['travel', 'Travel'],
+                  ['insurance', 'Insurance'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setCategoryFilter(key)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                    categoryFilter === key
+                      ? 'bg-accent text-white'
+                      : 'bg-background text-text-secondary hover:text-ink border border-border'
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setFilterFavoritesOnly((v) => !v)}
+                className={cn(
+                  'px-2 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ml-auto',
+                  filterFavoritesOnly
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-background text-text-secondary hover:text-ink border border-border'
+                )}
+              >
+                <Star className="h-3 w-3" />
+                <span>Fav</span>
+              </button>
+            </div>
           </div>
-        )
-      ) : (
-        <div className="space-y-2.5">
-          {items.map((item) => {
-            const payload = item.payload as Record<string, string>;
-            const isAddressItem = item.type === 'address' || Boolean(payload.addressLine1 || (item.type === 'identity' && payload.address));
 
-            return (
-              <ListRow
-                key={item.id}
-                icon={isAddressItem ? <MapPin className="h-5 w-5 text-accent" /> : <UserCheck className="h-5 w-5" />}
-                title={item.title}
-                subtitle={
-                  <span className="flex items-center gap-3 text-xs text-text-secondary">
-                    {isAddressItem && payload.profileType === 'temporary' && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent/15 text-accent border border-accent/25">
-                        Burner
-                      </span>
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border">
+            {items.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5">
+                <UserCheck className="h-8 w-8 mx-auto text-text-muted" />
+                <p className="text-sm font-semibold text-ink">No identity records found</p>
+                <p className="text-[13px] text-text-secondary">
+                  {searchQuery ? 'Clear filters to view your identity records.' : 'Store passports, PAN, Aadhaar, or generate a burner persona.'}
+                </p>
+              </div>
+            ) : (
+              items.map((item) => {
+                const isSelected = selectedItem?.id === item.id;
+                const p = (item.payload ?? {}) as Record<string, string>;
+                const sub = p.fullName || p.holderName || p.city || item.type.replace(/_/g, ' ');
+
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      setSelectedId(item.id);
+                      if (window.innerWidth < 1024) setShowMobileDetail(true);
+                    }}
+                    className={cn(
+                      'relative px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors',
+                      isSelected ? 'bg-surface-elevated/80' : 'hover:bg-surface-elevated/40'
                     )}
-                    {payload.fullName && (
-                      <span className="font-medium text-text-primary">
-                        {payload.fullName}
-                      </span>
+                  >
+                    {isSelected && (
+                      <div aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1 bg-accent" />
                     )}
-                    {isAddressItem && (payload.addressLine1 || payload.city) && (
-                      <span className="text-text-muted truncate">
-                        {[payload.addressLine1, payload.city, payload.postalCode].filter(Boolean).join(', ')}
-                      </span>
-                    )}
-                    {payload.panNumber && (
-                      <span className="font-mono text-[11px] text-accent uppercase font-semibold">
-                        PAN: {payload.panNumber}
-                      </span>
-                    )}
-                    {payload.aadhaarNumber && (
-                      <span className="font-mono text-[11px] text-text-muted">
-                        Aadhaar: {maskAadhaar(payload.aadhaarNumber)}
-                      </span>
-                    )}
-                    {payload.passportNumber && (
-                      <span className="font-mono text-[11px] text-text-muted uppercase">
-                        Passport: {payload.passportNumber}
-                      </span>
-                    )}
-                    {payload.policyNumber && (
-                      <span className="font-mono text-[11px] text-text-muted">
-                        Policy: {payload.policyNumber}
-                      </span>
-                    )}
-                  </span>
-                }
-                badges={
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="outline" className="capitalize text-[10px]">
-                      {item.type.replace(/_/g, ' ')}
-                    </Badge>
-                    {item.favorite && (
-                      <Badge variant="accent" className="h-5 px-1.5 text-[10px]">
-                        <Star className="h-2.5 w-2.5 fill-current mr-0.5" />
-                        Fav
+
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <BrandMonogram
+                        title={item.title}
+                        badgeText={item.type.slice(0, 2).toUpperCase()}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[15px] font-semibold text-ink truncate">{item.title}</div>
+                        <div className="text-[13px] text-text-secondary truncate capitalize">{sub}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Badge variant="outline" className="text-[11px] font-mono capitalize">
+                        {item.type.replace(/_/g, ' ')}
                       </Badge>
-                    )}
-                  </div>
-                }
-                trailing={
-                  <div className="flex items-center gap-1.5">
-                    {isAddressItem && (
                       <button
                         type="button"
-                        onClick={async (e) => {
+                        onClick={(e) => {
                           e.stopPropagation();
-                          const formatted = formatAddress(payload as unknown as AddressPayload);
-                          await webClipboard.writeText(formatted);
-                          setCopiedId(item.id);
-                          addToast({
-                            title: 'Address Copied',
-                            description: `Copied address for "${item.title}" to clipboard.`,
-                            variant: 'default',
-                          });
-                          setTimeout(() => setCopiedId((c) => (c === item.id ? null : c)), 2000);
+                          void handleToggleFavorite(item.id);
                         }}
-                        className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-surface-subtle transition-colors cursor-pointer"
-                        title="Copy formatted address"
-                        aria-label="Copy formatted address"
+                        className="h-9 w-9 flex items-center justify-center rounded-lg text-text-muted hover:text-warning hover:bg-background cursor-pointer"
+                        aria-label={`Toggle favorite for ${item.title}`}
                       >
-                        {copiedId === item.id ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                        <Star className={cn('h-4 w-4', item.favorite && 'fill-warning text-warning')} />
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await appVaultService.toggleFavoriteItem(item.id);
-                        refreshIdentity();
-                      }}
-                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                        item.favorite
-                          ? 'text-amber-500 hover:text-amber-600 bg-amber-500/10'
-                          : 'text-text-muted hover:text-amber-500 hover:bg-surface-subtle'
-                      }`}
-                      title={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                      aria-label={item.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                    >
-                      <Star className={`h-4 w-4 ${item.favorite ? 'fill-current' : ''}`} />
-                    </button>
-                    <ChevronRight className="h-4 w-4 text-text-muted" />
+                    </div>
                   </div>
-                }
-                onClick={() => {
-                  setSelectedItem(item);
-                  setShowDetail(true);
-                }}
-              />
-            );
-          })}
+                );
+              })
+            )}
+          </div>
         </div>
-      )}
+
+        {/* RIGHT PANE: Obsidian Detail Inspector */}
+        <div className="vault-panel hidden lg:flex flex-1 flex-col rounded-2xl overflow-hidden h-full">
+          {selectedItem ? (
+            <ObsidianItemInspector
+              item={selectedItem}
+              badgeText={selectedItem.type.slice(0, 3).toUpperCase()}
+              allItems={allVaultItems}
+              onToggleFavorite={(id) => void handleToggleFavorite(id)}
+              onEdit={(item) => {
+                setEditingItem(item);
+                setShowAddEdit(true);
+              }}
+              onDelete={setDeleteTarget}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <UserCheck className="h-10 w-10 text-text-muted" />
+              <p className="text-sm font-semibold text-ink">Select an identity record to inspect</p>
+              <p className="text-xs text-text-secondary max-w-sm">
+                View document numbers, addresses, and custom fields without leaving this screen.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile Detail Sheet */}
+      <ItemDetailSheet
+        item={selectedItem}
+        open={showMobileDetail}
+        onOpenChange={setShowMobileDetail}
+        onEdit={(item) => {
+          setEditingItem(item);
+          setShowAddEdit(true);
+        }}
+        onDeleted={refreshIdentity}
+        onItemUpdated={refreshIdentity}
+      />
 
       {/* Add / Edit Identity Modal */}
       <AddEditItemModal
         open={showAddEdit}
-        onOpenChange={setShowAddEdit}
+        onOpenChange={(open) => {
+          setShowAddEdit(open);
+          if (!open) setEditingItem(null);
+        }}
         defaultType="identity"
         editingItem={editingItem}
         onSaved={refreshIdentity}
       />
 
-      {/* Identity Detail Sheet */}
-      <ItemDetailSheet
-        item={selectedItem}
-        open={showDetail}
-        onOpenChange={setShowDetail}
-        onEdit={handleEdit}
-        onDeleted={refreshIdentity}
-        onItemUpdated={refreshIdentity}
-      />
+      {/* Delete Confirmation */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete Identity Record?"
+        description={`Permanently delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        size="sm"
+      >
+        <div className="flex justify-end gap-2 pt-3">
+          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => void handleConfirmDelete()}>
+            Delete Permanently
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

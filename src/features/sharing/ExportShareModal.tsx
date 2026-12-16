@@ -4,6 +4,7 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { SecretInput } from '@/ui/primitives/SecretInput';
+import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import { exportSharingPackage, type SharingRole } from '@/domain/sharing/sharingEngine';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
@@ -140,18 +141,18 @@ export function ExportShareModal({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-text-secondary">Recipient Role</label>
-          <select
+        <div className="space-y-1.5">
+          <CustomSelect
+            label="Recipient Role"
             value={role}
-            onChange={(e) => setRole(e.target.value as SharingRole)}
-            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-accent"
-          >
-            <option value="member">Member (Can use and edit items)</option>
-            <option value="view_only">View Only (Read-only access)</option>
-            <option value="admin">Admin (Full administrative access)</option>
-            <option value="restricted">Restricted (Minimal access)</option>
-          </select>
+            onChange={(val) => setRole(val as SharingRole)}
+            options={[
+              { value: 'member', label: 'Member', description: 'Can use and edit shared items' },
+              { value: 'view_only', label: 'View Only', description: 'Read-only access' },
+              { value: 'admin', label: 'Admin', description: 'Full administrative access' },
+              { value: 'restricted', label: 'Restricted', description: 'Minimal access' },
+            ]}
+          />
         </div>
 
         <div className="space-y-1">

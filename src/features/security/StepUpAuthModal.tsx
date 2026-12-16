@@ -62,7 +62,7 @@ export function StepUpAuthModal({
       description={`Re-enter your Master Password to authorize ${actionLabel}.`}
     >
       <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-        <div className="flex items-start gap-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-ink/85">
+        <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 p-3.5 text-[13px] text-ink">
           <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             Step-up authentication is required before exporting secrets, revealing recovery phrases, or rotating master credentials.
@@ -70,7 +70,7 @@ export function StepUpAuthModal({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="stepup-master-password" className="text-xs font-semibold text-ink/75">
+          <label htmlFor="stepup-master-password" className="text-[13px] font-semibold text-ink">
             Master Password
           </label>
           <SecretInput
@@ -84,7 +84,7 @@ export function StepUpAuthModal({
             autoFocus
             disabled={isVerifying}
           />
-          {error && <p className="text-xs text-danger font-medium">{error}</p>}
+          {error && <p className="text-[13px] text-danger font-medium" role="alert">{error}</p>}
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-1">

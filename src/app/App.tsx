@@ -10,21 +10,45 @@ import { logger } from '@/lib/logger';
 import { registerPwaServiceWorker } from '@/platform/pwa/pwaService';
 import { PwaUpdateBanner } from '@/features/pwa/PwaUpdateBanner';
 import { purgeLegacyQuickPin } from '@/security/crypto/deviceAuth';
+import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
+import { getPlatformCapabilities } from '@/lib/platform/capabilities';
+import {
+  NOTICE_SYNC_INTERVAL_MS,
+  UPDATE_CHECK_INTERVAL_MS,
+  fetchDeveloperNotice,
+  fetchLatestReleaseUpdate,
+  getCachedDeveloperNotice,
+  isNoticeUnseen,
+  isUpdateDismissed,
+  markNoticeSeen,
+  markUpdateDismissed,
+  type DeveloperNoticePayload,
+  type ReleaseUpdateInfo,
+} from '@/lib/updates/githubNoticeService';
 
 export function App() {
   const theme = useUiStore((state) => state.theme);
   const themePalette = useUiStore((state) => state.themePalette);
+  const customAccentHex = useUiStore((state) => state.customAccentHex);
+  const highContrast = useUiStore((state) => state.highContrast);
   const setTheme = useUiStore((state) => state.setTheme);
   const setThemePalette = useUiStore((state) => state.setThemePalette);
   const status = useSessionStore((state) => state.status);
   const autoLockMinutes = useSessionStore((state) => state.autoLockMinutes);
   const lockOnVisibilityHidden = useSessionStore((state) => state.lockOnVisibilityHidden);
   const recordActivity = useSessionStore((state) => state.recordActivity);
+  const caps = React.useMemo(() => getPlatformCapabilities(), []);
+  const [noticeModalOpen, setNoticeModalOpen] = React.useState(false);
+  const [noticeMode, setNoticeMode] = React.useState<'notice' | 'update'>('notice');
+  const [activeNotice, setActiveNotice] = React.useState<DeveloperNoticePayload>(() =>
+    getCachedDeveloperNotice()
+  );
+  const [pendingUpdate, setPendingUpdate] = React.useState<ReleaseUpdateInfo | null>(null);
 
   // Initialize network guard and PWA service worker once on mount
   React.useEffect(() => {
     networkGuard.install({
-      allowedDomains: ['api.pwnedpasswords.com'],
+      allowedDomains: ['raw.githubusercontent.com', 'api.github.com'],
     });
     purgeLegacyQuickPin();
     registerPwaServiceWorker();
@@ -43,11 +67,11 @@ export function App() {
     };
   }, []);
 
-  // Sync theme and palette changes to DOM without re-installing security guards
+  // Sync theme, palette, custom accent, and high-contrast mode to DOM
   React.useEffect(() => {
     setTheme(theme);
     setThemePalette(themePalette);
-  }, [theme, themePalette, setTheme, setThemePalette]);
+  }, [theme, themePalette, customAccentHex, highContrast, setTheme, setThemePalette]);
 
   // Listen for user interaction events to record activity
   React.useEffect(() => {
@@ -97,10 +121,65 @@ export function App() {
     return () => clearInterval(interval);
   }, [status, autoLockMinutes]);
 
+  // 6-hour Developer Notice sync & 1-hour GitHub Release Update check
+  React.useEffect(() => {
+    let active = true;
+
+    const runChecks = async () => {
+      const notice = await fetchDeveloperNotice(false);
+      if (active && notice) {
+        setActiveNotice(notice);
+        if (isNoticeUnseen(notice.id)) {
+          setNoticeMode('notice');
+          setNoticeModalOpen(true);
+          return;
+        }
+      }
+
+      const rel = await fetchLatestReleaseUpdate(false);
+      if (active && rel && !isUpdateDismissed(rel.version)) {
+        setPendingUpdate(rel);
+        setNoticeMode('update');
+        setNoticeModalOpen(true);
+      }
+    };
+
+    void runChecks();
+    const noticeTimer = setInterval(() => void runChecks(), NOTICE_SYNC_INTERVAL_MS);
+    const updateTimer = setInterval(async () => {
+      const rel = await fetchLatestReleaseUpdate(false);
+      if (active && rel && !isUpdateDismissed(rel.version)) {
+        setPendingUpdate(rel);
+        setNoticeMode('update');
+        setNoticeModalOpen(true);
+      }
+    }, UPDATE_CHECK_INTERVAL_MS);
+
+    return () => {
+      active = false;
+      clearInterval(noticeTimer);
+      clearInterval(updateTimer);
+    };
+  }, []);
+
   return (
     <>
       <RouterProvider router={router} />
-      <PwaUpdateBanner />
+      {caps.supportsPwaInstall && <PwaUpdateBanner />}
+      <DeveloperNoticeModal
+        open={noticeModalOpen}
+        onOpenChange={setNoticeModalOpen}
+        mode={noticeMode}
+        notice={activeNotice}
+        updateInfo={pendingUpdate}
+        onAcknowledge={() => {
+          if (noticeMode === 'update' && pendingUpdate) {
+            markUpdateDismissed(pendingUpdate.version);
+          } else {
+            markNoticeSeen(activeNotice.id);
+          }
+        }}
+      />
     </>
   );
 }

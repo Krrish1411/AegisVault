@@ -18,6 +18,7 @@ import type {
 } from '@/domain/vault/types';
 import { createEmergencyGrantPackage } from '@/domain/emergency/emergencyAccessEngine';
 import { DEFAULT_VAULT_SETTINGS } from '@/domain/vault/types';
+import { DEMO_FOLDERS, generateDemoVaultItems } from '@/domain/demo/demoVaultData';
 import type { VaultRepository } from '@/storage/ports/VaultRepository';
 import { SqliteVaultRepository, type CapturedCredentialRecord } from '@/storage/sqlite/SqliteVaultRepository';
 import { createDefaultVaultRepository } from '@/storage/createVaultRepository';
@@ -78,6 +79,7 @@ export class AppVaultService implements VaultService {
   private inMemoryVaultKey: Uint8Array | null = null;
   private listeners = new Set<() => void>();
   private syncChannel: BroadcastChannel | null = null;
+  private demoMode = false;
 
   constructor(
     repository: VaultRepository = createDefaultVaultRepository(),
@@ -340,7 +342,63 @@ export class AppVaultService implements VaultService {
     }
   }
 
+  isDemoMode(): boolean {
+    return this.demoMode;
+  }
+
+  async enterDemoVault(): Promise<void> {
+    await this.cryptoProvider.init();
+    const now = new Date().toISOString();
+    const demoDomain: DecryptedVaultDomain = {
+      metadata: {
+        id: 'demo-ephemeral-vault',
+        name: 'Demo Vault (Read & Explore)',
+        createdAt: now,
+        updatedAt: now,
+        formatVersion: 1,
+        cryptoProfile: 'aegis-v1',
+      },
+      settings: { ...DEFAULT_VAULT_SETTINGS },
+      vaults: [
+        {
+          id: 'vault-personal',
+          name: 'Personal Vault',
+          description: 'Personal credentials, Indian banking & cards',
+          icon: 'shield',
+          color: '#0ea5e9',
+          isDefault: true,
+          createdAt: now,
+        },
+        {
+          id: 'vault-work',
+          name: 'Work & Dev',
+          description: 'Developer SSH keys, GitHub & API tokens',
+          icon: 'briefcase',
+          color: '#6d4aff',
+          createdAt: now,
+        },
+      ],
+      items: generateDemoVaultItems(),
+      folders: DEMO_FOLDERS.map((f) => ({ ...f })),
+      attachments: [],
+      auditEvents: [],
+    };
+
+    if (this.inMemoryVaultKey) {
+      this.cryptoProvider.memzero(this.inMemoryVaultKey);
+    }
+    this.demoMode = true;
+    this.inMemoryVaultKey = this.cryptoProvider.randomBytes(32);
+    this.inMemoryDomain = demoDomain;
+    inMemorySearchIndex.buildIndex(demoDomain);
+
+    useSessionStore.getState().enterDemo(demoDomain.metadata.name);
+    useUiStore.getState().incrementVaultRevision();
+    this.notify();
+  }
+
   async lockVault(broadcast = true): Promise<void> {
+    this.demoMode = false;
     // Purge key material and decrypted domain from memory
     if (this.inMemoryVaultKey) {
       this.cryptoProvider.memzero(this.inMemoryVaultKey);
@@ -655,12 +713,24 @@ export class AppVaultService implements VaultService {
     };
   }
 
-  async saveItem(item: VaultItemEnvelope): Promise<void> {
-    const { domain, vaultKey } = this.ensureUnlocked();
-    const currentContainer = await this.repository.read();
-    if (!currentContainer) {
-      throw new VaultNotFoundError();
+  private async persistDomain(nextDomain: DecryptedVaultDomain): Promise<void> {
+    const { vaultKey } = this.ensureUnlocked();
+    if (!this.demoMode) {
+      const currentContainer = await this.repository.read();
+      if (!currentContainer) {
+        throw new VaultNotFoundError();
+      }
+      const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
+      await this.repository.replaceAtomically(nextContainer);
     }
+    this.inMemoryDomain = nextDomain;
+    inMemorySearchIndex.buildIndex(nextDomain);
+    useUiStore.getState().incrementVaultRevision();
+    this.notify();
+  }
+
+  async saveItem(item: VaultItemEnvelope): Promise<void> {
+    const { domain } = this.ensureUnlocked();
 
     const now = new Date().toISOString();
     const existingIndex = domain.items.findIndex((i) => i.id === item.id);
@@ -697,24 +767,14 @@ export class AppVaultService implements VaultService {
       auditEvents: [auditEvent, ...domain.auditEvents],
     };
 
-    // Re-encrypt and commit atomically
-    const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
-    await this.repository.replaceAtomically(nextContainer);
-
-    this.inMemoryDomain = nextDomain;
-    inMemorySearchIndex.buildIndex(nextDomain);
-    this.notify();
+    await this.persistDomain(nextDomain);
     await this.syncNativeAutofillIndex(nextDomain);
 
     logger.info(`Vault item saved (${item.type})`, { component: 'AppVaultService', itemId: item.id });
   }
 
   async deleteItem(itemId: string): Promise<void> {
-    const { domain, vaultKey } = this.ensureUnlocked();
-    const currentContainer = await this.repository.read();
-    if (!currentContainer) {
-      throw new VaultNotFoundError();
-    }
+    const { domain } = this.ensureUnlocked();
 
     const now = new Date().toISOString();
     const targetItem = domain.items.find((i) => i.id === itemId);
@@ -757,13 +817,7 @@ export class AppVaultService implements VaultService {
       auditEvents: [auditEvent, ...domain.auditEvents],
     };
 
-    // Re-encrypt and commit atomically
-    const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
-    await this.repository.replaceAtomically(nextContainer);
-
-    this.inMemoryDomain = nextDomain;
-    inMemorySearchIndex.buildIndex(nextDomain);
-    this.notify();
+    await this.persistDomain(nextDomain);
     await this.syncNativeAutofillIndex(nextDomain);
 
     logger.info('Vault item deleted', { component: 'AppVaultService', itemId });
@@ -1383,9 +1437,73 @@ export class AppVaultService implements VaultService {
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
 
-    this.inMemoryDomain = nextDomain;
-    useUiStore.getState().incrementVaultRevision();
+    await this.persistDomain(nextDomain);
+    useUiStore.getState().bumpVaultRevision();
     logger.info(`Unlinked items ${sourceItemId} <-> ${targetItemId}`, { component: 'AppVaultService' });
+  }
+
+  async renamePrimaryVault(newName: string): Promise<void> {
+    const trimmed = newName.trim();
+    if (!trimmed) throw new Error('Vault name cannot be empty.');
+    const { domain } = this.ensureUnlocked();
+    const now = new Date().toISOString();
+    const nextDomain: DecryptedVaultDomain = {
+      ...domain,
+      metadata: {
+        ...domain.metadata,
+        name: trimmed,
+        updatedAt: now,
+      },
+    };
+    await this.persistDomain(nextDomain);
+    useSessionStore.getState().setVaultName(trimmed);
+  }
+
+  async renameVaultRecord(vaultId: string, newName: string): Promise<void> {
+    const trimmed = newName.trim();
+    if (!trimmed) throw new Error('Vault name cannot be empty.');
+    const { domain } = this.ensureUnlocked();
+    const now = new Date().toISOString();
+    const currentVaults = domain.vaults ?? this.getVaultRecords();
+    const nextVaults = currentVaults.map((v) =>
+      v.id === vaultId ? { ...v, name: trimmed } : v
+    );
+    const nextDomain: DecryptedVaultDomain = {
+      ...domain,
+      metadata: { ...domain.metadata, updatedAt: now },
+      vaults: nextVaults,
+    };
+    await this.persistDomain(nextDomain);
+  }
+
+  async reorderItems(orderedIds: readonly string[]): Promise<void> {
+    const { domain } = this.ensureUnlocked();
+
+    const orderMap = new Map<string, number>();
+    orderedIds.forEach((id, idx) => orderMap.set(id, idx));
+
+    const now = new Date().toISOString();
+    const nextItems = domain.items.map((item) => {
+      const nextOrder = orderMap.get(item.id);
+      if (nextOrder === undefined) return item;
+      return {
+        ...item,
+        sortOrder: nextOrder,
+        updatedAt: now,
+      };
+    });
+
+    const nextDomain: DecryptedVaultDomain = {
+      ...domain,
+      metadata: {
+        ...domain.metadata,
+        updatedAt: now,
+      },
+      items: nextItems,
+    };
+
+    await this.persistDomain(nextDomain);
+    logger.info(`Reordered ${orderedIds.length} vault items`, { component: 'AppVaultService' });
   }
 
   getVaultRecords(): VaultRecord[] {

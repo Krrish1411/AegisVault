@@ -1,0 +1,11 @@
+{
+  "id": "notice-v1.0.0-launch",
+  "title": "Hey! Actually Using AegisVault?",
+  "highlight": "If you're actually using AegisVault (and not just peeking at it 👀), drop a quick hi and tell me how it's going — it genuinely makes my day!",
+  "bullets": [
+    "v1.0.0 brings Obsidian milled-glass UI, Bank Account sub-record linking, randomized recovery verification, custom ordering, and Tauri/WXT builds.",
+    "Found a bug or have a feature idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice."
+  ],
+  "latestVersion": "1.0.0",
+  "publishedAt": "2026-12-16"
+}

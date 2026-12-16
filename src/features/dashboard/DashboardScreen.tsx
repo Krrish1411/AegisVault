@@ -20,18 +20,22 @@ import {
 import { Button } from '@/ui/primitives/Button';
 import { EmptyState } from '@/ui/primitives/EmptyState';
 import { appVaultService } from '@/application/services/AppVaultService';
-import { AddEditPasswordModal } from '@/features/passwords/AddEditPasswordModal';
+import { AddEditItemModal } from '@/features/items/AddEditItemModal';
 import { PasswordDetailSheet } from '@/features/passwords/PasswordDetailSheet';
+import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
 import { ImportExternalModal } from '@/features/migration/ImportExternalModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
 import { analyzeVaultHealth } from '@/domain/security-center/securityAnalyzer';
 import { generateTotp } from '@/domain/totp/totpEngine';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useUiStore } from '@/state/uiStore';
+import { useSessionStore } from '@/state/sessionStore';
 import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 const ONBOARDING_DISMISSED_KEY = 'aegisvault_onboarding_dismissed';
 const LAST_BACKUP_KEY = 'aegisvault_last_backup_at';
+const TOUR_SEEN_KEY = 'aegisvault_tour_seen_v1';
+const DEMO_TOUR_SEEN_KEY = 'aegisvault_demo_tour_seen_v1';
 
 const MONOGRAM_TINTS = [
   'bg-sky-500/15 text-sky-400 border-sky-500/25',
@@ -53,11 +57,13 @@ export function DashboardScreen() {
   const navigate = useNavigate();
   const vaultRevision = useUiStore((s) => s.vaultRevision);
   const addToast = useUiStore((s) => s.addToast);
+  const isDemoMode = useSessionStore((s) => s.isDemoMode);
 
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
   const [vaultName, setVaultName] = React.useState('Personal Vault');
   const [healthScore, setHealthScore] = React.useState<number>(100);
   const [showAddModal, setShowAddModal] = React.useState(false);
+  const [showTourModal, setShowTourModal] = React.useState(false);
   const [showImportModal, setShowImportModal] = React.useState(false);
   const [showExportModal, setShowExportModal] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<VaultItemEnvelope | null>(null);
@@ -84,6 +90,23 @@ export function DashboardScreen() {
   React.useEffect(() => {
     refreshData();
   }, [refreshData, vaultRevision]);
+
+  // Auto-open the 3-step product tour once after vault creation or first Demo Vault launch
+  React.useEffect(() => {
+    if (typeof localStorage === 'undefined') return;
+    const key = isDemoMode ? DEMO_TOUR_SEEN_KEY : TOUR_SEEN_KEY;
+    if (localStorage.getItem(key) !== 'true') {
+      setShowTourModal(true);
+    }
+  }, [isDemoMode]);
+
+  const handleTourOpenChange = (nextOpen: boolean) => {
+    setShowTourModal(nextOpen);
+    if (!nextOpen && typeof localStorage !== 'undefined') {
+      const key = isDemoMode ? DEMO_TOUR_SEEN_KEY : TOUR_SEEN_KEY;
+      localStorage.setItem(key, 'true');
+    }
+  };
 
   const loginItems = React.useMemo(
     () => items.filter((i) => i.type === 'login' || i.type === 'email' || i.type === 'application'),
@@ -229,7 +252,7 @@ export function DashboardScreen() {
             className="min-h-[44px] px-4 gap-1.5 text-[13px] font-semibold"
           >
             <Plus className="h-4 w-4" />
-            <span>Add Login</span>
+            <span>Add Item</span>
           </Button>
         </div>
       </div>
@@ -549,14 +572,20 @@ export function DashboardScreen() {
         })}
       </section>
 
-      <AddEditPasswordModal
+      <AddEditItemModal
         open={showAddModal}
         onOpenChange={(open) => {
           setShowAddModal(open);
           if (!open) setEditingItem(null);
         }}
+        defaultType="login"
         editingItem={editingItem}
         onSaved={refreshData}
+      />
+      <OnboardingTourModal
+        open={showTourModal}
+        onOpenChange={handleTourOpenChange}
+        isDemoMode={isDemoMode}
       />
       <PasswordDetailSheet
         open={showDetail}

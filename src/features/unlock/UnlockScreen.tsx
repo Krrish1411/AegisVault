@@ -9,6 +9,7 @@ import {
   Plus,
   Fingerprint,
   Upload,
+  ArrowLeft,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
@@ -278,6 +279,15 @@ export function UnlockScreen() {
               >
                 <ShieldAlert className="h-4 w-4" />
                 <span>Emergency Beneficiary Access</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate('/welcome')}
+                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer mt-1"
+              >
+                <ArrowLeft className="h-4 w-4 text-accent" />
+                <span>Back to Welcome &amp; Downloads</span>
               </button>
             </div>
           )}

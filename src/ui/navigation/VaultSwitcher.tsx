@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Sparkles,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
@@ -24,6 +25,9 @@ export function VaultSwitcher() {
   const [isCreating, setIsCreating] = React.useState(false);
   const [vaultToDelete, setVaultToDelete] = React.useState<VaultRecord | null>(null);
   const [isDeletingVault, setIsDeletingVault] = React.useState(false);
+  const [vaultToRename, setVaultToRename] = React.useState<VaultRecord | null>(null);
+  const [renameVaultInput, setRenameVaultInput] = React.useState('');
+  const [isRenamingVault, setIsRenamingVault] = React.useState(false);
 
   const activeVaultId = useUiStore((s) => s.activeVaultId);
   const setActiveVaultId = useUiStore((s) => s.setActiveVaultId);
@@ -230,6 +234,20 @@ export function VaultSwitcher() {
                       {count}
                     </span>
                     {isSelected && <Check className="h-3.5 w-3.5 text-accent shrink-0" />}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpen(false);
+                        setVaultToRename(vault);
+                        setRenameVaultInput(vault.name);
+                      }}
+                      className="p-1 rounded hover:bg-accent/15 text-ink/35 hover:text-accent transition-colors cursor-pointer"
+                      title="Rename vault"
+                      aria-label={`Rename ${vault.name}`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
                     {isDeletable && (
                       <button
                         type="button"
@@ -358,6 +376,68 @@ export function VaultSwitcher() {
             Delete Vault
           </Button>
         </div>
+      </Dialog>
+
+      {/* Modal for renaming a vault */}
+      <Dialog
+        open={!!vaultToRename}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setVaultToRename(null);
+        }}
+        title={`Rename Vault "${vaultToRename?.name ?? ''}"`}
+        description="Update the display name of this vault space. All items and keys remain intact."
+        size="sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!vaultToRename || !renameVaultInput.trim()) return;
+            setIsRenamingVault(true);
+            try {
+              await appVaultService.renameVaultRecord(vaultToRename.id, renameVaultInput.trim());
+              addToast({
+                title: 'Vault Renamed',
+                description: `Renamed to "${renameVaultInput.trim()}".`,
+                variant: 'success',
+              });
+              setVaultToRename(null);
+            } catch (err) {
+              addToast({
+                title: 'Rename Failed',
+                description: err instanceof Error ? err.message : 'Could not rename vault.',
+                variant: 'danger',
+              });
+            } finally {
+              setIsRenamingVault(false);
+            }
+          }}
+          className="space-y-4 pt-2"
+        >
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ink/75">New Vault Name</label>
+            <Input
+              value={renameVaultInput}
+              onChange={(e) => setRenameVaultInput(e.target.value)}
+              placeholder="e.g. Personal Vault, Finance..."
+              autoFocus
+              required
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVaultToRename(null)}
+              disabled={isRenamingVault}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={isRenamingVault} disabled={!renameVaultInput.trim()}>
+              Save Name
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );
