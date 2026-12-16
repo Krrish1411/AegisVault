@@ -34,7 +34,7 @@ export interface ExtensionLoginSummary {
   title: string;
   username: string;
   hasTotp: boolean;
-  urls: string[];
+  urls: readonly string[];
 }
 
 export type ExtensionMessage =

@@ -74,6 +74,16 @@ jobs:
           mkdir -p release-assets/desktop
           BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
           find "$BUNDLE_DIR" -maxdepth 2 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} release-assets/desktop/ \;
+
+          if [ "${{ matrix.platform }}" = "ubuntu-22.04" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAR_STAGE="release-assets/tar-stage/AegisVault-${TAG}-Linux-x86_64"
+            mkdir -p "$TAR_STAGE"
+            cp release-assets/desktop/*.AppImage "$TAR_STAGE/" 2>/dev/null || true
+            cp "src-tauri/target/${{ matrix.target }}/release/aegisvault" "$TAR_STAGE/" 2>/dev/null || true
+            tar -czf "release-assets/desktop/AegisVault-${TAG}-Linux-x86_64.tar.gz" -C "release-assets/tar-stage" "AegisVault-${TAG}-Linux-x86_64"
+            rm -rf release-assets/tar-stage
+          fi
           ls -lh release-assets/desktop/
 
       - name: Upload Desktop Artifacts

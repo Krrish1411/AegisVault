@@ -52,7 +52,7 @@ export function validateAttachmentSize(sizeBytes: number): void {
  */
 export async function calculateSha256(data: Uint8Array): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data as ArrayBufferView);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data as unknown as BufferSource);
     return Array.from(new Uint8Array(hashBuffer))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');

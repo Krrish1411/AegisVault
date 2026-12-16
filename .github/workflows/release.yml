@@ -84,6 +84,18 @@ jobs:
             echo "ℹ️ Manual run without ANDROID_KEYSTORE_BASE64; release APK will be unsigned."
           fi
 
+      - name: Verify Release Keystore & Alias
+        if: env.AEGIS_KEYSTORE_PATH != ''
+        env:
+          AEGIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AEGIS_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+        run: |
+          if ! keytool -list -keystore "$AEGIS_KEYSTORE_PATH" -storepass "$AEGIS_KEYSTORE_PASSWORD" -alias "$AEGIS_KEYSTORE_ALIAS" >/dev/null 2>&1; then
+            echo "::error title=Invalid Keystore Credentials::keytool failed to open keystore or find alias. Verify ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEYSTORE_ALIAS in GitHub Secrets."
+            exit 1
+          fi
+          echo "✅ Keystore file, store password, and alias verified cleanly"
+
       - name: Cache Gradle Caches
         uses: actions/cache@v4
         with:
@@ -118,7 +130,19 @@ jobs:
           AEGIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee release_build.log
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "### ❌ Release Build Failed" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 release_build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            ERR_MSG=$(grep -A 3 "\* What went wrong:" release_build.log | tail -n +2 | tr '\n' ' ')
+            [ -z "$ERR_MSG" ] && ERR_MSG=$(tail -n 5 release_build.log | tr '\n' ' ')
+            echo "::error title=Release Build Failure::$ERR_MSG"
+            exit $STATUS
+          fi
 
       - name: Cleanup Ephemeral Keystore
         if: always()
@@ -193,6 +217,16 @@ jobs:
           mkdir -p release-assets/desktop
           BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
           find "$BUNDLE_DIR" -maxdepth 2 -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} release-assets/desktop/ \;
+
+          if [ "${{ matrix.platform }}" = "ubuntu-22.04" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAR_STAGE="release-assets/tar-stage/AegisVault-${TAG}-Linux-x86_64"
+            mkdir -p "$TAR_STAGE"
+            cp release-assets/desktop/*.AppImage "$TAR_STAGE/" 2>/dev/null || true
+            cp "src-tauri/target/${{ matrix.target }}/release/aegisvault" "$TAR_STAGE/" 2>/dev/null || true
+            tar -czf "release-assets/desktop/AegisVault-${TAG}-Linux-x86_64.tar.gz" -C "release-assets/tar-stage" "AegisVault-${TAG}-Linux-x86_64"
+            rm -rf release-assets/tar-stage
+          fi
           ls -lh release-assets/desktop/
       - name: Upload Desktop Release Artifacts
         uses: actions/upload-artifact@v4
@@ -215,6 +249,7 @@ jobs:
         run: |
           cd extension
           npm ci
+          npx wxt prepare
           npm run typecheck
           npm run zip
           npm run zip:firefox

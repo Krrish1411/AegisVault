@@ -111,7 +111,7 @@ export async function generateTotp(
   // Perform HMAC using Web Crypto
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    keyBytes as ArrayBufferView,
+    keyBytes as unknown as BufferSource,
     { name: 'HMAC', hash: { name: hashName } },
     false,
     ['sign']
