@@ -245,6 +245,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
+      - name: Install Root Dependencies (for @aegis/* shared imports)
+        run: npm ci
       - name: Build Chrome & Firefox ZIPs
         run: |
           cd extension

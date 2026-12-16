@@ -9,6 +9,7 @@
 - Upgraded `WelcomeScreen.tsx` `#features` showcase with sharpened 6-card v1.0.0 bento copy, the 29-template 4-column capability strip, Linked Bank Hub highlight, and a `Try Live Demo Vault` CTA bar.
 - Unified `v*` tag release CI into `.github/workflows/release.yml` (shared `preflight`, parallel signed Android APK, Tauri v2 Desktop, and WXT Chrome/Firefox Extension builds, plus `SHA256SUMS.txt` & atomic GitHub Release), fixed `desktop-build.yml` (`fromJson(needs.preflight.outputs.desktop_matrix)` replacing forbidden `if: matrix.enabled`), and set `android-build.yml`/`desktop-build.yml` to `workflow_dispatch`-only.
 - Fixed Windows Tauri build (`src-tauri/icons/icon.ico` + `tauri.conf.json`), extension `wxt prepare` before `typecheck`, Linux universal `.tar.gz` archive packaging, `keytool` keystore verification + `release_build.log` diagnostics in `release.yml`, and `deploy.yml` `upload-pages-artifact@v4`.
+- Added root `npm ci` to `build-extension` in `.github/workflows/release.yml` so `@aegis/*` shared imports resolve during CI typecheck.
 
 ## 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync
 - Removed Online Breach Check (`api.pwnedpasswords.com`) from `SecurityCenterScreen`, added passwordless RAM-only `Explore Demo Vault (No Password)` on `WelcomeScreen`, removed `Load 150 Demo Records` from user Settings, and added 3-step `OnboardingTourModal`.
