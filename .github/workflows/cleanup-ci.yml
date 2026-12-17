@@ -46,20 +46,18 @@ jobs:
             done
           echo "✅ Artifact cleanup complete (GitHub Releases untouched)."
 
-      - name: Keep Only Latest N Runs Per Workflow
+      - name: Keep Only Latest N Runs (Repo-Wide)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEP_RUNS: ${{ inputs.keep_runs || 10 }}
         run: |
-          echo "🧹 Keeping latest ${KEEP_RUNS} completed runs per workflow..."
-          WORKFLOW_IDS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100" --jq '.workflows[].id')
-          for WF_ID in $WORKFLOW_IDS; do
-            RUN_IDS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?per_page=100" \
-              --jq "[.workflow_runs[] | select(.status == \"completed\" and .id != ${GITHUB_RUN_ID})] | .[${KEEP_RUNS}:] | .[].id")
-            for RUN_ID in $RUN_IDS; do
+          echo "🧹 Keeping latest ${KEEP_RUNS} completed runs across the entire repo..."
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.status == \"completed\" and .id != ${GITHUB_RUN_ID}) | .id" \
+          | tail -n +$((KEEP_RUNS + 1)) \
+          | while read -r RUN_ID; do
               [ -z "$RUN_ID" ] && continue
-              echo "Deleting old run ID: $RUN_ID (workflow $WF_ID)"
+              echo "Deleting old run ID: $RUN_ID"
               gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" || true
             done
-          done
-          echo "✅ Workflow run cleanup complete."
+          echo "✅ Repo-wide workflow run cleanup complete."
