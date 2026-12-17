@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-17 — v1.0.2 (Linux Native-Hz GPU Smoothness, Sidebar Transitions & Smooth Scroll)
+- Restored full Linux Wayland/X11 GPU compositing by removing `WEBKIT_DISABLE_DMABUF_RENDERER=1` in `src-tauri/src/main.rs` and removing `background-attachment: fixed` from `.page-bg` in `src/styles/globals.css`.
+- Fixed `AppShell.tsx` missing `useLocation()` import (so sidebar route transitions now fire in Tauri & Android) + scroll-to-top on route change, added `smoothScrollToElement` (`requestAnimationFrame` native-Hz smooth scroll) for `WelcomeScreen`, moved `anim-backdrop` to `Dialog` backdrop (removing `anim-fade-up` popup glitch), removed redundant Linux `.tar.gz` from CI, and bumped version to `1.0.2`.
+- Added `.github/workflows/cleanup-ci.yml` (prunes old CI runs keeping latest 10 and temporary artifacts >3d while keeping GitHub Releases untouched) and lowered intermediate artifact retention (`3d` in `release.yml`, `5d` in `android-build.yml`/`desktop-build.yml`).
+
 ## 2026-12-16 — v1.0.1 (Linux WebKitGTK 60fps, Light Theme, Android Safe-Area/Biometrics, Native Auto-Backup & Extension Upgrade)
 - **Linux Desktop (WebKitGTK)**: Set `WEBKIT_DISABLE_DMABUF_RENDERER=1` in `src-tauri/src/main.rs`, added `html.tauri-linux` backdrop-filter bypass, smooth `anim-fade-up` route transitions in `AppShell`, `scrollToSection` anchor buttons on `WelcomeScreen`, and 1500ms-graced `window.blur` lock in `App.tsx`.
 - **Light Theme, Demo & Storage**: Defaulted fresh installs to `'light'` theme (`uiStore.ts`, `index.html`), fixed AAA contrast on Demo Mode ribbon, added `<Shield />` `RouteLoadingFallback`, and displayed total vault + attachment storage in `DocumentsScreen`.

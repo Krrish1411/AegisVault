@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Shield,
   Key,
@@ -38,6 +38,14 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const mainScrollRef = React.useRef<HTMLElement>(null);
+
+  React.useEffect(() => {
+    if (typeof mainScrollRef.current?.scrollTo === 'function') {
+      mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [location.pathname]);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState(false);
@@ -330,9 +338,9 @@ export function AppShell({ children }: AppShellProps) {
         )}
 
         {/* Content View Area */}
-        <main className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
+        <main ref={mainScrollRef} className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
           <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
-            <div key={location.pathname} className="anim-fade-up h-full">
+            <div key={location.pathname} className="anim-page-enter h-full">
               {children || <Outlet />}
             </div>
           </div>

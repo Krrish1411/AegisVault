@@ -64,10 +64,10 @@ export function Dialog({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 anim-fade-up">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
       {/* Backdrop with unconditional dismiss */}
       <div
-        className="fixed inset-0 bg-slate-950/60 dark:bg-[#04070D]/80 backdrop-blur-md transition-opacity"
+        className="fixed inset-0 bg-slate-950/55 dark:bg-[#04070D]/75 backdrop-blur-md anim-backdrop"
         onClick={() => onOpenChange(false)}
         aria-hidden="true"
       />

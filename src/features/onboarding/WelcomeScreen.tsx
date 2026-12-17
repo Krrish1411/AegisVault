@@ -30,6 +30,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
+import { smoothScrollToElement } from '@/lib/ui/smoothScroll';
 import { CreateVaultModal } from './CreateVaultModal';
 import {
   PlatformDownloadModal,
@@ -121,7 +122,7 @@ export function WelcomeScreen() {
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onClick={() => smoothScrollToElement('top')}
             className="flex items-center gap-2.5 shrink-0 cursor-pointer"
           >
             <div className="vault-panel flex h-10 w-10 items-center justify-center rounded-xl text-accent border-accent/40">
@@ -135,21 +136,21 @@ export function WelcomeScreen() {
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 text-sm font-semibold text-text-secondary">
             <button
               type="button"
-              onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() => smoothScrollToElement('features')}
               className="hover:text-ink transition-colors cursor-pointer"
             >
               Features
             </button>
             <button
               type="button"
-              onClick={() => document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() => smoothScrollToElement('downloads')}
               className="hover:text-ink transition-colors cursor-pointer"
             >
               Downloads
             </button>
             <button
               type="button"
-              onClick={() => document.getElementById('story')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() => smoothScrollToElement('story')}
               className="hover:text-ink transition-colors cursor-pointer"
             >
               Why I Built It

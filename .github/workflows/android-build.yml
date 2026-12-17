@@ -159,7 +159,7 @@ jobs:
         with:
           name: AegisVault-Android-APKs-${{ github.run_number }}
           path: build-artifacts/*.apk
-          retention-days: 30
+          retention-days: 5
 
       - name: Upload Build Logs on Failure
         if: failure()

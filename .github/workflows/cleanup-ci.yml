@@ -1,0 +1,65 @@
+name: Cleanup Old CI Runs & Artifacts
+
+on:
+  schedule:
+    # Runs every day at 03:00 UTC (08:30 IST)
+    - cron: '0 3 * * *'
+  workflow_run:
+    workflows: ['Release AegisVault (Android, Desktop, Extension)']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      keep_runs:
+        description: 'Number of latest workflow runs to keep per workflow'
+        type: number
+        default: 10
+      artifact_max_age_days:
+        description: 'Delete temporary workflow artifacts older than N days (0 = delete all)'
+        type: number
+        default: 3
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-ci
+  cancel-in-progress: true
+
+jobs:
+  cleanup:
+    name: Prune Old Runs (Keep Latest 10) & Temporary Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete Expired Temporary Workflow Artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAX_AGE_DAYS: ${{ inputs.artifact_max_age_days || 3 }}
+        run: |
+          echo "🧹 Cleaning temporary workflow artifacts older than ${MAX_AGE_DAYS} day(s)..."
+          CUTOFF=$(date -u -d "${MAX_AGE_DAYS} days ago" +"%Y-%m-%dT%H:%M:%SZ")
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.expired == false and .created_at < \"${CUTOFF}\") | .id" \
+          | while read -r ARTIFACT_ID; do
+              [ -z "$ARTIFACT_ID" ] && continue
+              echo "Deleting artifact ID: $ARTIFACT_ID"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" || true
+            done
+          echo "✅ Artifact cleanup complete (GitHub Releases untouched)."
+
+      - name: Keep Only Latest N Runs Per Workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_RUNS: ${{ inputs.keep_runs || 10 }}
+        run: |
+          echo "🧹 Keeping latest ${KEEP_RUNS} completed runs per workflow..."
+          WORKFLOW_IDS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100" --jq '.workflows[].id')
+          for WF_ID in $WORKFLOW_IDS; do
+            RUN_IDS=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?per_page=100" \
+              --jq "[.workflow_runs[] | select(.status == \"completed\" and .id != ${GITHUB_RUN_ID})] | .[${KEEP_RUNS}:] | .[].id")
+            for RUN_ID in $RUN_IDS; do
+              [ -z "$RUN_ID" ] && continue
+              echo "Deleting old run ID: $RUN_ID (workflow $WF_ID)"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" || true
+            done
+          done
+          echo "✅ Workflow run cleanup complete."
