@@ -347,7 +347,7 @@ export function AppShell({ children }: AppShellProps) {
 
           <div className="border-t border-line pt-3 px-2 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-ink/50">
-              <span>AegisVault v1.0.3</span>
+              <span>AegisVault v1.0.4</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Offline Safe</span>
             </div>
             <div className="flex items-center justify-between gap-1 pt-1">
