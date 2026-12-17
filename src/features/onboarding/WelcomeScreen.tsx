@@ -37,7 +37,7 @@ import {
   type PlatformDownloadTab,
 } from './PlatformDownloadModal';
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
-import { RevealBlock, ScrollProgressBar } from '@/ui/motion/VaultMotion';
+import { RevealBlock, ScrollProgressBar, TypewriterHeadline } from '@/ui/motion/VaultMotion';
 import { BuyMeCoffeeButton } from '@/ui/components/BuyMeCoffeeButton';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore, type ThemePalette } from '@/state/uiStore';
@@ -233,10 +233,11 @@ export function WelcomeScreen() {
                 })}
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-ink leading-[1.12] text-balance">
-                Your passwords &amp; bank PINs,{' '}
-                <span className="block text-accent">locked strictly on your device.</span>
-              </h1>
+              <TypewriterHeadline
+                text="Your passwords & bank PINs, "
+                accentText="locked strictly on your device."
+                className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-ink leading-[1.12] text-balance min-h-[2.4em]"
+              />
 
               <p className="text-base text-text-secondary max-w-xl leading-relaxed">
                 Store logins, live 2FA codes, Indian bank accounts (IFSC, UPI PIN, MPIN, cheques), cards, and crypto keys in one offline vault. No accounts, no subscriptions, no cloud leaks.

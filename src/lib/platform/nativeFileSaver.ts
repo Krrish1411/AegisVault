@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
+import { beginSystemDialog, endSystemDialog } from '@/lib/platform/systemDialogGuard';
 
 interface AegisFileShareNative {
   shareBackupFile(opts: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean }>;
@@ -26,8 +27,13 @@ export async function saveVaultFile(
   }
 
   if (Capacitor.isNativePlatform()) {
-    await AegisFileShare.shareBackupFile({ filename, content, mimeType });
-    return { mode: 'android' };
+    beginSystemDialog();
+    try {
+      await AegisFileShare.shareBackupFile({ filename, content, mimeType });
+      return { mode: 'android' };
+    } finally {
+      endSystemDialog();
+    }
   }
 
   const blob = new Blob([content], { type: mimeType });
@@ -35,6 +41,7 @@ export async function saveVaultFile(
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  beginSystemDialog(15_000);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

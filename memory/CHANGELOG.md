@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.5] — 2026-12-17
+- **OS-Dialog Auto-Lock Guard (`systemDialogGuard.ts`)**: Protected all file pickers (`<input type="file">`), Save-As/Export downloads, and `confirm()` dialogs across Linux, Windows, macOS, Android, and Web so opening an OS dialog never triggers background auto-lock.
+- **0ms Instant Sidebar Navigation (`router.tsx`)**: Replaced `React.lazy` + `Suspense` on all 11 inside-vault screens with static synchronous imports from `vaultScreens.ts` for zero blank-screen delay.
+- **Wired Performance & Welcome Motion (`PasswordsScreen`, `VaultMotion.tsx`, `WelcomeScreen`)**: Replaced remaining 1s `PasswordsScreen` TOTP timer with `<LiveTotpBadge />`, added `TypewriterHeadline`, directional `AssembleBlock`, and GPU `scaleX` `ScrollProgressBar`.
+- **macOS Apple Silicon `.dmg` & Auto-Changelog Release (`release.yml`)**: Added `macos-latest` (`aarch64-apple-darwin`) `.dmg` build and automated `### What's New` release notes from `memory/CHANGELOG.md`.
+
 ## 2026-12-17 — v1.0.3 (Instant Native-App Vault Navigation & 2,000+ Entry Performance)
 - Isolated `useLocation()` + `mainScrollRef` into `<AnimatedVaultContent />` and hoisted `NAV_GROUPS` in `AppShell.tsx` so sidebar clicks never re-render the persistent shell; added `preloadRoute()` / `preloadAllVaultRoutes()` and `withVaultSuspense` (`fallback={null}`) in `router.tsx` to eliminate the `"Preparing Vault…"` flash.
 - Throttled `sessionStore.recordActivity()` (`5000ms`), removed redundant `mousedown` listener, cached `VaultSecurityReport` by `vaultRevision` + offloaded Dashboard health scan to `analyzeVaultHealthInWorker`, isolated 1s TOTP timers into `LiveTotpBadge.tsx`, added `useProgressiveList.ts` + `.vault-list-row`, optimized `searchIndex.ts` date sorting, and bumped version to `1.0.3`.

@@ -8,6 +8,7 @@ import { buildFolderTree, type FolderNode } from '@/domain/organization/folderTr
 import type { VaultFolder } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
+import { guardedConfirm } from '@/lib/platform/systemDialogGuard';
 
 export interface FolderManagerModalProps {
   open: boolean;
@@ -105,7 +106,7 @@ export function FolderManagerModal({
   };
 
   const handleDeleteFolder = async (folder: VaultFolder) => {
-    if (!window.confirm(`Delete folder "${folder.name}"? Items inside will be moved to root.`)) {
+    if (!guardedConfirm(`Delete folder "${folder.name}"? Items inside will be moved to root.`)) {
       return;
     }
 

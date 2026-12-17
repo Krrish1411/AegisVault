@@ -1,16 +1,35 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+export type AssembleDirection = 'up' | 'down' | 'left' | 'right' | 'scale';
+
 export interface RevealBlockProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   delayMs?: number;
+  direction?: AssembleDirection;
 }
+
+const HIDDEN_TRANSFORM: Record<AssembleDirection, string> = {
+  up: 'opacity-0 translate-y-4',
+  down: 'opacity-0 -translate-y-4',
+  left: 'opacity-0 -translate-x-5',
+  right: 'opacity-0 translate-x-5',
+  scale: 'opacity-0 scale-95',
+};
 
 /**
  * Calm institutional scroll-reveal block.
- * Triggers once via IntersectionObserver and honors prefers-reduced-motion.
+ * Triggers once via IntersectionObserver, uses GPU-only transforms (zero blur),
+ * and honors prefers-reduced-motion.
  */
-export function RevealBlock({ children, className, delayMs = 0, style, ...props }: RevealBlockProps) {
+export function RevealBlock({
+  children,
+  className,
+  delayMs = 0,
+  direction = 'up',
+  style,
+  ...props
+}: RevealBlockProps) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = React.useState(() => {
     if (typeof window === 'undefined') return true;
@@ -45,8 +64,8 @@ export function RevealBlock({ children, className, delayMs = 0, style, ...props 
     <div
       ref={ref}
       className={cn(
-        'transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none motion-reduce:transform-none',
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4',
+        'transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none motion-reduce:transform-none',
+        visible ? 'opacity-100 translate-x-0 translate-y-0 scale-100' : HIDDEN_TRANSFORM[direction],
         className
       )}
       style={{
@@ -60,37 +79,85 @@ export function RevealBlock({ children, className, delayMs = 0, style, ...props 
   );
 }
 
+export const AssembleBlock = RevealBlock;
+
+export interface TypewriterHeadlineProps {
+  text: string;
+  accentText?: string;
+  className?: string;
+  speedMs?: number;
+}
+
+export function TypewriterHeadline({
+  text,
+  accentText = '',
+  className,
+  speedMs = 28,
+}: TypewriterHeadlineProps) {
+  const full = `${text}${accentText}`;
+  const [count, setCount] = React.useState(() => {
+    if (typeof window === 'undefined') return full.length;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return full.length;
+    return 0;
+  });
+
+  React.useEffect(() => {
+    if (count >= full.length) return;
+    const timer = setTimeout(() => setCount((c) => Math.min(full.length, c + 1)), speedMs);
+    return () => clearTimeout(timer);
+  }, [count, full.length, speedMs]);
+
+  const visibleMain = full.slice(0, Math.min(count, text.length));
+  const visibleAccent = count > text.length ? full.slice(text.length, count) : '';
+
+  return (
+    <h1 aria-label={full} className={className}>
+      <span>{visibleMain}</span>
+      {visibleAccent && <span className="text-accent">{visibleAccent}</span>}
+      {count < full.length && (
+        <span
+          aria-hidden="true"
+          className="inline-block w-[2px] h-[0.9em] bg-accent align-middle ml-0.5 animate-pulse"
+        />
+      )}
+    </h1>
+  );
+}
+
 /**
- * Subtle 2px top reading progress bar for long-form screens.
+ * GPU-composited 2px top reading progress bar for long-form screens.
  */
 export function ScrollProgressBar() {
   const [progress, setProgress] = React.useState(0);
 
   React.useEffect(() => {
-    const updateProgress = () => {
+    const update = () => {
       const doc = document.documentElement;
       const scrollTop = window.scrollY || doc.scrollTop;
-      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const maxScroll = doc.scrollHeight - doc.clientHeight;
+      if (maxScroll <= 0) {
+        setProgress(0);
+        return;
+      }
       setProgress(Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)));
     };
-
-    updateProgress();
-    window.addEventListener('scroll', updateProgress, { passive: true });
-    window.addEventListener('resize', updateProgress, { passive: true });
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
     return () => {
-      window.removeEventListener('scroll', updateProgress);
-      window.removeEventListener('resize', updateProgress);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     };
   }, []);
 
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 right-0 z-50 h-[2px] bg-border/60 pointer-events-none"
+      className="fixed top-0 left-0 right-0 z-50 h-[2px] bg-transparent pointer-events-none"
     >
       <div
-        className="h-full bg-accent transition-[width] duration-75 ease-out motion-reduce:transition-none"
-        style={{ width: `${progress}%` }}
+        className="h-full w-full origin-left bg-gradient-to-r from-accent via-sky-400 to-accent transition-transform duration-150 ease-out"
+        style={{ transform: `scaleX(${progress / 100})` }}
       />
     </div>
   );

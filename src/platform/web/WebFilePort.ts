@@ -1,4 +1,5 @@
 import type { FilePort, ReadFileOptions, SaveFileOptions, SelectedFile } from '../ports/FilePort';
+import { beginSystemDialog } from '@/lib/platform/systemDialogGuard';
 
 export class WebFilePort implements FilePort {
   async saveFile(data: Uint8Array | string, options: SaveFileOptions): Promise<void> {
@@ -11,6 +12,7 @@ export class WebFilePort implements FilePort {
     const link = document.createElement('a');
     link.href = url;
     link.download = options.filename;
+    beginSystemDialog(15_000);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

@@ -24,6 +24,7 @@ import {
 } from '@/domain/emergency/emergencyAccessEngine';
 import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
 import { useUiStore } from '@/state/uiStore';
+import { guardedConfirm } from '@/lib/platform/systemDialogGuard';
 import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
 import type { EmergencyContact } from '@/domain/vault/types';
 
@@ -141,7 +142,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
   };
 
   const handleDeleteContact = async (contact: EmergencyContact) => {
-    if (confirm(`Remove ${contact.name} from emergency contacts? Their grant will be invalidated.`)) {
+    if (guardedConfirm(`Remove ${contact.name} from emergency contacts? Their grant will be invalidated.`)) {
       await appVaultService.deleteEmergencyContact(contact.id);
       refreshContacts();
       addToast({

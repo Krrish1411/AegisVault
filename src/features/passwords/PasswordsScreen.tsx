@@ -31,9 +31,9 @@ import { BrandMonogram } from '@/ui/components/BrandMonogram';
 import { ReorderControls } from '@/ui/components/ReorderControls';
 import { AddEditPasswordModal } from './AddEditPasswordModal';
 import { PasswordDetailSheet } from './PasswordDetailSheet';
+import { LiveTotpBadge } from '@/features/items/LiveTotpBadge';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { inMemorySearchIndex, type SortOrder } from '@/domain/organization/searchIndex';
-import { generateTotp, formatTotpCode } from '@/domain/totp/totpEngine';
 import { calculatePasswordEntropy } from '@/domain/generator/secretGenerator';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { sanitizeExternalUrl } from '@/lib/security/sanitize';
@@ -67,13 +67,6 @@ export function PasswordsScreen() {
   const [revealedHistoryIds, setRevealedHistoryIds] = React.useState<Record<string, boolean>>({});
   const [draggedIndex, setDraggedIndex] = React.useState<number | null>(null);
   const [reorderAnnouncement, setReorderAnnouncement] = React.useState('');
-
-  // TOTP live state
-  const [totpData, setTotpData] = React.useState<{
-    code: string;
-    secondsRemaining: number;
-    progress: number;
-  } | null>(null);
 
   const activeVaultId = useUiStore((state) => state.activeVaultId);
   const vaultRevision = useUiStore((state) => state.vaultRevision);
@@ -114,44 +107,6 @@ export function PasswordsScreen() {
   React.useEffect(() => {
     refreshVault();
   }, [refreshVault, vaultRevision]);
-
-  // Handle live TOTP updates for selected item
-  React.useEffect(() => {
-    if (!selectedItem) {
-      setTotpData(null);
-      return;
-    }
-
-    const payload = selectedItem.payload as Record<string, unknown>;
-    const secret = (payload.totpSecret as string) || (payload.totp as string);
-    if (!secret) {
-      setTotpData(null);
-      return;
-    }
-
-    let active = true;
-    const updateTotp = async () => {
-      try {
-        const res = await generateTotp(secret);
-        if (active) {
-          setTotpData({
-            code: res.code,
-            secondsRemaining: res.secondsRemaining,
-            progress: res.progress,
-          });
-        }
-      } catch {
-        if (active) setTotpData(null);
-      }
-    };
-
-    updateTotp();
-    const interval = setInterval(updateTotp, 1000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [selectedItem]);
 
   // Reset showPassword and history states when changing selectedItem
   React.useEffect(() => {
@@ -1127,50 +1082,20 @@ export function PasswordsScreen() {
               )}
 
               {/* TOTP 2FA Token & Secret Key Card */}
-              {(rawTotpSecret || totpData) && (
+              {rawTotpSecret && (
                 <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Clock className="h-4 w-4 text-accent" />
                       <span className="text-xs font-mono font-bold uppercase tracking-wider text-accent">
                         Two-Factor Authenticator (TOTP)
                       </span>
                     </div>
-                    {totpData && (
-                      <span className="text-xs font-mono font-bold text-accent px-2 py-0.5 rounded bg-accent/15 border border-accent/20">
-                        {totpData.secondsRemaining}s
-                      </span>
-                    )}
+                    <LiveTotpBadge
+                      secret={rawTotpSecret}
+                      onCopy={(code) => handleCopy('totp', code, '2FA Code')}
+                    />
                   </div>
-
-                  {totpData ? (
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-3xl font-mono font-extrabold tracking-widest text-ink select-all">
-                        {formatTotpCode(totpData.code)}
-                      </span>
-
-                      <Button
-                        size="sm"
-                        onClick={() => handleCopy('totp', totpData.code, '2FA Code')}
-                        className="gap-1.5 text-xs font-semibold cursor-pointer active:scale-95"
-                      >
-                        {copiedField === 'totp' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{copiedField === 'totp' ? 'Copied' : 'Copy Code'}</span>
-                      </Button>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-ink/60">Computing live verification code...</p>
-                  )}
-
-                  {/* Countdown Progress Bar */}
-                  {totpData && (
-                    <div className="w-full bg-moss rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-accent h-1.5 transition-all duration-1000 ease-linear"
-                        style={{ width: `${(totpData.secondsRemaining / 30) * 100}%` }}
-                      />
-                    </div>
-                  )}
 
                   {/* 2FA Secret Key / URI display */}
                   {rawTotpSecret && (

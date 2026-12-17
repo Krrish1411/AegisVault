@@ -10,6 +10,10 @@ import { logger } from '@/lib/logger';
 import { registerPwaServiceWorker } from '@/platform/pwa/pwaService';
 import { PwaUpdateBanner } from '@/features/pwa/PwaUpdateBanner';
 import { purgeLegacyQuickPin } from '@/security/crypto/deviceAuth';
+import {
+  installGlobalFilePickerGuard,
+  isSystemDialogActive,
+} from '@/lib/platform/systemDialogGuard';
 import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import {
@@ -60,9 +64,11 @@ export function App() {
         void appVaultService.lockVault();
       }
     };
+    const uninstallFilePickerGuard = installGlobalFilePickerGuard();
     window.addEventListener('pagehide', handlePageHide);
 
     return () => {
+      uninstallFilePickerGuard();
       window.removeEventListener('pagehide', handlePageHide);
       networkGuard.uninstall();
     };
@@ -95,10 +101,10 @@ export function App() {
   // or lock immediately on return if inactivity timeout has already elapsed.
   React.useEffect(() => {
     const unsubscribe = webVisibility.onVisibilityChange((isVisible) => {
-      if (!isVisible && status === 'unlocked' && lockOnVisibilityHidden) {
+      if (!isVisible && status === 'unlocked' && lockOnVisibilityHidden && !isSystemDialogActive()) {
         logger.debug('Visibility hidden: auto-locking vault for protection', { component: 'App' });
         appVaultService.lockVault();
-      } else if (isVisible && status === 'unlocked' && autoLockMinutes > 0) {
+      } else if (isVisible && status === 'unlocked' && autoLockMinutes > 0 && !isSystemDialogActive()) {
         const lastActive = useSessionStore.getState().lastActiveTimestamp;
         if (Date.now() - lastActive >= autoLockMinutes * 60 * 1000) {
           logger.info('Inactivity timeout elapsed while backgrounded: locking vault', { component: 'App' });
@@ -116,8 +122,10 @@ export function App() {
 
     let blurTimer: ReturnType<typeof setTimeout> | null = null;
     const handleBlur = () => {
+      if (isSystemDialogActive()) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
+        if (isSystemDialogActive()) return;
         if (useSessionStore.getState().status === 'unlocked' && useSessionStore.getState().lockOnVisibilityHidden) {
           logger.debug('Desktop window blur timeout: locking vault', { component: 'App' });
           appVaultService.lockVault();
@@ -128,6 +136,9 @@ export function App() {
       if (blurTimer) {
         clearTimeout(blurTimer);
         blurTimer = null;
+      }
+      if (useSessionStore.getState().status === 'unlocked') {
+        useSessionStore.getState().recordActivity(true);
       }
     };
 

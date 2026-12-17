@@ -4,16 +4,22 @@ import { ProtectedRoute, RootRedirect } from './routes/ProtectedRoute';
 import { RouteErrorBoundary } from '@/ui/primitives/RouteErrorBoundary';
 import { RouteLoadingFallback } from '@/ui/primitives/RouteLoadingFallback';
 
-let vaultScreensPromise: Promise<typeof import('./vaultScreens')> | null = null;
+import {
+  DashboardScreen,
+  PasswordsScreen,
+  GeneratorScreen,
+  BankingScreen,
+  CardsScreen,
+  IdentityScreen,
+  DocumentsScreen,
+  NotesScreen,
+  WalletsScreen,
+  SecurityCenterScreen,
+  SettingsScreen,
+} from './vaultScreens';
 
-export function preloadVaultScreens(): Promise<typeof import('./vaultScreens')> {
-  if (!vaultScreensPromise) {
-    vaultScreensPromise = import('./vaultScreens').catch((err) => {
-      vaultScreensPromise = null;
-      throw err;
-    });
-  }
-  return vaultScreensPromise;
+export function preloadVaultScreens(): Promise<void> {
+  return Promise.resolve();
 }
 
 const loadWelcome = () => import('@/features/onboarding/WelcomeScreen');
@@ -21,19 +27,6 @@ const loadUnlock = () => import('@/features/unlock/UnlockScreen');
 
 const WelcomeScreen = React.lazy(() => loadWelcome().then((m) => ({ default: m.WelcomeScreen })));
 const UnlockScreen = React.lazy(() => loadUnlock().then((m) => ({ default: m.UnlockScreen })));
-const DashboardScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.DashboardScreen })));
-const PasswordsScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.PasswordsScreen })));
-const GeneratorScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.GeneratorScreen })));
-const BankingScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.BankingScreen })));
-const CardsScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.CardsScreen })));
-const IdentityScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.IdentityScreen })));
-const DocumentsScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.DocumentsScreen })));
-const NotesScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.NotesScreen })));
-const WalletsScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.WalletsScreen })));
-const SecurityCenterScreen = React.lazy(() =>
-  preloadVaultScreens().then((m) => ({ default: m.SecurityCenterScreen }))
-);
-const SettingsScreen = React.lazy(() => preloadVaultScreens().then((m) => ({ default: m.SettingsScreen })));
 
 export function preloadRoute(_path: string): void {
   void preloadVaultScreens();
@@ -45,10 +38,6 @@ export function preloadAllVaultRoutes(): void {
 
 function withSuspense(node: React.ReactNode): React.ReactElement {
   return <React.Suspense fallback={<RouteLoadingFallback />}>{node}</React.Suspense>;
-}
-
-function withVaultSuspense(node: React.ReactNode): React.ReactElement {
-  return <React.Suspense fallback={null}>{node}</React.Suspense>;
 }
 
 const routes = [
@@ -74,47 +63,47 @@ const routes = [
       children: [
         {
           path: 'dashboard',
-          element: withVaultSuspense(<DashboardScreen />),
+          element: <DashboardScreen />,
         },
         {
           path: 'passwords',
-          element: withVaultSuspense(<PasswordsScreen />),
+          element: <PasswordsScreen />,
         },
         {
           path: 'generator',
-          element: withVaultSuspense(<GeneratorScreen />),
+          element: <GeneratorScreen />,
         },
         {
           path: 'banking',
-          element: withVaultSuspense(<BankingScreen />),
+          element: <BankingScreen />,
         },
         {
           path: 'cards',
-          element: withVaultSuspense(<CardsScreen />),
+          element: <CardsScreen />,
         },
         {
           path: 'identity',
-          element: withVaultSuspense(<IdentityScreen />),
+          element: <IdentityScreen />,
         },
         {
           path: 'documents',
-          element: withVaultSuspense(<DocumentsScreen />),
+          element: <DocumentsScreen />,
         },
         {
           path: 'notes',
-          element: withVaultSuspense(<NotesScreen />),
+          element: <NotesScreen />,
         },
         {
           path: 'wallets',
-          element: withVaultSuspense(<WalletsScreen />),
+          element: <WalletsScreen />,
         },
         {
           path: 'security-center',
-          element: withVaultSuspense(<SecurityCenterScreen />),
+          element: <SecurityCenterScreen />,
         },
         {
           path: 'settings',
-          element: withVaultSuspense(<SettingsScreen />),
+          element: <SettingsScreen />,
         },
       ],
     },
