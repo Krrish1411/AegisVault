@@ -4,48 +4,84 @@ import { ProtectedRoute, RootRedirect } from './routes/ProtectedRoute';
 import { RouteErrorBoundary } from '@/ui/primitives/RouteErrorBoundary';
 import { RouteLoadingFallback } from '@/ui/primitives/RouteLoadingFallback';
 
-const WelcomeScreen = React.lazy(() =>
-  import('@/features/onboarding/WelcomeScreen').then((m) => ({ default: m.WelcomeScreen }))
-);
-const UnlockScreen = React.lazy(() =>
-  import('@/features/unlock/UnlockScreen').then((m) => ({ default: m.UnlockScreen }))
-);
-const DashboardScreen = React.lazy(() =>
-  import('@/features/dashboard/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
-);
-const PasswordsScreen = React.lazy(() =>
-  import('@/features/passwords/PasswordsScreen').then((m) => ({ default: m.PasswordsScreen }))
-);
-const GeneratorScreen = React.lazy(() =>
-  import('@/features/generator/GeneratorScreen').then((m) => ({ default: m.GeneratorScreen }))
-);
-const BankingScreen = React.lazy(() =>
-  import('@/features/banking/BankingScreen').then((m) => ({ default: m.BankingScreen }))
-);
-const CardsScreen = React.lazy(() =>
-  import('@/features/cards/CardsScreen').then((m) => ({ default: m.CardsScreen }))
-);
-const IdentityScreen = React.lazy(() =>
-  import('@/features/identity/IdentityScreen').then((m) => ({ default: m.IdentityScreen }))
-);
-const DocumentsScreen = React.lazy(() =>
-  import('@/features/documents/DocumentsScreen').then((m) => ({ default: m.DocumentsScreen }))
-);
-const NotesScreen = React.lazy(() =>
-  import('@/features/notes/NotesScreen').then((m) => ({ default: m.NotesScreen }))
-);
-const WalletsScreen = React.lazy(() =>
-  import('@/features/wallets/WalletsScreen').then((m) => ({ default: m.WalletsScreen }))
-);
+const loadWelcome = () => import('@/features/onboarding/WelcomeScreen');
+const loadUnlock = () => import('@/features/unlock/UnlockScreen');
+const loadDashboard = () => import('@/features/dashboard/DashboardScreen');
+const loadPasswords = () => import('@/features/passwords/PasswordsScreen');
+const loadGenerator = () => import('@/features/generator/GeneratorScreen');
+const loadBanking = () => import('@/features/banking/BankingScreen');
+const loadCards = () => import('@/features/cards/CardsScreen');
+const loadIdentity = () => import('@/features/identity/IdentityScreen');
+const loadDocuments = () => import('@/features/documents/DocumentsScreen');
+const loadNotes = () => import('@/features/notes/NotesScreen');
+const loadWallets = () => import('@/features/wallets/WalletsScreen');
+const loadSecurityCenter = () => import('@/features/security-center/SecurityCenterScreen');
+const loadSettings = () => import('@/features/settings/SettingsScreen');
+
+const WelcomeScreen = React.lazy(() => loadWelcome().then((m) => ({ default: m.WelcomeScreen })));
+const UnlockScreen = React.lazy(() => loadUnlock().then((m) => ({ default: m.UnlockScreen })));
+const DashboardScreen = React.lazy(() => loadDashboard().then((m) => ({ default: m.DashboardScreen })));
+const PasswordsScreen = React.lazy(() => loadPasswords().then((m) => ({ default: m.PasswordsScreen })));
+const GeneratorScreen = React.lazy(() => loadGenerator().then((m) => ({ default: m.GeneratorScreen })));
+const BankingScreen = React.lazy(() => loadBanking().then((m) => ({ default: m.BankingScreen })));
+const CardsScreen = React.lazy(() => loadCards().then((m) => ({ default: m.CardsScreen })));
+const IdentityScreen = React.lazy(() => loadIdentity().then((m) => ({ default: m.IdentityScreen })));
+const DocumentsScreen = React.lazy(() => loadDocuments().then((m) => ({ default: m.DocumentsScreen })));
+const NotesScreen = React.lazy(() => loadNotes().then((m) => ({ default: m.NotesScreen })));
+const WalletsScreen = React.lazy(() => loadWallets().then((m) => ({ default: m.WalletsScreen })));
 const SecurityCenterScreen = React.lazy(() =>
-  import('@/features/security-center/SecurityCenterScreen').then((m) => ({ default: m.SecurityCenterScreen }))
+  loadSecurityCenter().then((m) => ({ default: m.SecurityCenterScreen }))
 );
-const SettingsScreen = React.lazy(() =>
-  import('@/features/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
-);
+const SettingsScreen = React.lazy(() => loadSettings().then((m) => ({ default: m.SettingsScreen })));
+
+const ROUTE_PRELOADERS: Record<string, () => Promise<unknown>> = {
+  '/dashboard': loadDashboard,
+  '/passwords': loadPasswords,
+  '/generator': loadGenerator,
+  '/banking': loadBanking,
+  '/cards': loadCards,
+  '/identity': loadIdentity,
+  '/documents': loadDocuments,
+  '/notes': loadNotes,
+  '/wallets': loadWallets,
+  '/security-center': loadSecurityCenter,
+  '/settings': loadSettings,
+};
+
+const preloadedRoutes = new Set<string>();
+
+export function preloadRoute(path: string): void {
+  if (preloadedRoutes.has(path)) return;
+  const loader = ROUTE_PRELOADERS[path];
+  if (!loader) return;
+  preloadedRoutes.add(path);
+  void loader().catch(() => {
+    preloadedRoutes.delete(path);
+  });
+}
+
+let allVaultRoutesPreloaded = false;
+export function preloadAllVaultRoutes(): void {
+  if (allVaultRoutesPreloaded || typeof window === 'undefined') return;
+  allVaultRoutesPreloaded = true;
+  const run = () => {
+    for (const path of Object.keys(ROUTE_PRELOADERS)) {
+      preloadRoute(path);
+    }
+  };
+  if ('requestIdleCallback' in window) {
+    window.requestIdleCallback(run, { timeout: 600 });
+  } else {
+    setTimeout(run, 100);
+  }
+}
 
 function withSuspense(node: React.ReactNode): React.ReactElement {
   return <React.Suspense fallback={<RouteLoadingFallback />}>{node}</React.Suspense>;
+}
+
+function withVaultSuspense(node: React.ReactNode): React.ReactElement {
+  return <React.Suspense fallback={null}>{node}</React.Suspense>;
 }
 
 const routes = [
@@ -71,47 +107,47 @@ const routes = [
       children: [
         {
           path: 'dashboard',
-          element: withSuspense(<DashboardScreen />),
+          element: withVaultSuspense(<DashboardScreen />),
         },
         {
           path: 'passwords',
-          element: withSuspense(<PasswordsScreen />),
+          element: withVaultSuspense(<PasswordsScreen />),
         },
         {
           path: 'generator',
-          element: withSuspense(<GeneratorScreen />),
+          element: withVaultSuspense(<GeneratorScreen />),
         },
         {
           path: 'banking',
-          element: withSuspense(<BankingScreen />),
+          element: withVaultSuspense(<BankingScreen />),
         },
         {
           path: 'cards',
-          element: withSuspense(<CardsScreen />),
+          element: withVaultSuspense(<CardsScreen />),
         },
         {
           path: 'identity',
-          element: withSuspense(<IdentityScreen />),
+          element: withVaultSuspense(<IdentityScreen />),
         },
         {
           path: 'documents',
-          element: withSuspense(<DocumentsScreen />),
+          element: withVaultSuspense(<DocumentsScreen />),
         },
         {
           path: 'notes',
-          element: withSuspense(<NotesScreen />),
+          element: withVaultSuspense(<NotesScreen />),
         },
         {
           path: 'wallets',
-          element: withSuspense(<WalletsScreen />),
+          element: withVaultSuspense(<WalletsScreen />),
         },
         {
           path: 'security-center',
-          element: withSuspense(<SecurityCenterScreen />),
+          element: withVaultSuspense(<SecurityCenterScreen />),
         },
         {
           path: 'settings',
-          element: withSuspense(<SettingsScreen />),
+          element: withVaultSuspense(<SettingsScreen />),
         },
       ],
     },

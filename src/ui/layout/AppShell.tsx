@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { preloadAllVaultRoutes, preloadRoute } from '@/app/router';
 import {
   Shield,
   Key,
@@ -32,12 +33,40 @@ import { useUiStore } from '@/state/uiStore';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { cn } from '@/lib/utils';
 
-export interface AppShellProps {
-  children?: React.ReactNode;
-}
+const NAV_GROUPS = [
+  {
+    label: 'Vault',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: <Shield className="h-4 w-4" /> },
+      { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
+      { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
+      { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Finance & ID',
+    items: [
+      { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
+      { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
+      { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
+      { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+      { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: 'Security',
+    items: [
+      { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
+      { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
+    ],
+  },
+] as const;
 
-export function AppShell({ children }: AppShellProps) {
-  const navigate = useNavigate();
+const AnimatedVaultContent = React.memo(function AnimatedVaultContent({
+  children,
+}: {
+  children?: React.ReactNode;
+}) {
   const location = useLocation();
   const mainScrollRef = React.useRef<HTMLElement>(null);
 
@@ -46,6 +75,24 @@ export function AppShell({ children }: AppShellProps) {
       mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [location.pathname]);
+
+  return (
+    <main ref={mainScrollRef} className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
+      <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
+        <div key={location.pathname} className="anim-page-enter h-full">
+          {children || <Outlet />}
+        </div>
+      </div>
+    </main>
+  );
+});
+
+export interface AppShellProps {
+  children?: React.ReactNode;
+}
+
+export function AppShell({ children }: AppShellProps) {
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState(false);
@@ -54,6 +101,12 @@ export function AppShell({ children }: AppShellProps) {
   const isDemoMode = useSessionStore((state) => state.isDemoMode);
   const addToast = useUiStore((state) => state.addToast);
   const caps = React.useMemo(() => getPlatformCapabilities(), []);
+
+  React.useEffect(() => {
+    if (status === 'unlocked') {
+      preloadAllVaultRoutes();
+    }
+  }, [status]);
 
   const handleLock = React.useCallback(async () => {
     await appVaultService.lockVault();
@@ -124,35 +177,6 @@ export function AppShell({ children }: AppShellProps) {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [status, handleLock, navigate, caps.supportsKeyboardShortcuts]);
-
-  const navGroups = [
-    {
-      label: 'Vault',
-      items: [
-        { to: '/dashboard', label: 'Dashboard', icon: <Shield className="h-4 w-4" /> },
-        { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
-        { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
-        { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
-      ],
-    },
-    {
-      label: 'Finance & ID',
-      items: [
-        { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
-        { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
-        { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
-        { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-        { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
-      ],
-    },
-    {
-      label: 'Security',
-      items: [
-        { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
-        { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
-      ],
-    },
-  ];
 
   const vaultRevision = useUiStore((s) => s.vaultRevision);
   const vaultItemCount = React.useMemo(
@@ -285,7 +309,7 @@ export function AppShell({ children }: AppShellProps) {
             </div>
 
             <nav className="space-y-4 overflow-y-auto custom-scrollbar flex-1 pr-1">
-              {navGroups.map((group) => (
+              {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="space-y-1">
                   <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
                     {group.label}
@@ -294,10 +318,18 @@ export function AppShell({ children }: AppShellProps) {
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      onClick={() => setMobileMenuOpen(false)}
+                      onMouseEnter={() => preloadRoute(item.to)}
+                      onFocus={() => preloadRoute(item.to)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setMobileMenuOpen(false);
+                        React.startTransition(() => {
+                          navigate(item.to);
+                        });
+                      }}
                       className={({ isActive }) =>
                         cn(
-                          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.98]',
+                          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
                           isActive
                             ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
                             : 'text-ink/75 hover:bg-moss hover:text-ink'
@@ -315,7 +347,7 @@ export function AppShell({ children }: AppShellProps) {
 
           <div className="border-t border-line pt-3 px-2 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-ink/50">
-              <span>AegisVault v1.0</span>
+              <span>AegisVault v1.0.3</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Offline Safe</span>
             </div>
             <div className="flex items-center justify-between gap-1 pt-1">
@@ -338,13 +370,7 @@ export function AppShell({ children }: AppShellProps) {
         )}
 
         {/* Content View Area */}
-        <main ref={mainScrollRef} className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
-          <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
-            <div key={location.pathname} className="anim-page-enter h-full">
-              {children || <Outlet />}
-            </div>
-          </div>
-        </main>
+        <AnimatedVaultContent>{children}</AnimatedVaultContent>
       </div>
 
       {/* Mobile Bottom Navigation */}

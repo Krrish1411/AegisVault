@@ -25,8 +25,12 @@ import { PasswordDetailSheet } from '@/features/passwords/PasswordDetailSheet';
 import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
 import { ImportExternalModal } from '@/features/migration/ImportExternalModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
-import { analyzeVaultHealth } from '@/domain/security-center/securityAnalyzer';
-import { generateTotp } from '@/domain/totp/totpEngine';
+import {
+  analyzeVaultHealthInWorker,
+  getCachedSecurityReport,
+  setCachedSecurityReport,
+} from '@/domain/security-center/workerScanClient';
+import { LiveTotpBadge } from '@/features/items/LiveTotpBadge';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useUiStore } from '@/state/uiStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -59,9 +63,20 @@ export function DashboardScreen() {
   const addToast = useUiStore((s) => s.addToast);
   const isDemoMode = useSessionStore((s) => s.isDemoMode);
 
-  const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
-  const [vaultName, setVaultName] = React.useState('Personal Vault');
-  const [healthScore, setHealthScore] = React.useState<number>(100);
+  const items = React.useMemo(() => {
+    void vaultRevision;
+    const domain = appVaultService.getDecryptedVault();
+    return domain ? domain.items.filter((i) => !i.archived) : [];
+  }, [vaultRevision]);
+
+  const vaultName = React.useMemo(() => {
+    void vaultRevision;
+    return appVaultService.getDecryptedVault()?.metadata.name ?? 'Personal Vault';
+  }, [vaultRevision]);
+
+  const [healthScore, setHealthScore] = React.useState<number>(
+    () => getCachedSecurityReport(vaultRevision)?.overallScore ?? 100
+  );
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [showTourModal, setShowTourModal] = React.useState(false);
   const [showImportModal, setShowImportModal] = React.useState(false);
@@ -70,26 +85,32 @@ export function DashboardScreen() {
   const [selectedItem, setSelectedItem] = React.useState<VaultItemEnvelope | null>(null);
   const [showDetail, setShowDetail] = React.useState(false);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
-  const [totpTick, setTotpTick] = React.useState(() => Math.floor(Date.now() / 1000));
-  const [totpMap, setTotpMap] = React.useState<Record<string, { code: string; remainingSeconds: number }>>({});
   const [onboardingDismissed, setOnboardingDismissed] = React.useState(() => {
     if (typeof localStorage === 'undefined') return false;
     return localStorage.getItem(ONBOARDING_DISMISSED_KEY) === 'true';
   });
 
   const refreshData = React.useCallback(() => {
-    const domain = appVaultService.getDecryptedVault();
-    if (domain) {
-      setItems(domain.items.filter((i) => !i.archived));
-      setVaultName(domain.metadata.name);
-      const report = analyzeVaultHealth(domain);
-      setHealthScore(report.overallScore);
-    }
+    useUiStore.getState().incrementVaultRevision();
   }, []);
 
   React.useEffect(() => {
-    refreshData();
-  }, [refreshData, vaultRevision]);
+    const cached = getCachedSecurityReport(vaultRevision);
+    if (cached) {
+      setHealthScore(cached.overallScore);
+      return;
+    }
+    const domain = appVaultService.getDecryptedVault();
+    if (!domain) return;
+    let active = true;
+    void analyzeVaultHealthInWorker(domain).then((report) => {
+      setCachedSecurityReport(vaultRevision, report);
+      if (active) setHealthScore(report.overallScore);
+    });
+    return () => {
+      active = false;
+    };
+  }, [vaultRevision]);
 
   // Auto-open the 3-step product tour once after vault creation or first Demo Vault launch
   React.useEffect(() => {
@@ -122,14 +143,6 @@ export function DashboardScreen() {
     [loginItems]
   );
 
-  React.useEffect(() => {
-    if (totpItems.length === 0) return;
-    const interval = setInterval(() => {
-      setTotpTick(Math.floor(Date.now() / 1000));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [totpItems.length]);
-
   const lastBackupAt = React.useMemo(() => {
     if (typeof localStorage === 'undefined') return null;
     return localStorage.getItem(LAST_BACKUP_KEY);
@@ -155,36 +168,6 @@ export function DashboardScreen() {
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     return [...pinned, ...others].slice(0, 6);
   }, [loginItems]);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    const withTotp = quickCopyLogins.filter((i) => Boolean((i.payload as Partial<LoginPayload> | undefined)?.totpSecret));
-    if (withTotp.length === 0) {
-      setTotpMap({});
-      return;
-    }
-    void Promise.all(
-      withTotp.map(async (item) => {
-        const secret = (item.payload as Partial<LoginPayload>).totpSecret!;
-        try {
-          const res = await generateTotp(secret);
-          return [item.id, { code: res.code, remainingSeconds: res.secondsRemaining }] as const;
-        } catch {
-          return null;
-        }
-      })
-    ).then((entries) => {
-      if (cancelled) return;
-      const next: Record<string, { code: string; remainingSeconds: number }> = {};
-      for (const entry of entries) {
-        if (entry) next[entry[0]] = entry[1];
-      }
-      setTotpMap(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [quickCopyLogins, totpTick]);
 
   const handleCopyUser = async (item: VaultItemEnvelope) => {
     const username = ((item.payload as Partial<LoginPayload> | undefined)?.username ?? '').trim();
@@ -440,17 +423,6 @@ export function DashboardScreen() {
             {quickCopyLogins.map((item) => {
               const payload = (item.payload ?? {}) as Partial<LoginPayload>;
               const initials = (item.title || 'AE').slice(0, 2).toUpperCase();
-              const totpEntry = totpMap[item.id];
-              const totpCode = totpEntry?.code ?? null;
-              const totpRemaining = totpEntry?.remainingSeconds ?? 30;
-
-              const totpColorClass =
-                totpRemaining < 4
-                  ? 'text-rose-500'
-                  : totpRemaining < 7
-                    ? 'text-amber-500'
-                    : 'text-accent';
-              const totpOffset = 88 - (88 * totpRemaining) / 30;
 
               return (
                 <div
@@ -480,31 +452,20 @@ export function DashboardScreen() {
                     </div>
                   </button>
 
-                  {totpCode && (
+                  {payload.totpSecret && (
                     <div className="flex items-center justify-between rounded-xl border border-line bg-moss/60 px-3 py-1.5">
-                      <span className={`font-mono text-sm font-semibold tabular-nums tracking-wider ${totpColorClass}`}>
-                        {totpCode.slice(0, 3)} {totpCode.slice(3)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <svg className="w-6 h-6 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-                          <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeWidth="3" className="text-border" />
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="14"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            strokeDasharray="88"
-                            strokeDashoffset={totpOffset}
-                            strokeLinecap="round"
-                            className={`transition-colors ${totpColorClass}`}
-                          />
-                        </svg>
-                        <span className="font-mono text-[13px] text-text-secondary tabular-nums">
-                          {totpRemaining}s
-                        </span>
-                      </div>
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-text-secondary">2FA Code</span>
+                      <LiveTotpBadge
+                        secret={payload.totpSecret}
+                        onCopy={(code) => {
+                          void webClipboard.writeText(code, { autoClearMs: 20000 });
+                          addToast({
+                            title: '2FA code copied',
+                            description: 'Clipboard auto-clears in 20s.',
+                            variant: 'default',
+                          });
+                        }}
+                      />
                     </div>
                   )}
 

@@ -430,6 +430,7 @@ export class AppVaultService implements VaultService {
     this.inMemoryDomain = null;
     inMemorySearchIndex.clear();
     revokeAllTrackedBlobUrls();
+    void import('@/domain/security-center/workerScanClient').then((m) => m.clearCachedSecurityReport());
 
     try {
       await webClipboard.clear();

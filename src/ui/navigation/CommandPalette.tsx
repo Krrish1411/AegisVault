@@ -42,9 +42,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     }
   }, [open]);
 
-  // Build items list
+  // Build items list (zero work while closed)
   const filteredItems = React.useMemo(() => {
-    if (!decryptedVault) return [];
+    if (!open || !decryptedVault) return [];
     const q = query.toLowerCase().trim();
     if (!q) return decryptedVault.items.slice(0, 10);
 
@@ -54,10 +54,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       const matchTag = (it.tags ?? []).some((t) => t.toLowerCase().includes(q));
       return matchTitle || matchType || matchTag;
     }).slice(0, 15);
-  }, [decryptedVault, query]);
+  }, [open, decryptedVault, query]);
 
-  // Static commands
+  // Static commands (zero work while closed)
   const staticCommands = React.useMemo(() => {
+    if (!open) return [];
     const q = query.toLowerCase().trim();
     const cmds = [
       { id: 'nav-passwords', title: 'Go to Passwords & Logins', icon: Key, action: () => navigate('/passwords') },
@@ -87,7 +88,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
     if (!q) return cmds;
     return cmds.filter((c) => c.title.toLowerCase().includes(q));
-  }, [query, navigate, theme, setTheme]);
+  }, [open, query, navigate, theme, setTheme]);
 
   const totalEntries = filteredItems.length + staticCommands.length;
 
@@ -132,7 +133,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-ink/40 backdrop-blur-md p-4 anim-fade-up"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-ink/40 backdrop-blur-md p-4 anim-backdrop"
       onClick={() => onOpenChange(false)}
     >
       <div

@@ -80,14 +80,12 @@ export function App() {
       recordActivity();
     };
 
-    window.addEventListener('keydown', handleActivity);
-    window.addEventListener('mousedown', handleActivity);
-    window.addEventListener('touchstart', handleActivity);
-    window.addEventListener('pointerdown', handleActivity);
+    window.addEventListener('keydown', handleActivity, { passive: true });
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
 
     return () => {
       window.removeEventListener('keydown', handleActivity);
-      window.removeEventListener('mousedown', handleActivity);
       window.removeEventListener('touchstart', handleActivity);
       window.removeEventListener('pointerdown', handleActivity);
     };

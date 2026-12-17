@@ -125,26 +125,49 @@ export class InMemorySearchIndex {
 
   private sortItems(items: VaultItemEnvelope[], sort: SortOrder): VaultItemEnvelope[] {
     const sorted = [...items];
+    const getUpdatedMs = (() => {
+      const cache = new Map<string, number>();
+      return (item: VaultItemEnvelope) => {
+        let v = cache.get(item.id);
+        if (v === undefined) {
+          v = Date.parse(item.updatedAt) || 0;
+          cache.set(item.id, v);
+        }
+        return v;
+      };
+    })();
+    const getCreatedMs = (() => {
+      const cache = new Map<string, number>();
+      return (item: VaultItemEnvelope) => {
+        let v = cache.get(item.id);
+        if (v === undefined) {
+          v = Date.parse(item.createdAt) || 0;
+          cache.set(item.id, v);
+        }
+        return v;
+      };
+    })();
+
     switch (sort) {
       case 'custom':
         return sorted.sort((a, b) => {
           const ao = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
           const bo = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
           if (ao !== bo) return ao - bo;
-          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+          return getUpdatedMs(b) - getUpdatedMs(a);
         });
       case 'recently_updated':
-        return sorted.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+        return sorted.sort((a, b) => getUpdatedMs(b) - getUpdatedMs(a));
       case 'oldest_updated':
-        return sorted.sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
+        return sorted.sort((a, b) => getUpdatedMs(a) - getUpdatedMs(b));
       case 'title_asc':
         return sorted.sort((a, b) => a.title.localeCompare(b.title));
       case 'title_desc':
         return sorted.sort((a, b) => b.title.localeCompare(a.title));
       case 'created_newest':
-        return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        return sorted.sort((a, b) => getCreatedMs(b) - getCreatedMs(a));
       case 'created_oldest':
-        return sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        return sorted.sort((a, b) => getCreatedMs(a) - getCreatedMs(b));
       default:
         return sorted;
     }

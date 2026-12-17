@@ -18,14 +18,14 @@ interface SessionState {
   setLockOnVisibilityHidden: (enabled: boolean) => void;
   setClipboardClearSeconds: (seconds: number) => void;
   syncFromVaultSettings: (settings: Partial<VaultSettings>) => void;
-  recordActivity: () => void;
+  recordActivity: (force?: boolean) => void;
   lock: () => void;
   unlock: (vaultName?: string) => void;
   enterDemo: (vaultName?: string) => void;
   reset: () => void;
 }
 
-export const useSessionStore = create<SessionState>((set) => ({
+export const useSessionStore = create<SessionState>((set, get) => ({
   status: 'uninitialized',
   vaultName: null,
   isDemoMode: false,
@@ -45,7 +45,11 @@ export const useSessionStore = create<SessionState>((set) => ({
       lockOnVisibilityHidden: settings.lockOnVisibilityHidden ?? state.lockOnVisibilityHidden,
       clipboardClearSeconds: settings.clearClipboardSeconds ?? state.clipboardClearSeconds,
     })),
-  recordActivity: () => set({ lastActiveTimestamp: Date.now() }),
+  recordActivity: (force = false) => {
+    const now = Date.now();
+    if (!force && now - get().lastActiveTimestamp < 5000) return;
+    set({ lastActiveTimestamp: now });
+  },
 
   lock: () => {
     set({

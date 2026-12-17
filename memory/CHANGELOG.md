@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## 2026-12-17 — v1.0.3 (Instant Native-App Vault Navigation & 2,000+ Entry Performance)
+- Isolated `useLocation()` + `mainScrollRef` into `<AnimatedVaultContent />` and hoisted `NAV_GROUPS` in `AppShell.tsx` so sidebar clicks never re-render the persistent shell; added `preloadRoute()` / `preloadAllVaultRoutes()` and `withVaultSuspense` (`fallback={null}`) in `router.tsx` to eliminate the `"Preparing Vault…"` flash.
+- Throttled `sessionStore.recordActivity()` (`5000ms`), removed redundant `mousedown` listener, cached `VaultSecurityReport` by `vaultRevision` + offloaded Dashboard health scan to `analyzeVaultHealthInWorker`, isolated 1s TOTP timers into `LiveTotpBadge.tsx`, added `useProgressiveList.ts` + `.vault-list-row`, optimized `searchIndex.ts` date sorting, and bumped version to `1.0.3`.
+
 ## 2026-12-17 — v1.0.2 (Linux Native-Hz GPU Smoothness, Sidebar Transitions & Smooth Scroll)
 - Restored full Linux Wayland/X11 GPU compositing by removing `WEBKIT_DISABLE_DMABUF_RENDERER=1` in `src-tauri/src/main.rs` and removing `background-attachment: fixed` from `.page-bg` in `src/styles/globals.css`.
 - Fixed `AppShell.tsx` missing `useLocation()` import (so sidebar route transitions now fire in Tauri & Android) + scroll-to-top on route change, added `smoothScrollToElement` (`requestAnimationFrame` native-Hz smooth scroll) for `WelcomeScreen`, moved `anim-backdrop` to `Dialog` backdrop (removing `anim-fade-up` popup glitch), removed redundant Linux `.tar.gz` from CI, and bumped version to `1.0.2`.
