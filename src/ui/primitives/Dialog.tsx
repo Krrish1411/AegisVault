@@ -81,7 +81,7 @@ export function Dialog({
         aria-describedby={description ? 'dialog-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-modal text-ink transition-all anim-pop max-h-[90dvh] flex flex-col focus:outline-none',
+          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-modal text-ink transition-opacity duration-150 anim-pop max-h-[96%] sm:max-h-[90%] flex flex-col focus:outline-none',
           maxWidthClasses[size],
           className
         )}
@@ -94,7 +94,7 @@ export function Dialog({
               </h2>
             )}
             {description && (
-              <p id="dialog-description" className="mt-1.5 text-[13px] text-text-secondary leading-relaxed">
+              <p id="dialog-description" className="modal-description-subtitle mt-1.5 text-[13px] text-text-secondary leading-relaxed">
                 {description}
               </p>
             )}
@@ -109,7 +109,17 @@ export function Dialog({
           </button>
         </div>
 
-        <div className="overflow-y-auto overscroll-contain min-h-0 flex-1 pr-1 custom-scrollbar">{children}</div>
+        <div
+          className="overflow-y-auto overscroll-contain min-h-0 flex-1 pr-1 custom-scrollbar"
+          onFocus={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+              setTimeout(() => target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 180);
+            }
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>,
     document.body

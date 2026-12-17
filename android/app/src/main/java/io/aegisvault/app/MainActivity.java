@@ -28,18 +28,20 @@ public class MainActivity extends BridgeActivity {
             WindowManager.LayoutParams.FLAG_SECURE
         );
 
-        // Match status bar / notch backdrop to Obsidian dark theme
-        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0A0E17"));
+        // Match default Light theme backdrop so cold launch has zero black flash
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#F8FAFC"));
 
         // Enforce safe-area padding on Android 15/16 edge-to-edge so camera notch, status bar,
         // and gesture navigation bar never overlap app headers or bottom nav.
         View rootView = findViewById(android.R.id.content);
         if (rootView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, windowInsets) -> {
-                Insets insets = windowInsets.getInsets(
+                Insets systemBars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottomPadding = Math.max(systemBars.bottom, ime.bottom);
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomPadding);
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(rootView);

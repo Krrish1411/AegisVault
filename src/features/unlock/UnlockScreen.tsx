@@ -21,6 +21,7 @@ import { EmergencyUnlockModal } from '@/features/emergency/EmergencyUnlockModal'
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useSessionStore } from '@/state/sessionStore';
+import { preloadVaultScreens } from '@/app/router';
 import { AuthenticationFailedError, VaultNotFoundError } from '@/lib/errors/VaultError';
 
 export function UnlockScreen() {
@@ -66,8 +67,9 @@ export function UnlockScreen() {
     }
   }, [status, navigate]);
 
-  // Check if vault exists in storage, if biometrics or Quick PIN is configured
+  // Check if vault exists in storage, and warm vault-screens chunk while user unlocks
   React.useEffect(() => {
+    void preloadVaultScreens();
     appVaultService.isVaultCreated().then(async (exists) => {
       setHasVault(exists);
       if (exists) {
@@ -107,6 +109,9 @@ export function UnlockScreen() {
         setError('No vault found on this device. Please create a new vault to continue.');
       } else if (err instanceof AuthenticationFailedError) {
         setError('Incorrect master password. Please try again.');
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([15, 40, 15]);
+        }
       } else {
         setError(err instanceof Error ? err.message : 'Failed to unlock vault');
       }
@@ -215,7 +220,7 @@ export function UnlockScreen() {
                     </>
                   )}
 
-                  <div className="space-y-1.5">
+                  <div className={`space-y-1.5 ${error ? 'anim-shake-error' : ''}`}>
                     <label htmlFor="master-password" className="text-[13px] font-semibold text-text-secondary">
                       Master Password
                     </label>

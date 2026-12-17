@@ -43,6 +43,9 @@ public class AegisBiometricPlugin extends Plugin {
     private static final String PREF_WRAPPED_VAULT_KEY = "wrapped_vault_key_b64";
     private static final String PREF_WRAPPED_IV = "wrapped_vault_key_iv_b64";
 
+    private BiometricPrompt activePrompt;
+    private PluginCall pendingBiometricCall;
+
     private SharedPreferences getBioPrefs() {
         return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
@@ -51,6 +54,21 @@ public class AegisBiometricPlugin extends Plugin {
         getBioPrefs().edit().clear().apply();
         AegisKeystoreCrypto.deleteBiometricKey();
         AegisKeystoreCrypto.clearAutofillAuthKey(getContext());
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        if (activePrompt != null) {
+            try {
+                activePrompt.cancelAuthentication();
+            } catch (Exception ignored) {}
+            activePrompt = null;
+        }
+        if (pendingBiometricCall != null) {
+            pendingBiometricCall.reject("Authentication cancelled because app went to background", "USER_CANCELLED");
+            pendingBiometricCall = null;
+        }
     }
 
     @PluginMethod
@@ -173,6 +191,8 @@ public class AegisBiometricPlugin extends Plugin {
                             }
                         });
 
+                activePrompt = biometricPrompt;
+                pendingBiometricCall = call;
                 biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(encCipher));
             } catch (Exception e) {
                 JSObject err = new JSObject();
@@ -265,6 +285,8 @@ public class AegisBiometricPlugin extends Plugin {
                             }
                         });
 
+                activePrompt = biometricPrompt;
+                pendingBiometricCall = call;
                 biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(cipher));
             } catch (Exception e) {
                 Log.e(TAG, "Exception during wrapSecretWithBiometric", e);
@@ -370,6 +392,8 @@ public class AegisBiometricPlugin extends Plugin {
                             }
                         });
 
+                activePrompt = biometricPrompt;
+                pendingBiometricCall = call;
                 biometricPrompt.authenticate(promptInfo, new BiometricPrompt.CryptoObject(cipher));
             } catch (Exception e) {
                 Log.e(TAG, "Exception during unwrapSecretWithBiometric", e);

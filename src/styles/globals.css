@@ -278,6 +278,56 @@
   will-change: transform, opacity;
 }
 
+:root {
+  --dur-micro: 120ms;
+  --dur-fast: 160ms;
+  --dur-med: 220ms;
+  --dur-sheet: 300ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes shakeError {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-6px, 0, 0); }
+  40% { transform: translate3d(6px, 0, 0); }
+  60% { transform: translate3d(-4px, 0, 0); }
+  80% { transform: translate3d(4px, 0, 0); }
+}
+
+@keyframes kpiRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.anim-shake-error {
+  animation: shakeError 300ms var(--ease-out) both;
+}
+
+.anim-kpi-rise {
+  animation: kpiRise 220ms var(--ease-out) both;
+  animation-delay: calc(var(--stagger-i, 0) * 30ms);
+}
+
+@media (max-height: 500px) {
+  .modal-description-subtitle {
+    display: none;
+  }
+}
+
+button, a, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 html.tauri-linux .backdrop-blur-md,
 html.tauri-linux .backdrop-blur-sm,
 html.tauri-linux .backdrop-blur-lg,

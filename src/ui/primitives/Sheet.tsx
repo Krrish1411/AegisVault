@@ -94,7 +94,17 @@ export function Sheet({
           </button>
         </div>
 
-        <div className="overflow-y-auto max-h-[calc(100vh-120px)] custom-scrollbar pr-1">{children}</div>
+        <div
+          className="overflow-y-auto overscroll-contain min-h-0 flex-1 custom-scrollbar pr-1"
+          onFocus={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+              setTimeout(() => target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 180);
+            }
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );

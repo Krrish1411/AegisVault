@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'esnext',
     sourcemap: mode === 'development',
-    chunkSizeWarningLimit: 400,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('node_modules/dexie')) return 'vendor-dexie';
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
           if (id.includes('node_modules/zod') || id.includes('@scure/bip39')) return 'vendor-schema';
+          if (id.includes('src/app/vaultScreens')) return 'vault-screens';
           return undefined;
         },
       },

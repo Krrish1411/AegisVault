@@ -53,6 +53,7 @@ import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
 import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
 import { ExportCsvModal } from '@/features/backup/ExportCsvModal';
 import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
+import { HoldToConfirmButton } from '@/ui/primitives/HoldToConfirmButton';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
 import { networkGuard } from '@/lib/network/networkGuard';
 import { WebDavSyncProvider } from '@/domain/sync/webdavSyncProvider';
@@ -1661,17 +1662,14 @@ export function SettingsScreen() {
             >
               Cancel
             </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              isLoading={isClearing}
-              onClick={() => {
+            <HoldToConfirmButton
+              label="Hold to Clear All Data"
+              disabled={isClearing}
+              onConfirm={() => {
                 setShowClearDataModal(false);
                 setStepUpAction('clear');
               }}
-            >
-              Verify Password &amp; Clear Data
-            </Button>
+            />
           </div>
         </div>
       </Dialog>
@@ -1705,18 +1703,14 @@ export function SettingsScreen() {
             >
               Cancel
             </Button>
-            <Button
-              variant="danger"
-              size="sm"
+            <HoldToConfirmButton
+              label="Hold to Destroy Vault"
               disabled={purgeConfirmText !== 'DELETE' || isPurging}
-              isLoading={isPurging}
-              onClick={() => {
+              onConfirm={() => {
                 setShowPurgeVaultModal(false);
                 setStepUpAction('purge');
               }}
-            >
-              Verify Password &amp; Destroy Vault
-            </Button>
+            />
           </div>
         </div>
       </Dialog>

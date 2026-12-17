@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { preloadAllVaultRoutes, preloadRoute } from '@/app/router';
+import { preloadVaultScreens, preloadRoute } from '@/app/router';
 import {
   Shield,
   Key,
@@ -104,7 +104,7 @@ export function AppShell({ children }: AppShellProps) {
 
   React.useEffect(() => {
     if (status === 'unlocked') {
-      preloadAllVaultRoutes();
+      void preloadVaultScreens();
     }
   }, [status]);
 
