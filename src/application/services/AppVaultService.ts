@@ -5,6 +5,10 @@ import type {
   RecoverVaultInput,
 } from './VaultService';
 import { generateSecureId } from '@/lib/security/ids';
+import {
+  flushPendingAutoBackup,
+  stageEncryptedAutoBackup,
+} from '@/application/services/autoBackupQueue';
 import type {
   DecryptedVaultDomain,
   VaultItemEnvelope,
@@ -398,24 +402,9 @@ export class AppVaultService implements VaultService {
   }
 
   async lockVault(broadcast = true): Promise<void> {
-    if (
-      !this.demoMode &&
-      this.inMemoryDomain &&
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem('aegis_auto_backup_on_lock') === 'true'
-    ) {
+    if (!this.demoMode && this.inMemoryDomain) {
       try {
-        const container = await this.repository.read();
-        if (container) {
-          const maxKeep = Number(localStorage.getItem('aegis_auto_backup_max_keep') ?? '5') || 5;
-          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-          const { saveRollingBackup } = await import('@/lib/platform/nativeFileSaver');
-          await saveRollingBackup(
-            `AegisVault-AutoBackup-${stamp}.aegisvault`,
-            JSON.stringify(container),
-            maxKeep
-          );
-        }
+        await flushPendingAutoBackup('lock');
       } catch (err) {
         logger.warn('Auto-backup on lock failed (non-fatal)', { component: 'AppVaultService', error: err });
       }
@@ -746,6 +735,10 @@ export class AppVaultService implements VaultService {
       }
       const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
       await this.repository.replaceAtomically(nextContainer);
+      stageEncryptedAutoBackup(
+        JSON.stringify(nextContainer),
+        `${nextDomain.items.length}:${nextDomain.auditEvents[0]?.timestamp ?? Date.now()}`
+      );
     }
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);

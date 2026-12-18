@@ -53,7 +53,7 @@ export function RevealBlock({
           observer.disconnect();
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.12, rootMargin: '0px 0px -48px 0px' }
     );
 
     observer.observe(node);
@@ -64,7 +64,7 @@ export function RevealBlock({
     <div
       ref={ref}
       className={cn(
-        'transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none motion-reduce:transform-none',
+        'transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none motion-reduce:transform-none',
         visible ? 'opacity-100 translate-x-0 translate-y-0 scale-100' : HIDDEN_TRANSFORM[direction],
         className
       )}
@@ -94,10 +94,13 @@ export function TypewriterHeadline({
   className,
   speedMs = 28,
 }: TypewriterHeadlineProps) {
-  const full = `${text}${accentText}`;
+  const full = accentText ? `${text} ${accentText}` : text;
+  const reduced =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [count, setCount] = React.useState(() => {
     if (typeof window === 'undefined') return full.length;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return full.length;
+    if (reduced) return full.length;
     return 0;
   });
 
@@ -107,19 +110,30 @@ export function TypewriterHeadline({
     return () => clearTimeout(timer);
   }, [count, full.length, speedMs]);
 
-  const visibleMain = full.slice(0, Math.min(count, text.length));
-  const visibleAccent = count > text.length ? full.slice(text.length, count) : '';
+  const typedMain = text.slice(0, Math.min(count, text.length));
+  const accentOffset = text.length + 1;
+  const typedAccent =
+    accentText && count > accentOffset ? accentText.slice(0, count - accentOffset) : '';
 
   return (
-    <h1 aria-label={full} className={className}>
-      <span>{visibleMain}</span>
-      {visibleAccent && <span className="text-accent">{visibleAccent}</span>}
-      {count < full.length && (
-        <span
-          aria-hidden="true"
-          className="inline-block w-[2px] h-[0.9em] bg-accent align-middle ml-0.5 animate-pulse"
-        />
-      )}
+    <h1 className={cn('relative', className)} aria-label={full}>
+      {/* Reserves exact multi-line height from frame 0 — zero layout shift on scroll */}
+      <span className="invisible pointer-events-none select-none block" aria-hidden="true">
+        {text}
+        {accentText ? <> {accentText}</> : null}
+      </span>
+      <span className="absolute inset-0 block" aria-hidden="true">
+        <span>{typedMain}</span>
+        {typedAccent && (
+          <>
+            {' '}
+            <span className="text-accent">{typedAccent}</span>
+          </>
+        )}
+        {!reduced && count < full.length && (
+          <span className="inline-block w-[3px] h-[0.88em] align-middle ml-1 rounded-full bg-accent animate-pulse" />
+        )}
+      </span>
     </h1>
   );
 }

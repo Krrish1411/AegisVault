@@ -1,5 +1,11 @@
 import * as React from 'react';
 import {
+  getAutoBackupMaxDays,
+  isAutoBackupEnabled,
+  setAutoBackupEnabled,
+  setAutoBackupMaxDays,
+} from '@/application/services/autoBackupQueue';
+import {
   Shield,
   Moon,
   Sun,
@@ -593,51 +599,58 @@ export function SettingsScreen() {
                       Saves an encrypted <code>.aegisvault</code> snapshot (opens with your exact Master Password &amp; 24-word Recovery Phrase) whenever you lock.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
-                    aria-label="Enable auto encrypted backup on lock"
-                    defaultChecked={
-                      typeof localStorage !== 'undefined' &&
-                      localStorage.getItem('aegis_auto_backup_on_lock') === 'true'
-                    }
-                    onChange={(e) => {
-                      if (typeof localStorage !== 'undefined') {
-                        localStorage.setItem('aegis_auto_backup_on_lock', String(e.target.checked));
-                      }
-                    }}
-                    className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
-                  />
+                  {(caps.isTauriDesktop || caps.isAndroidNative) && (
+                    <input
+                      type="checkbox"
+                      aria-label="Enable 7-day rolling encrypted auto-backup"
+                      defaultChecked={isAutoBackupEnabled()}
+                      onChange={(e) => {
+                        setAutoBackupEnabled(e.target.checked);
+                      }}
+                      className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
+                    />
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
-                  <div className="flex items-center gap-2 text-xs text-text-secondary">
-                    <span>Keep latest:</span>
-                    {([3, 5, 10, 20] as const).map((count) => (
-                      <button
-                        key={count}
-                        type="button"
-                        onClick={() => {
-                          if (typeof localStorage !== 'undefined') {
-                            localStorage.setItem('aegis_auto_backup_max_keep', String(count));
+                {caps.isWebBrowser ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-ink/85 leading-relaxed">
+                    <strong className="text-amber-500">Browser Storage Notice:</strong> On the web, your encrypted vault is stored inside this browser&apos;s local IndexedDB. Clearing browser cache/site data or uninstalling this browser will permanently delete your local vault. Browser security prevents silent background file writes — please download an encrypted <code className="font-mono">.aegisvault</code> backup regularly.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+                      <span>Keep latest (days):</span>
+                      {([5, 7, 14, 30] as const).map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => {
+                            setAutoBackupMaxDays(count);
                             addToast({
                               title: 'Backup Retention Updated',
-                              description: `Keeping latest ${count} auto-backups.`,
+                              description: `Keeping latest ${count} daily auto-backups (default 7).`,
                               variant: 'default',
                             });
-                          }
-                        }}
-                        className="px-2 py-1 rounded-md border border-border bg-surface hover:border-accent/50 text-xs font-mono cursor-pointer"
-                      >
-                        {count}
-                      </button>
-                    ))}
-                  </div>
+                          }}
+                          className={`px-2 py-1 rounded-md border text-xs font-mono cursor-pointer ${
+                            getAutoBackupMaxDays() === count
+                              ? 'border-accent bg-accent/15 text-accent font-semibold'
+                              : 'border-border bg-surface hover:border-accent/50'
+                          }`}
+                        >
+                          {count}
+                        </button>
+                      ))}
+                      <span className="text-[11px] font-mono text-ink/55">
+                        {caps.isTauriDesktop ? 'Documents/AegisVault/Auto-Backups/' : 'Downloads/AegisVault/'}
+                      </span>
+                    </div>
 
-                  {caps.isTauriDesktop && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
+                    {caps.isTauriDesktop && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
                         const { openBackupFolder, saveRollingBackup } = await import('@/lib/platform/nativeFileSaver');
                         const res = await saveRollingBackup('.keep', '', 5).catch(() => null);
                         if (res?.path) await openBackupFolder(res.path);
@@ -649,11 +662,6 @@ export function SettingsScreen() {
                     </Button>
                   )}
                 </div>
-
-                {!caps.isTauriDesktop && !caps.isAndroidNative && (
-                  <p className="text-[11px] text-warning leading-relaxed">
-                    Web browsers cannot automatically delete old files from your Downloads folder — please delete older <code>AegisVault-AutoBackup-*.aegisvault</code> files periodically.
-                  </p>
                 )}
               </div>
             </CardContent>
@@ -1292,7 +1300,13 @@ export function SettingsScreen() {
                     <HardDrive className="h-4 w-4 text-accent" />
                     <span>Storage Engine</span>
                   </div>
-                  <p className="text-text-secondary">Local IndexedDB Storage Port</p>
+                  <p className="text-text-secondary">
+                    {caps.isTauriDesktop
+                      ? 'Local Encrypted SQLite Storage (Desktop)'
+                      : caps.isAndroidNative
+                        ? 'Local Native SQLite + Android Keystore'
+                        : 'Local IndexedDB Storage Port'}
+                  </p>
                 </div>
 
                 <div className="rounded-lg border border-border bg-surface-subtle p-3 space-y-1">
@@ -1541,7 +1555,11 @@ export function SettingsScreen() {
                       <span>Delete Entire Vault Database</span>
                     </div>
                     <p className="text-xs text-text-secondary leading-relaxed">
-                      Permanently wipes the entire encrypted IndexedDB database, all keys, and settings from this browser.
+                      {caps.isTauriDesktop
+                        ? 'Permanently wipes the entire encrypted local SQLite vault database, all keys, and settings from this device.'
+                        : caps.isAndroidNative
+                          ? 'Permanently wipes the entire encrypted Android SQLite vault database, Keystore keys, and settings from this device.'
+                          : 'Permanently wipes the entire encrypted IndexedDB database, all keys, and settings from this browser.'}
                     </p>
                   </div>
                   <Button

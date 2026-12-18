@@ -48,7 +48,7 @@ export default defineConfig({
   manifest: {
     name: 'AegisVault — Zero-Knowledge Password & 2FA',
     description: 'Offline-first zero-knowledge password manager, generator & TOTP autofill for Chromium-based browsers & Firefox.',
-    version: '1.0.5',
+    version: '1.0.6',
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

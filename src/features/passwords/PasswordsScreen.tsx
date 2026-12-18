@@ -1083,53 +1083,41 @@ export function PasswordsScreen() {
 
               {/* TOTP 2FA Token & Secret Key Card */}
               {rawTotpSecret && (
-                <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-accent" />
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider text-accent">
-                        Two-Factor Authenticator (TOTP)
-                      </span>
+                <div className="space-y-2">
+                  <LiveTotpBadge
+                    secret={rawTotpSecret}
+                    variant="hero"
+                    onCopy={(code) => handleCopy('totp', code, '2FA Code')}
+                  />
+                  <div className="rounded-xl border border-line/70 bg-card/50 px-3.5 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowTotpSecret(!showTotpSecret)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-ink/60 hover:text-ink cursor-pointer py-1"
+                      >
+                        {showTotpSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        <span>{showTotpSecret ? 'Hide Setup Key / URI' : 'Show Setup Key / URI'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('totpSecret', rawTotpSecret, '2FA Secret')}
+                        className="text-accent hover:underline cursor-pointer inline-flex items-center gap-1 font-semibold text-xs"
+                      >
+                        {copiedField === 'totpSecret' ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>{copiedField === 'totpSecret' ? 'Copied' : 'Copy Secret'}</span>
+                      </button>
                     </div>
-                    <LiveTotpBadge
-                      secret={rawTotpSecret}
-                      onCopy={(code) => handleCopy('totp', code, '2FA Code')}
-                    />
-                  </div>
-
-                  {/* 2FA Secret Key / URI display */}
-                  {rawTotpSecret && (
-                    <div className="pt-2 border-t border-accent/20 space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-ink/60">
-                        <span className="font-mono uppercase tracking-wider">2FA Secret Key / URI</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowTotpSecret(!showTotpSecret)}
-                            className="text-ink/60 hover:text-ink cursor-pointer"
-                            title={showTotpSecret ? 'Hide secret' : 'Show secret'}
-                          >
-                            {showTotpSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy('totpSecret', rawTotpSecret, '2FA Secret')}
-                            className="text-accent hover:underline cursor-pointer inline-flex items-center gap-1 font-semibold text-xs"
-                          >
-                            {copiedField === 'totpSecret' ? (
-                              <Check className="h-3 w-3 text-emerald-500" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            <span>{copiedField === 'totpSecret' ? 'Copied' : 'Copy Secret'}</span>
-                          </button>
-                        </div>
-                      </div>
-                      <p className="font-mono text-xs text-ink bg-card/80 p-2 rounded-lg border border-line/60 break-all select-all">
-                        {showTotpSecret ? rawTotpSecret : '••••••••••••••••••••••••'}
+                    {showTotpSecret && (
+                      <p className="mt-2 font-mono text-xs text-ink bg-card/80 p-2 rounded-lg border border-line/60 break-all select-all">
+                        {rawTotpSecret}
                       </p>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
 

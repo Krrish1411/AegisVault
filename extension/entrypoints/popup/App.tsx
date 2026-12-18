@@ -379,6 +379,35 @@ function LoginRow({
 }) {
   const letter = (item.title.trim()[0] || '?').toUpperCase();
   const tone = getMonogramTone(item.title);
+  const [liveTotp, setLiveTotp] = React.useState<{ code: string; secondsRemaining: number } | null>(null);
+
+  React.useEffect(() => {
+    if (!item.hasTotp) return;
+    let active = true;
+    const fetchTotp = async () => {
+      try {
+        const res = (await browser.runtime.sendMessage({ type: 'GET_TOTP', id: item.id })) as {
+          ok: boolean;
+          code?: string;
+          secondsRemaining?: number;
+        };
+        if (active && res?.ok && res.code) {
+          setLiveTotp({
+            code: res.code,
+            secondsRemaining: res.secondsRemaining ?? 30,
+          });
+        }
+      } catch {
+        // Ignore transient popup close errors
+      }
+    };
+    void fetchTotp();
+    const timer = setInterval(() => void fetchTotp(), 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [item.id, item.hasTotp]);
   return (
     <div
       className="milled-glass"
@@ -437,12 +466,49 @@ function LoginRow({
           <button
             type="button"
             onClick={() => void onCopy(item.id, 'totp')}
-            title="Copy 2FA code"
+            title="Copy live 2FA code"
             aria-label={`Copy 2FA code for ${item.title}`}
             className="tabular-nums"
-            style={{ background: 'rgba(14,165,233,0.14)', color: 'var(--accent-hover)', border: '1px solid rgba(56,189,248,0.28)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+            style={{
+              background:
+                liveTotp && liveTotp.secondsRemaining <= 5
+                  ? 'rgba(244,63,94,0.16)'
+                  : liveTotp && liveTotp.secondsRemaining <= 10
+                    ? 'rgba(245,158,11,0.16)'
+                    : 'rgba(14,165,233,0.14)',
+              color:
+                liveTotp && liveTotp.secondsRemaining <= 5
+                  ? '#fb7185'
+                  : liveTotp && liveTotp.secondsRemaining <= 10
+                    ? '#fbbf24'
+                    : 'var(--accent-hover)',
+              border:
+                liveTotp && liveTotp.secondsRemaining <= 5
+                  ? '1px solid rgba(244,63,94,0.35)'
+                  : liveTotp && liveTotp.secondsRemaining <= 10
+                    ? '1px solid rgba(245,158,11,0.35)'
+                    : '1px solid rgba(56,189,248,0.28)',
+              borderRadius: 6,
+              padding: '5px 7px',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
           >
-            {copiedKey === `${item.id}-totp` ? '✓' : '2FA'}
+            {copiedKey === `${item.id}-totp` ? (
+              '✓'
+            ) : liveTotp ? (
+              <>
+                <span>{liveTotp.code.slice(0, 3)} {liveTotp.code.slice(3)}</span>
+                <span style={{ opacity: 0.75, fontSize: 10 }}>{liveTotp.secondsRemaining}s</span>
+              </>
+            ) : (
+              '2FA'
+            )}
           </button>
         )}
       </div>

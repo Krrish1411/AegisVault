@@ -37,7 +37,7 @@ import {
   type PlatformDownloadTab,
 } from './PlatformDownloadModal';
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
-import { RevealBlock, ScrollProgressBar, TypewriterHeadline } from '@/ui/motion/VaultMotion';
+import { AssembleBlock, RevealBlock, ScrollProgressBar, TypewriterHeadline } from '@/ui/motion/VaultMotion';
 import { BuyMeCoffeeButton } from '@/ui/components/BuyMeCoffeeButton';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore, type ThemePalette } from '@/state/uiStore';
@@ -398,7 +398,7 @@ export function WelcomeScreen() {
         {/* 3. Plain-English "Everything You Need" 6-Card Bento */}
         <section id="features" className="border-t border-border bg-surface/35">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
-            <RevealBlock>
+            <AssembleBlock direction="up">
               <div className="max-w-2xl mb-10 space-y-2">
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
                   Everything Inside AegisVault, Without the Cloud
@@ -407,6 +407,7 @@ export function WelcomeScreen() {
                   29 specialized vault templates, linked Indian banking hubs, live 2FA, and hardware biometrics — all encrypted locally on your device.
                 </p>
               </div>
+            </AssembleBlock>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {[
@@ -440,16 +441,22 @@ export function WelcomeScreen() {
                     title: '24-Word Offline Recovery Kit',
                     desc: 'BIP-39 recovery phrase with randomized verification so you can always recover your vault offline even if you forget your master password.',
                   },
-                ].map((card) => {
+                ].map((card, idx) => {
                   const IconComp = card.icon;
                   return (
-                    <div key={card.title} className="vault-panel rounded-2xl p-6 space-y-3">
-                      <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
-                        <IconComp className="h-5 w-5" />
+                    <AssembleBlock
+                      key={card.title}
+                      direction="up"
+                      delayMs={Math.min(idx * 65, 260)}
+                    >
+                      <div className="vault-panel rounded-2xl p-6 space-y-3 h-full">
+                        <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
+                          <IconComp className="h-5 w-5" />
+                        </div>
+                        <h3 className="font-display text-base font-bold text-ink">{card.title}</h3>
+                        <p className="text-sm text-text-secondary leading-relaxed">{card.desc}</p>
                       </div>
-                      <h3 className="font-display text-base font-bold text-ink">{card.title}</h3>
-                      <p className="text-sm text-text-secondary leading-relaxed">{card.desc}</p>
-                    </div>
+                    </AssembleBlock>
                   );
                 })}
               </div>
@@ -553,14 +560,13 @@ export function WelcomeScreen() {
                   </Button>
                 </div>
               </div>
-            </RevealBlock>
           </div>
         </section>
 
         {/* 4. Platform Download Hub */}
         <section id="downloads" className="border-t border-border">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
-            <RevealBlock>
+            <AssembleBlock direction="up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
                 <div className="max-w-2xl space-y-2">
                   <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
@@ -580,6 +586,7 @@ export function WelcomeScreen() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
+            </AssembleBlock>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 {(
@@ -620,31 +627,36 @@ export function WelcomeScreen() {
                       cta: 'Install Guide & Zip',
                     },
                   ] as const
-                ).map((item) => {
+                ).map((item, idx) => {
                   const IconComp = item.icon;
                   return (
-                    <div key={item.tab} className="vault-panel rounded-2xl p-5 flex flex-col justify-between gap-5">
-                      <div className="space-y-2.5">
-                        <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
-                          <IconComp className="h-5 w-5" />
+                    <AssembleBlock
+                      key={item.tab}
+                      direction="up"
+                      delayMs={Math.min(idx * 65, 260)}
+                    >
+                      <div className="vault-panel rounded-2xl p-5 flex flex-col justify-between gap-5 h-full">
+                        <div className="space-y-2.5">
+                          <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/25 flex items-center justify-center">
+                            <IconComp className="h-5 w-5" />
+                          </div>
+                          <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
+                          <p className="text-[13px] text-text-secondary leading-relaxed">{item.desc}</p>
                         </div>
-                        <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
-                        <p className="text-[13px] text-text-secondary leading-relaxed">{item.desc}</p>
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => openPlatformTab(item.tab)}
-                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl border border-border bg-background hover:border-accent/40 text-[13px] font-semibold text-ink transition-colors cursor-pointer"
-                      >
-                        <span>{item.cta}</span>
-                        <ArrowRight className="h-3.5 w-3.5 text-accent shrink-0" />
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => openPlatformTab(item.tab)}
+                          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl border border-border bg-background hover:border-accent/40 text-[13px] font-semibold text-ink transition-colors cursor-pointer"
+                        >
+                          <span>{item.cta}</span>
+                          <ArrowRight className="h-3.5 w-3.5 text-accent shrink-0" />
+                        </button>
+                      </div>
+                    </AssembleBlock>
                   );
                 })}
               </div>
-            </RevealBlock>
           </div>
         </section>
 

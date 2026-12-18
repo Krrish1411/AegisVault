@@ -101,6 +101,7 @@ export function ImportBackupModal({
         });
       }
 
+      useUiStore.getState().bumpVaultRevision();
       onImported();
       onOpenChange(false);
     } catch (err) {

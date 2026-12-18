@@ -157,7 +157,8 @@ fn save_rolling_backup(filename: String, content: String, max_keep: usize) -> Re
             .flatten()
             .filter_map(|entry| {
                 let path = entry.path();
-                if path.extension().and_then(|e| e.to_str()) == Some("aegisvault") {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name.starts_with("AegisVault-AutoBackup-") && name.ends_with(".aegisvault") {
                     let modified = entry.metadata().ok().and_then(|m| m.modified().ok()).unwrap_or(std::time::UNIX_EPOCH);
                     Some((modified, path))
                 } else {

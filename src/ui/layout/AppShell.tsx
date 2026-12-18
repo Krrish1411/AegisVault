@@ -91,6 +91,80 @@ export interface AppShellProps {
   children?: React.ReactNode;
 }
 
+const SidebarNav = React.memo(function SidebarNav({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string;
+  onNavigate: (to: string) => void;
+}) {
+  const navRef = React.useRef<HTMLElement | null>(null);
+  const [indicator, setIndicator] = React.useState<{ top: number; height: number; visible: boolean }>({
+    top: 0,
+    height: 0,
+    visible: false,
+  });
+
+  React.useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const activeLink = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!activeLink) {
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const navRect = nav.getBoundingClientRect();
+    const linkRect = activeLink.getBoundingClientRect();
+    const top = linkRect.top - navRect.top + nav.scrollTop;
+    const height = linkRect.height;
+    setIndicator({ top, height, visible: true });
+  }, [pathname]);
+
+  return (
+    <nav ref={navRef} className="relative space-y-4 overflow-y-auto custom-scrollbar flex-1 pr-1">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-accent transition-[transform,height,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+        style={{
+          transform: `translate3d(0, ${indicator.top}px, 0)`,
+          height: `${indicator.height}px`,
+          opacity: indicator.visible ? 1 : 0,
+        }}
+      />
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="space-y-1">
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
+            {group.label}
+          </div>
+          {group.items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onMouseEnter={() => preloadRoute(item.to)}
+              onFocus={() => preloadRoute(item.to)}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(item.to);
+              }}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
+                  isActive
+                    ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
+                    : 'text-ink/75 hover:bg-moss hover:text-ink'
+                )
+              }
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+});
+
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -308,46 +382,20 @@ export function AppShell({ children }: AppShellProps) {
               <VaultSwitcher />
             </div>
 
-            <nav className="space-y-4 overflow-y-auto custom-scrollbar flex-1 pr-1">
-              {NAV_GROUPS.map((group) => (
-                <div key={group.label} className="space-y-1">
-                  <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
-                    {group.label}
-                  </div>
-                  {group.items.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      onMouseEnter={() => preloadRoute(item.to)}
-                      onFocus={() => preloadRoute(item.to)}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setMobileMenuOpen(false);
-                        React.startTransition(() => {
-                          navigate(item.to);
-                        });
-                      }}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
-                          isActive
-                            ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
-                            : 'text-ink/75 hover:bg-moss hover:text-ink'
-                        )
-                      }
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
+            <SidebarNav
+              pathname={location.pathname}
+              onNavigate={(to) => {
+                setMobileMenuOpen(false);
+                React.startTransition(() => {
+                  navigate(to);
+                });
+              }}
+            />
           </div>
 
           <div className="border-t border-line pt-3 px-2 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-ink/50">
-              <span>AegisVault v1.0.5</span>
+              <span>AegisVault v1.0.6</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Offline Safe</span>
             </div>
             <div className="flex items-center justify-between gap-1 pt-1">

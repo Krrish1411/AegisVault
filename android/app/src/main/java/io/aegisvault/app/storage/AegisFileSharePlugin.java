@@ -88,8 +88,8 @@ public class AegisFileSharePlugin extends Plugin {
     public void saveRollingBackup(PluginCall call) {
         String filename = call.getString("filename");
         String content = call.getString("content");
-        Integer maxKeepObj = call.getInt("maxKeep", 5);
-        int maxKeep = maxKeepObj != null ? Math.max(1, maxKeepObj) : 5;
+        Integer maxKeepObj = call.getInt("maxKeep", 7);
+        int maxKeep = maxKeepObj != null ? Math.max(1, maxKeepObj) : 7;
 
         if (filename == null || content == null) {
             call.reject("filename and content are required");
@@ -97,18 +97,99 @@ public class AegisFileSharePlugin extends Plugin {
         }
 
         try {
+            String safeName = new File(filename).getName();
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentResolver resolver = getContext().getContentResolver();
+                android.net.Uri collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/AegisVault/";
+
+                // Overwrite existing same-day file in-place if present
+                android.net.Uri targetUri = null;
+                String[] projection = new String[] {
+                    android.provider.MediaStore.Downloads._ID,
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME
+                };
+                String selection = android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
+                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " = ?";
+                try (android.database.Cursor cursor = resolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    new String[] { "%Download/AegisVault%", safeName },
+                    null
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        long id = cursor.getLong(0);
+                        targetUri = android.content.ContentUris.withAppendedId(collection, id);
+                    }
+                }
+
+                if (targetUri == null) {
+                    android.content.ContentValues values = new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+                    values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                    targetUri = resolver.insert(collection, values);
+                }
+
+                if (targetUri == null) {
+                    call.reject("Failed to create MediaStore entry in Downloads/AegisVault/");
+                    return;
+                }
+
+                try (java.io.OutputStream os = resolver.openOutputStream(targetUri, "wt")) {
+                    if (os == null) {
+                        call.reject("Failed to open output stream for rolling backup");
+                        return;
+                    }
+                    os.write(bytes);
+                    os.flush();
+                }
+
+                // Prune auto-backups older than maxKeep
+                String pruneSelection = android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
+                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                try (android.database.Cursor pruneCursor = resolver.query(
+                    collection,
+                    new String[] { android.provider.MediaStore.Downloads._ID },
+                    pruneSelection,
+                    new String[] { "%Download/AegisVault%", "AegisVault-AutoBackup-%.aegisvault" },
+                    android.provider.MediaStore.Downloads.DATE_MODIFIED + " DESC"
+                )) {
+                    if (pruneCursor != null) {
+                        int index = 0;
+                        while (pruneCursor.moveToNext()) {
+                            if (index >= maxKeep) {
+                                long oldId = pruneCursor.getLong(0);
+                                resolver.delete(android.content.ContentUris.withAppendedId(collection, oldId), null, null);
+                            }
+                            index++;
+                        }
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("folderPath", "Downloads/AegisVault/");
+                ret.put("filePath", "Downloads/AegisVault/" + safeName);
+                call.resolve(ret);
+                return;
+            }
+
             File backupDir = new File(getContext().getExternalFilesDir(null), "AegisVault-Backups");
             if (!backupDir.exists()) {
                 backupDir.mkdirs();
             }
-            String safeName = new File(filename).getName();
             File outFile = new File(backupDir, safeName);
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                fos.write(content.getBytes(StandardCharsets.UTF_8));
+                fos.write(bytes);
                 fos.flush();
             }
 
-            File[] files = backupDir.listFiles((dir, name) -> name.endsWith(".aegisvault"));
+            File[] files = backupDir.listFiles((dir, name) ->
+                name.startsWith("AegisVault-AutoBackup-") && name.endsWith(".aegisvault")
+            );
             if (files != null && files.length > maxKeep) {
                 java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
                 for (int i = maxKeep; i < files.length; i++) {

@@ -93,6 +93,7 @@ export function ImportExternalModal({
         variant: 'success',
       });
 
+      useUiStore.getState().bumpVaultRevision();
       handleReset();
       onOpenChange(false);
       onImportComplete?.();
