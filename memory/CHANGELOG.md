@@ -6,7 +6,7 @@
 - **Bitwarden/Proton-Grade 2FA Hero UI & Extension Live 2FA**: Upgraded `LiveTotpBadge` with `variant="hero"` (large `XXX XXX` `tabular-nums` code, SVG circular countdown ring, 1-click Copy with `<CrossfadeIcon />` + pulse, and collapsible Setup Key/URI in `PasswordsScreen`), plus live 6-digit 2FA countdown codes inside the Chromium/Firefox extension popup.
 - **7-Day Daily Rolling Encrypted Auto-Backup (`autoBackupQueue.ts`)**: Added `AegisVault-AutoBackup-YYYY-MM-DD.aegisvault` daily in-place overwrite with 7-day rolling retention (`5–30` days configurable) to `Documents/AegisVault/Auto-Backups/` on Desktop and `Downloads/AegisVault/` (`MediaStore.Downloads`, zero storage permissions) on Android.
 - **Welcome Card Reveals & Zero Typewriter Scroll Jitter**: Locked `TypewriterHeadline` exact multi-line height from frame 0 and wrapped individual Welcome bento/download cards in directional `AssembleBlock`s.
-- **Sidebar Indicator, Dynamic Post-Import Refresh & Platform-Pure Settings**: Added sliding active sidebar indicator (`translate3d`) + 200ms `pageEnter` transition, guaranteed `bumpVaultRevision()` after `.aegisvault`/CSV imports, and isolated Web IndexedDB cache-wipe warnings strictly to Web Browser (`caps.isWebBrowser`).
+- **Platform-Pure Settings & Test Flake Fix**: Isolated Web IndexedDB cache-wipe warnings strictly to Web Browser (`caps.isWebBrowser`), and fixed false-positive BIP39 `"salt"` word collision in `AppVaultServicePhase3.test.ts`.
 
 ## [1.0.5] — 2026-12-17
 - **OS-Dialog Auto-Lock Guard (`systemDialogGuard.ts`)**: Protected all file pickers (`<input type="file">`), Save-As/Export downloads, and `confirm()` dialogs across Linux, Windows, macOS, Android, and Web so opening an OS dialog never triggers background auto-lock.

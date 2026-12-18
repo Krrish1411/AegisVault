@@ -24,13 +24,31 @@ describe('AppVaultService Phase 3 (Recovery & Encrypted Import/Export)', () => {
     expect(result.recoveryPhrase).toBeDefined();
     expect(validateRecoveryPhrase(result.recoveryPhrase)).toBe(true);
 
-    // Verify recovery phrase is NOT stored in IndexedDB container
+    // Verify recovery phrase is NOT stored in IndexedDB container (neither full phrase nor word sequences)
     const stored = await repository.read();
     expect(stored).toBeDefined();
     const storedJson = JSON.stringify(stored);
+    expect(storedJson).not.toContain(result.recoveryPhrase);
+
     const words = result.recoveryPhrase.split(' ');
+    for (let i = 0; i < words.length - 1; i++) {
+      expect(storedJson).not.toContain(`${words[i]} ${words[i + 1]}`);
+    }
+
+    // Collect only string values (not JSON keys like "salt") from the encrypted container
+    const stringValues: string[] = [];
+    const collectStrings = (val: unknown) => {
+      if (typeof val === 'string') {
+        stringValues.push(val);
+      } else if (val && typeof val === 'object') {
+        for (const v of Object.values(val)) {
+          collectStrings(v);
+        }
+      }
+    };
+    collectStrings(stored);
     for (const w of words) {
-      expect(storedJson).not.toContain(`"${w}"`);
+      expect(stringValues).not.toContain(w);
     }
   });
 
