@@ -212,28 +212,28 @@ jobs:
               dpkg-deb -x "$DEB" "$ARCH_WORK/pkg"
               PKG_SIZE=$(du -sb "$ARCH_WORK/pkg" | awk '{print $1}')
               BUILD_DATE=$(date +%s)
-              cat > "$ARCH_WORK/pkg/.PKGINFO" <<EOF
-pkgname = aegisvault-bin
-pkgbase = aegisvault-bin
-pkgver = ${TAG}-1
-pkgdesc = Offline-first, zero-knowledge password & financial vault (Tauri v2)
-url = https://github.com/krrish1411/AegisVault
-builddate = ${BUILD_DATE}
-packager = AegisVault CI <https://github.com/krrish1411/AegisVault>
-size = ${PKG_SIZE}
-arch = x86_64
-license = MIT
-depend = cairo
-depend = desktop-file-utils
-depend = gdk-pixbuf2
-depend = glib2
-depend = gtk3
-depend = hicolor-icon-theme
-depend = libsecret
-depend = libsoup3
-depend = pango
-depend = webkit2gtk-4.1
-EOF
+              printf '%s\n' \
+                "pkgname = aegisvault-bin" \
+                "pkgbase = aegisvault-bin" \
+                "pkgver = ${TAG}-1" \
+                "pkgdesc = Offline-first, zero-knowledge password & financial vault (Tauri v2)" \
+                "url = https://github.com/krrish1411/AegisVault" \
+                "builddate = ${BUILD_DATE}" \
+                "packager = AegisVault CI <https://github.com/krrish1411/AegisVault>" \
+                "size = ${PKG_SIZE}" \
+                "arch = x86_64" \
+                "license = MIT" \
+                "depend = cairo" \
+                "depend = desktop-file-utils" \
+                "depend = gdk-pixbuf2" \
+                "depend = glib2" \
+                "depend = gtk3" \
+                "depend = hicolor-icon-theme" \
+                "depend = libsecret" \
+                "depend = libsoup3" \
+                "depend = pango" \
+                "depend = webkit2gtk-4.1" \
+                > "$ARCH_WORK/pkg/.PKGINFO"
               ARCH_PKG="$OUT_DIR/AegisVault_${TAG}_Arch_Linux_x86_64.pkg.tar.zst"
               (
                 cd "$ARCH_WORK/pkg"
