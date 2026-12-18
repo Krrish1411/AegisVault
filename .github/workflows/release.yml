@@ -177,7 +177,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsecret-1-dev zstd
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -195,10 +195,54 @@ jobs:
           BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
 
           if [ "${{ matrix.platform }}" = "ubuntu-22.04" ]; then
-            APPIMAGE=$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -type f -name "*.AppImage" | head -n 1)
+            OUT_DIR="$(pwd)/release-assets/desktop"
             DEB=$(find "$BUNDLE_DIR/deb" -maxdepth 1 -type f -name "*.deb" | head -n 1)
-            [ -n "$APPIMAGE" ] && cp "$APPIMAGE" "release-assets/desktop/AegisVault_${TAG}_Linux_amd64.AppImage"
-            [ -n "$DEB" ] && cp "$DEB" "release-assets/desktop/AegisVault_${TAG}_Linux_amd64.deb"
+            RPM=$(find "$BUNDLE_DIR/rpm" -maxdepth 1 -type f -name "*.rpm" | head -n 1)
+            APPIMAGE=$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -type f -name "*.AppImage" | head -n 1)
+
+            [ -n "$DEB" ] && cp "$DEB" "$OUT_DIR/AegisVault_${TAG}_Linux_amd64.deb"
+            [ -n "$RPM" ] && cp "$RPM" "$OUT_DIR/AegisVault_${TAG}_Linux_x86_64.rpm"
+            [ -n "$APPIMAGE" ] && cp "$APPIMAGE" "$OUT_DIR/AegisVault_${TAG}_Linux_amd64_FALLBACK_ONLY.AppImage"
+
+            # Repack native .deb payload into a genuine Arch Linux .pkg.tar.zst (~5-6 MB, uses system webkit2gtk-4.1)
+            if [ -n "$DEB" ]; then
+              ARCH_WORK="${RUNNER_TEMP}/arch-pkg"
+              rm -rf "$ARCH_WORK"
+              mkdir -p "$ARCH_WORK/pkg"
+              dpkg-deb -x "$DEB" "$ARCH_WORK/pkg"
+              PKG_SIZE=$(du -sb "$ARCH_WORK/pkg" | awk '{print $1}')
+              BUILD_DATE=$(date +%s)
+              cat > "$ARCH_WORK/pkg/.PKGINFO" <<EOF
+pkgname = aegisvault-bin
+pkgbase = aegisvault-bin
+pkgver = ${TAG}-1
+pkgdesc = Offline-first, zero-knowledge password & financial vault (Tauri v2)
+url = https://github.com/krrish1411/AegisVault
+builddate = ${BUILD_DATE}
+packager = AegisVault CI <https://github.com/krrish1411/AegisVault>
+size = ${PKG_SIZE}
+arch = x86_64
+license = MIT
+depend = cairo
+depend = desktop-file-utils
+depend = gdk-pixbuf2
+depend = glib2
+depend = gtk3
+depend = hicolor-icon-theme
+depend = libsecret
+depend = libsoup3
+depend = pango
+depend = webkit2gtk-4.1
+EOF
+              ARCH_PKG="$OUT_DIR/AegisVault_${TAG}_Arch_Linux_x86_64.pkg.tar.zst"
+              (
+                cd "$ARCH_WORK/pkg"
+                ENTRIES=$(ls -A | grep -v '^\.PKGINFO$')
+                tar --owner=0 --group=0 -cf - .PKGINFO $ENTRIES | zstd -19 -q -o "$ARCH_PKG"
+              )
+              echo "✅ Built Arch Linux package: $ARCH_PKG"
+              tar --zstd -tf "$ARCH_PKG" | head -n 15
+            fi
           elif [ "${{ matrix.platform }}" = "macos-latest" ]; then
             DMG=$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -type f -name "*.dmg" | head -n 1)
             [ -n "$DMG" ] && cp "$DMG" "release-assets/desktop/AegisVault_${TAG}_macOS_AppleSilicon.dmg"
@@ -284,7 +328,9 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           {
-            echo "### What's New in ${{ github.ref_name }}"
+            echo "# 🛡️ AegisVault ${{ github.ref_name }} — Zero-Knowledge. Zero Cloud. Yours Forever."
+            echo ""
+            echo "### 🆕 What's New in ${{ github.ref_name }}"
             echo ""
             SECTION=$(awk -v ver="$TAG" '
               $0 ~ "^## .*" ver { found=1; next }
@@ -304,15 +350,37 @@ jobs:
             echo ""
             echo "---"
             echo ""
-            echo "**Offline-first, zero-knowledge password & financial vault** (Argon2id 64 MiB + XChaCha20-Poly1305)."
+            echo "### 📦 Earlier Highlights (v1.0.5 – v1.0.6)"
+            echo "- **🔐 Bitwarden / Proton-Grade 2FA Hero UI & Extension Live 2FA:** Large tabular-nums 6-digit TOTP codes with circular SVG countdown ring, 1-click Copy pulse, and live 2FA inside Chromium-based & Firefox extension popups."
+            echo "- **💾 7-Day Daily Rolling Encrypted Auto-Backup:** Automatic daily encrypted \`.aegisvault\` snapshots on lock/close (\`Documents/AegisVault/Auto-Backups/\` on Desktop, \`Downloads/AegisVault/\` on Android with zero storage permissions)."
+            echo "- **🔒 Cross-Platform OS-Dialog Auto-Lock Guard:** Opening file pickers, exports, or OS dialogs never triggers background vault auto-lock on Linux, Windows, macOS, Android, or Web."
+            echo "- **✨ GrowLedger-Grade Welcome Motion & Platform-Pure Settings:** Height-locked typewriter hero, directional card reveals, sliding sidebar indicator, and clean Web / Android / Desktop capability isolation."
             echo ""
-            echo "### Included Downloads"
-            echo "- **Android:** \`AegisVault_${TAG}_Android.apk\` (Signed Release APK with Hardware Keystore Biometric Autofill)"
-            echo "- **Linux Desktop:** \`AegisVault_${TAG}_Linux_amd64.AppImage\` & \`AegisVault_${TAG}_Linux_amd64.deb\`"
-            echo "- **Windows Desktop:** \`AegisVault_${TAG}_Windows_x64-setup.exe\` & \`AegisVault_${TAG}_Windows_x64.msi\`"
-            echo "- **macOS Desktop (Apple Silicon):** \`AegisVault_${TAG}_macOS_AppleSilicon.dmg\` *(Right-click → Open on first launch)*"
-            echo "- **Browser Extensions:** \`AegisVault_${TAG}_Chrome_Extension.zip\` & \`AegisVault_${TAG}_Firefox_Extension.zip\`"
-            echo "- **Integrity:** Verify any download against \`SHA256SUMS.txt\`"
+            echo "---"
+            echo ""
+            echo "### 🛡️ Sovereign Zero-Knowledge Architecture"
+            echo "- **Zero Cloud & Zero Telemetry:** Your encrypted vault lives strictly on your device (SQLite on Desktop/Android, IndexedDB on Web). No servers, no analytics, no accounts."
+            echo "- **Audited Cryptography:** Argon2id (64 MiB) key derivation + XChaCha20-Poly1305 authenticated encryption + 24-word BIP-39 Recovery Phrase."
+            echo "- **Hardware-Bound Security:** Android \`BIOMETRIC_STRONG\` KeyStore Autofill, Linux \`libsecret\` / GNOME Keyring / KWallet, Windows Credential Locker, and macOS Keychain."
+            echo ""
+            echo "---"
+            echo ""
+            echo "### 📥 Direct Downloads & Recommended Installers"
+            echo ""
+            echo "#### 🐧 Linux Desktop *(Choose your native ~5–6 MB package for best speed & Wayland/GPU support)*"
+            echo "- **Arch / CachyOS / Manjaro / EndeavourOS (Recommended):** \`AegisVault_${TAG}_Arch_Linux_x86_64.pkg.tar.zst\` → \`sudo pacman -U ./AegisVault_${TAG}_Arch_Linux_x86_64.pkg.tar.zst\`"
+            echo "- **Debian / Ubuntu / Mint / Pop!_OS (Recommended):** \`AegisVault_${TAG}_Linux_amd64.deb\` → \`sudo apt install ./AegisVault_${TAG}_Linux_amd64.deb\`"
+            echo "- **Fedora / RHEL / openSUSE (Recommended):** \`AegisVault_${TAG}_Linux_x86_64.rpm\` → \`sudo dnf install ./AegisVault_${TAG}_Linux_x86_64.rpm\`"
+            echo "- **Other Distros *(Fallback Only — 80 MB bundled libs)*:** \`AegisVault_${TAG}_Linux_amd64_FALLBACK_ONLY.AppImage\`"
+            echo ""
+            echo "#### 🤖 Android, 🪟 Windows, 🍎 macOS & 🌐 Browser Extensions"
+            echo "- **🤖 Android APK (Signed Release):** \`AegisVault_${TAG}_Android.apk\` *(Hardware KeyStore Biometric Autofill + Offline SQLite)*"
+            echo "- **🪟 Windows Desktop (x64):** \`AegisVault_${TAG}_Windows_x64-setup.exe\` or \`AegisVault_${TAG}_Windows_x64.msi\`"
+            echo "- **🍎 macOS Desktop (Apple Silicon):** \`AegisVault_${TAG}_macOS_AppleSilicon.dmg\` *(Right-click → Open on first launch)*"
+            echo "- **🌐 Browser Extensions:** \`AegisVault_${TAG}_Chrome_Extension.zip\` *(Chromium-based browsers)* & \`AegisVault_${TAG}_Firefox_Extension.zip\`"
+            echo "- **✅ Integrity Verification:** Verify any download against \`SHA256SUMS.txt\`"
+            echo ""
+            echo "*See [memory/CHANGELOG.md](https://github.com/krrish1411/AegisVault/blob/main/memory/CHANGELOG.md) for full technical history.*"
           } > release_body.md
 
       - name: Publish GitHub Release

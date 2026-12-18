@@ -68,9 +68,9 @@ export async function saveRollingBackup(
   return saveVaultFile('Auto-Backups', filename, content, 'application/json');
 }
 
-export async function openBackupFolder(path: string): Promise<void> {
+export async function openBackupFolder(path?: string): Promise<void> {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('open_backup_folder', { path });
+    await invoke('open_backup_folder', { path: path ?? null });
   }
 }

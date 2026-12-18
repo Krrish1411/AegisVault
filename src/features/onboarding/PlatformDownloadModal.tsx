@@ -319,28 +319,35 @@ export function PlatformDownloadModal({
                 Our <code className="font-mono text-xs text-ink">.github/workflows/desktop-build.yml</code> workflow uses <code className="font-mono text-xs text-ink">targets: &quot;all&quot;</code> to bundle native packages backed by Linux Secret Service (<code className="font-mono text-xs text-ink">libsecret</code> / GNOME Keyring / KWallet) and offline SQLite:
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   {
-                    ext: '.AppImage',
-                    title: 'Universal Portable',
-                    desc: 'Runs on CachyOS, Arch, Ubuntu, Fedora with zero installation.',
-                    cmd: 'chmod +x AegisVault*.AppImage && ./AegisVault*.AppImage',
-                    key: 'linux-appimage',
+                    ext: '.pkg.tar.zst',
+                    title: 'Arch / CachyOS / Manjaro (Recommended)',
+                    desc: 'Native ~5 MB package using system WebKitGTK 4.1, Wayland & libsecret.',
+                    cmd: 'sudo pacman -U ./AegisVault*_Arch_Linux_x86_64.pkg.tar.zst',
+                    key: 'linux-arch',
                   },
                   {
                     ext: '.deb',
-                    title: 'Debian / Ubuntu / Mint',
-                    desc: 'Native APT package with desktop launcher integration.',
-                    cmd: 'sudo apt install ./AegisVault*.deb',
+                    title: 'Debian / Ubuntu / Mint (Recommended)',
+                    desc: 'Native ~5.7 MB APT package with desktop launcher integration.',
+                    cmd: 'sudo apt install ./AegisVault*_Linux_amd64.deb',
                     key: 'linux-deb',
                   },
                   {
                     ext: '.rpm',
-                    title: 'Fedora / RHEL / openSUSE',
-                    desc: 'RPM package compiled directly by Tauri bundler.',
-                    cmd: 'sudo dnf install ./AegisVault*.rpm',
+                    title: 'Fedora / RHEL / openSUSE (Recommended)',
+                    desc: 'Native ~5.7 MB RPM package compiled directly by Tauri bundler.',
+                    cmd: 'sudo dnf install ./AegisVault*_Linux_x86_64.rpm',
                     key: 'linux-rpm',
+                  },
+                  {
+                    ext: '.AppImage (Fallback Only)',
+                    title: 'Other Distros — Fallback Only',
+                    desc: 'Portable ~80 MB bundle for non-Arch/Debian/Fedora distros. Prefer native packages above for best speed.',
+                    cmd: 'chmod +x AegisVault*_FALLBACK_ONLY.AppImage && ./AegisVault*_FALLBACK_ONLY.AppImage',
+                    key: 'linux-appimage',
                   },
                 ].map((pkg) => (
                   <div

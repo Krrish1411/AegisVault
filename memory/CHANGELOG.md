@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.7] — 2026-12-18
+- **🐧 Native Arch Linux (`.pkg.tar.zst`) & Fedora/openSUSE (`.rpm`) Packages:** Added lightweight ~5–6 MB native Arch Linux (`pacman -U`) and `.rpm` packages to CI releases using native system `webkit2gtk-4.1`, Wayland, and `libsecret`; clearly marked `.AppImage` as `FALLBACK_ONLY`.
+- **⚡ 0ms Keep-Alive Sidebar Navigation (`VaultRouteCache.tsx`):** Cached visited inside-vault screens inside `ProtectedRoute` to eliminate WebKitGTK DOM remount micro-freezes on sidebar clicks while preserving full RAM wipe on vault lock.
+- **📂 Fixed Linux `Open Backup Folder` & Removed 0-Byte `.keep` Files:** Stripped AppImage library environment variables before spawning `xdg-open` in `src-tauri/src/lib.rs`, auto-cleaned legacy `.keep` files, and removed the `.keep` write hack in `SettingsScreen.tsx`.
+- **🎨 Password Detail & Auto-Backup Polish:** Moved **Password Age & Expiration Policy** below the **2FA Hero Card** in `PasswordsScreen.tsx`, upgraded the Auto-Backup checkbox to an animated **Toggle Squash & Stretch Switch** with reactive retention pill state, and upgraded GitHub Release notes to the structured GrowLedger showcase format.
+
 ## [1.0.6] — 2026-12-18
 - **Bitwarden/Proton-Grade 2FA Hero UI & Extension Live 2FA**: Upgraded `LiveTotpBadge` with `variant="hero"` (large `XXX XXX` `tabular-nums` code, SVG circular countdown ring, 1-click Copy with `<CrossfadeIcon />` + pulse, and collapsible Setup Key/URI in `PasswordsScreen`), plus live 6-digit 2FA countdown codes inside the Chromium/Firefox extension popup.
 - **7-Day Daily Rolling Encrypted Auto-Backup (`autoBackupQueue.ts`)**: Added `AegisVault-AutoBackup-YYYY-MM-DD.aegisvault` daily in-place overwrite with 7-day rolling retention (`5–30` days configurable) to `Documents/AegisVault/Auto-Backups/` on Desktop and `Downloads/AegisVault/` (`MediaStore.Downloads`, zero storage permissions) on Android.

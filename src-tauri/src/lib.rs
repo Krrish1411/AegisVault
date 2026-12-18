@@ -175,21 +175,52 @@ fn save_rolling_backup(filename: String, content: String, max_keep: usize) -> Re
 }
 
 #[tauri::command]
-fn open_backup_folder(path: String) -> Result<(), String> {
-    let target = std::path::Path::new(&path);
-    let folder = if target.is_file() {
-        target.parent().unwrap_or(target)
-    } else {
-        target
+fn open_backup_folder(path: Option<String>) -> Result<(), String> {
+    let resolved: std::path::PathBuf = match path.as_deref().map(str::trim) {
+        Some(p) if !p.is_empty() => {
+            let candidate = std::path::PathBuf::from(p);
+            if candidate.is_file() {
+                candidate.parent().unwrap_or(&candidate).to_path_buf()
+            } else {
+                candidate
+            }
+        }
+        _ => resolve_aegis_base_dir()?.join("Auto-Backups"),
     };
-    #[cfg(target_os = "linux")]
-    let status = std::process::Command::new("xdg-open").arg(folder).spawn();
-    #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("explorer").arg(folder).spawn();
-    #[cfg(target_os = "macos")]
-    let status = std::process::Command::new("open").arg(folder).spawn();
 
-    status.map(|_| ()).map_err(|e| format!("Failed to open folder: {e}"))
+    std::fs::create_dir_all(&resolved)
+        .map_err(|e| format!("Failed to prepare backup folder: {e}"))?;
+
+    // Clean up any legacy 0-byte .keep placeholder from v1.0.6
+    let legacy_keep = resolved.join(".keep");
+    if legacy_keep.is_file() {
+        let _ = std::fs::remove_file(legacy_keep);
+    }
+
+    #[cfg(target_os = "linux")]
+    let status = {
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg(&resolved)
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("QT_PLUGIN_PATH")
+            .env_remove("QT_QPA_PLATFORM_PLUGIN_PATH")
+            .env_remove("GTK_PATH")
+            .env_remove("GIO_EXTRA_MODULES")
+            .env_remove("APPDIR")
+            .env_remove("APPIMAGE")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        cmd.spawn()
+    };
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("explorer").arg(&resolved).spawn();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(&resolved).spawn();
+
+    status
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open folder: {e}"))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

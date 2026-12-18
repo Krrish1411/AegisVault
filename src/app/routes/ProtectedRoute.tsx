@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { VaultRouteCache } from './VaultRouteCache';
 import { useSessionStore } from '@/state/sessionStore';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { AppShell } from '@/ui/layout/AppShell';
@@ -26,7 +27,7 @@ export function ProtectedRoute() {
   if (status === 'unlocked') {
     return (
       <AppShell>
-        <Outlet />
+        <VaultRouteCache />
       </AppShell>
     );
   }

@@ -79,7 +79,7 @@ const AnimatedVaultContent = React.memo(function AnimatedVaultContent({
   return (
     <main ref={mainScrollRef} className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
       <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
-        <div key={location.pathname} className="anim-page-enter h-full">
+        <div className="h-full">
           {children || <Outlet />}
         </div>
       </div>

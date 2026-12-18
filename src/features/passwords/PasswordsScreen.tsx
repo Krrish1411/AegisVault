@@ -773,92 +773,6 @@ export function PasswordsScreen() {
                 </div>
               </div>
 
-              {/* Password Expiration & Age Tracker Card */}
-              {(() => {
-                const lastRotated = selectedPayload.lastPasswordRotatedAt || selectedItem.updatedAt || selectedItem.createdAt;
-                const ageInDays = Math.max(0, Math.floor((Date.now() - new Date(lastRotated).getTime()) / (1000 * 60 * 60 * 24)));
-                const expMs = selectedPayload.expiresAt ? new Date(selectedPayload.expiresAt).getTime() : null;
-                const isExpired = expMs !== null && expMs <= Date.now();
-                const daysUntilExpiry = expMs !== null ? Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
-                const isExpiringSoon = daysUntilExpiry !== null && daysUntilExpiry > 0 && daysUntilExpiry <= 14;
-
-                return (
-                  <div
-                    className={cn(
-                      'rounded-xl border p-3.5 space-y-2 shadow-xs transition-colors',
-                      isExpired
-                        ? 'border-red-500/40 bg-red-500/10'
-                        : isExpiringSoon
-                        ? 'border-amber-500/40 bg-amber-500/10'
-                        : 'border-line bg-card/60'
-                    )}
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <Clock className={cn('h-4 w-4 shrink-0', isExpired ? 'text-red-500' : isExpiringSoon ? 'text-amber-500' : 'text-accent')} />
-                        <span className={cn('font-semibold', isExpired ? 'text-red-600 dark:text-red-400' : isExpiringSoon ? 'text-amber-600 dark:text-amber-400' : 'text-ink')}>
-                          {isExpired
-                            ? 'Password Expired!'
-                            : isExpiringSoon
-                            ? 'Password Expiring Soon'
-                            : 'Password Age & Expiration Policy'}
-                        </span>
-                      </div>
-
-                      {isExpired ? (
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => {
-                            setEditingItem(selectedItem);
-                            setShowAddEdit(true);
-                          }}
-                          className="h-7 text-xs gap-1 py-0 px-2.5"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          <span>Rotate Now</span>
-                        </Button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingItem(selectedItem);
-                            setShowAddEdit(true);
-                          }}
-                          className="text-[11px] text-accent hover:underline cursor-pointer font-medium"
-                        >
-                          {selectedPayload.expiresAt ? 'Change Policy' : 'Set Expiry'}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                      <div className="p-2 rounded-lg bg-moss/40 border border-line/40">
-                        <span className="text-[10px] uppercase font-mono text-ink/50 block tracking-wider">Credential Age</span>
-                        <span className="font-mono font-semibold text-ink">
-                          {ageInDays} {ageInDays === 1 ? 'day' : 'days'} old
-                        </span>
-                      </div>
-
-                      <div className="p-2 rounded-lg bg-moss/40 border border-line/40">
-                        <span className="text-[10px] uppercase font-mono text-ink/50 block tracking-wider">Expiry Status</span>
-                        <span className="font-mono font-semibold">
-                          {isExpired ? (
-                            <span className="text-red-500">Expired {Math.abs(daysUntilExpiry!)}d ago</span>
-                          ) : daysUntilExpiry !== null ? (
-                            <span className={daysUntilExpiry <= 14 ? 'text-amber-500' : 'text-emerald-500'}>
-                              Expires in {daysUntilExpiry}d
-                            </span>
-                          ) : (
-                            <span className="text-ink/60">No expiry policy</span>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
               {/* Credentials Group (Username & Password) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Username / Email Field */}
@@ -1120,6 +1034,92 @@ export function PasswordsScreen() {
                   </div>
                 </div>
               )}
+
+              {/* Password Expiration & Age Tracker Card */}
+              {(() => {
+                const lastRotated = selectedPayload.lastPasswordRotatedAt || selectedItem.updatedAt || selectedItem.createdAt;
+                const ageInDays = Math.max(0, Math.floor((Date.now() - new Date(lastRotated).getTime()) / (1000 * 60 * 60 * 24)));
+                const expMs = selectedPayload.expiresAt ? new Date(selectedPayload.expiresAt).getTime() : null;
+                const isExpired = expMs !== null && expMs <= Date.now();
+                const daysUntilExpiry = expMs !== null ? Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+                const isExpiringSoon = daysUntilExpiry !== null && daysUntilExpiry > 0 && daysUntilExpiry <= 14;
+
+                return (
+                  <div
+                    className={cn(
+                      'rounded-xl border p-3.5 space-y-2 shadow-xs transition-colors',
+                      isExpired
+                        ? 'border-red-500/40 bg-red-500/10'
+                        : isExpiringSoon
+                        ? 'border-amber-500/40 bg-amber-500/10'
+                        : 'border-line bg-card/60'
+                    )}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <Clock className={cn('h-4 w-4 shrink-0', isExpired ? 'text-red-500' : isExpiringSoon ? 'text-amber-500' : 'text-accent')} />
+                        <span className={cn('font-semibold', isExpired ? 'text-red-600 dark:text-red-400' : isExpiringSoon ? 'text-amber-600 dark:text-amber-400' : 'text-ink')}>
+                          {isExpired
+                            ? 'Password Expired!'
+                            : isExpiringSoon
+                            ? 'Password Expiring Soon'
+                            : 'Password Age & Expiration Policy'}
+                        </span>
+                      </div>
+
+                      {isExpired ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => {
+                            setEditingItem(selectedItem);
+                            setShowAddEdit(true);
+                          }}
+                          className="h-7 text-xs gap-1 py-0 px-2.5"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Rotate Now</span>
+                        </Button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingItem(selectedItem);
+                            setShowAddEdit(true);
+                          }}
+                          className="text-[11px] text-accent hover:underline cursor-pointer font-medium"
+                        >
+                          {selectedPayload.expiresAt ? 'Change Policy' : 'Set Expiry'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                      <div className="p-2 rounded-lg bg-moss/40 border border-line/40">
+                        <span className="text-[10px] uppercase font-mono text-ink/50 block tracking-wider">Credential Age</span>
+                        <span className="font-mono font-semibold text-ink">
+                          {ageInDays} {ageInDays === 1 ? 'day' : 'days'} old
+                        </span>
+                      </div>
+
+                      <div className="p-2 rounded-lg bg-moss/40 border border-line/40">
+                        <span className="text-[10px] uppercase font-mono text-ink/50 block tracking-wider">Expiry Status</span>
+                        <span className="font-mono font-semibold">
+                          {isExpired ? (
+                            <span className="text-red-500">Expired {Math.abs(daysUntilExpiry!)}d ago</span>
+                          ) : daysUntilExpiry !== null ? (
+                            <span className={daysUntilExpiry <= 14 ? 'text-amber-500' : 'text-emerald-500'}>
+                              Expires in {daysUntilExpiry}d
+                            </span>
+                          ) : (
+                            <span className="text-ink/60">No expiry policy</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Secure Notes Section */}
               {selectedPayload.notes && (

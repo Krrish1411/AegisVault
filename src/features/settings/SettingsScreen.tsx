@@ -105,6 +105,8 @@ export function SettingsScreen() {
   const themePalette = useUiStore((state) => state.themePalette);
   const setThemePalette = useUiStore((state) => state.setThemePalette);
   const addToast = useUiStore((state) => state.addToast);
+  const [autoBackupOn, setAutoBackupOn] = React.useState<boolean>(() => isAutoBackupEnabled());
+  const [autoBackupDays, setAutoBackupDays] = React.useState<number>(() => getAutoBackupMaxDays());
 
   const autoLockMinutes = useSessionStore((state) => state.autoLockMinutes);
   const setAutoLockMinutes = useSessionStore((state) => state.setAutoLockMinutes);
@@ -600,15 +602,37 @@ export function SettingsScreen() {
                     </p>
                   </div>
                   {(caps.isTauriDesktop || caps.isAndroidNative) && (
-                    <input
-                      type="checkbox"
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoBackupOn}
                       aria-label="Enable 7-day rolling encrypted auto-backup"
-                      defaultChecked={isAutoBackupEnabled()}
-                      onChange={(e) => {
-                        setAutoBackupEnabled(e.target.checked);
+                      onClick={() => {
+                        const next = !autoBackupOn;
+                        setAutoBackupOn(next);
+                        setAutoBackupEnabled(next);
+                        addToast({
+                          title: next ? 'Auto-Backup Enabled' : 'Auto-Backup Paused',
+                          description: next
+                            ? `Daily encrypted backups will be saved (${autoBackupDays}-day retention).`
+                            : 'Automatic backup on lock has been turned off.',
+                          variant: 'default',
+                        });
                       }}
-                      className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
-                    />
+                      className={`group relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-reduce:transition-none ${
+                        autoBackupOn
+                          ? 'border-accent/60 bg-accent'
+                          : 'border-border bg-surface-muted'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-active:w-6 motion-reduce:transition-none ${
+                          autoBackupOn
+                            ? 'translate-x-5 group-active:translate-x-4'
+                            : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
                   )}
                 </div>
 
@@ -625,6 +649,7 @@ export function SettingsScreen() {
                           key={count}
                           type="button"
                           onClick={() => {
+                            setAutoBackupDays(count);
                             setAutoBackupMaxDays(count);
                             addToast({
                               title: 'Backup Retention Updated',
@@ -633,7 +658,7 @@ export function SettingsScreen() {
                             });
                           }}
                           className={`px-2 py-1 rounded-md border text-xs font-mono cursor-pointer ${
-                            getAutoBackupMaxDays() === count
+                            autoBackupDays === count
                               ? 'border-accent bg-accent/15 text-accent font-semibold'
                               : 'border-border bg-surface hover:border-accent/50'
                           }`}
@@ -651,16 +676,26 @@ export function SettingsScreen() {
                         size="sm"
                         variant="outline"
                         onClick={async () => {
-                        const { openBackupFolder, saveRollingBackup } = await import('@/lib/platform/nativeFileSaver');
-                        const res = await saveRollingBackup('.keep', '', 5).catch(() => null);
-                        if (res?.path) await openBackupFolder(res.path);
-                      }}
-                      className="text-xs gap-1.5"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Open Backup Folder</span>
-                    </Button>
-                  )}
+                          try {
+                            const { openBackupFolder } = await import('@/lib/platform/nativeFileSaver');
+                            await openBackupFolder();
+                          } catch (err) {
+                            addToast({
+                              title: 'Could Not Open Folder',
+                              description:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Unable to open Documents/AegisVault/Auto-Backups/.',
+                              variant: 'danger',
+                            });
+                          }
+                        }}
+                        className="text-xs gap-1.5"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open Backup Folder</span>
+                      </Button>
+                    )}
                 </div>
                 )}
               </div>

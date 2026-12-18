@@ -601,7 +601,7 @@ export function WelcomeScreen() {
                     {
                       tab: 'linux' as PlatformDownloadTab,
                       icon: Terminal,
-                      title: 'Linux (.AppImage / .deb / .rpm)',
+                      title: 'Linux (.pkg.tar.zst / .deb / .rpm)',
                       desc: 'Lightweight Tauri v2 (~40 MB RAM) + OS Keyring',
                       cta: 'Linux Bundles',
                     },
