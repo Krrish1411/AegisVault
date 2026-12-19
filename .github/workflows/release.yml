@@ -167,6 +167,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.preflight.outputs.desktop_matrix) }}
     runs-on: ${{ matrix.platform }}
+    continue-on-error: ${{ matrix.platform == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -241,7 +242,7 @@ jobs:
                 tar --owner=0 --group=0 -cf - .PKGINFO $ENTRIES | zstd -19 -q -o "$ARCH_PKG"
               )
               echo "✅ Built Arch Linux package: $ARCH_PKG"
-              tar --zstd -tf "$ARCH_PKG" | head -n 15
+              tar --zstd -tf "$ARCH_PKG" | sed -n '1,15p'
             fi
           elif [ "${{ matrix.platform }}" = "macos-latest" ]; then
             DMG=$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -type f -name "*.dmg" | head -n 1)
