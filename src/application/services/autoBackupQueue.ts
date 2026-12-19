@@ -1,135 +1,193 @@
 import { Capacitor } from '@capacitor/core';
-import { getPlatformCapabilities } from '@/lib/platform/capabilities';
+import { saveRollingBackup } from '@/lib/platform/nativeFileSaver';
 
-export const DEFAULT_AUTO_BACKUP_DAYS = 7;
-export const AUTO_BACKUP_ENABLED_KEY = 'aegisvault_auto_backup_enabled';
-export const AUTO_BACKUP_MAX_FILES_KEY = 'aegisvault_auto_backup_max_files';
+const AUTO_BACKUP_ENABLED_KEY = 'aegisvault_auto_backup_enabled';
+const AUTO_BACKUP_DAYS_KEY = 'aegisvault_auto_backup_days';
+const AUTO_BACKUP_LAST_AT_KEY = 'aegisvault_last_auto_backup_at';
+const AUTO_BACKUP_LAST_PATH_KEY = 'aegisvault_last_auto_backup_path';
+const AUTO_BACKUP_LAST_ERROR_KEY = 'aegisvault_last_auto_backup_error';
 
-export type AutoBackupFlushReason = 'lock' | 'close' | 'background' | 'manual';
-
-interface PendingAutoBackup {
-  encryptedJson: string;
-  stateSig: string;
-  stagedAt: number;
+export interface AutoBackupFlushResult {
+  readonly ok: boolean;
+  readonly skipped?: boolean;
+  readonly filename?: string;
+  readonly path?: string;
+  readonly error?: string;
 }
 
-let pendingBackup: PendingAutoBackup | null = null;
-let lastFlushedSig: string | null = null;
-let flushInFlight: Promise<boolean> | null = null;
+/**
+ * In-memory staging buffer holding ONLY the already-encrypted
+ * EncryptedVaultContainer JSON string (Master Password + 24-word Recovery Phrase).
+ * Cleared immediately after a successful flush or explicit wipe.
+ */
+let stagedEncryptedJson: string | null = null;
+let flushInFlight: Promise<AutoBackupFlushResult> | null = null;
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export function isAndroidNativeRuntime(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+export function isSilentAutoBackupSupported(): boolean {
+  return isTauriRuntime() || isAndroidNativeRuntime();
+}
 
 export function isAutoBackupEnabled(): boolean {
-  if (typeof localStorage === 'undefined') return true;
-  const raw = localStorage.getItem(AUTO_BACKUP_ENABLED_KEY);
-  return raw === null ? true : raw === 'true';
+  try {
+    const raw = localStorage.getItem(AUTO_BACKUP_ENABLED_KEY);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
 }
 
 export function setAutoBackupEnabled(enabled: boolean): void {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, enabled ? 'true' : 'false');
+  try {
+    localStorage.setItem(AUTO_BACKUP_ENABLED_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
 }
 
 export function getAutoBackupMaxDays(): number {
-  if (typeof localStorage === 'undefined') return DEFAULT_AUTO_BACKUP_DAYS;
-  const raw = Number(localStorage.getItem(AUTO_BACKUP_MAX_FILES_KEY));
-  if (!Number.isFinite(raw) || raw < 5) return DEFAULT_AUTO_BACKUP_DAYS;
-  return Math.min(30, Math.max(5, Math.round(raw)));
+  try {
+    const parsed = Number(localStorage.getItem(AUTO_BACKUP_DAYS_KEY));
+    if (parsed === 3 || parsed === 7 || parsed === 14) return parsed;
+    return 7;
+  } catch {
+    return 7;
+  }
 }
 
 export function setAutoBackupMaxDays(days: number): void {
-  if (typeof localStorage === 'undefined') return;
-  const clamped = Math.min(30, Math.max(5, Math.round(days)));
-  localStorage.setItem(AUTO_BACKUP_MAX_FILES_KEY, String(clamped));
+  const clamped = days === 3 || days === 14 ? days : 7;
+  try {
+    localStorage.setItem(AUTO_BACKUP_DAYS_KEY, String(clamped));
+  } catch {
+    // Ignore
+  }
 }
 
-export function getTodayAutoBackupFilename(): string {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  return `AegisVault-AutoBackup-${yyyy}-${mm}-${dd}.aegisvault`;
+export function getLastAutoBackupMeta(): {
+  lastAt: string | null;
+  lastPath: string | null;
+  lastError: string | null;
+} {
+  try {
+    return {
+      lastAt: localStorage.getItem(AUTO_BACKUP_LAST_AT_KEY),
+      lastPath: localStorage.getItem(AUTO_BACKUP_LAST_PATH_KEY),
+      lastError: localStorage.getItem(AUTO_BACKUP_LAST_ERROR_KEY),
+    };
+  } catch {
+    return { lastAt: null, lastPath: null, lastError: null };
+  }
+}
+
+export function getLocalBackupDateStamp(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayAutoBackupFilename(now = new Date()): string {
+  return `AegisVault_AutoBackup_${getLocalBackupDateStamp(now)}.aegisvault`;
 }
 
 /**
- * Stage an encrypted `.aegisvault` snapshot in RAM for rolling daily flush.
- * Skips if auto-backup is disabled or if the state signature hasn't changed.
+ * Stages the exact EncryptedVaultContainer JSON string in RAM.
+ * Safe because it is already encrypted with Argon2id + XChaCha20-Poly1305
+ * (Master Password + 24-word BIP-39 Recovery Phrase).
  */
-export function stageEncryptedAutoBackup(encryptedJson: string, stateSig: string): void {
-  if (!isAutoBackupEnabled()) return;
-  if (!encryptedJson || stateSig === lastFlushedSig) return;
-  pendingBackup = {
-    encryptedJson,
-    stateSig,
-    stagedAt: Date.now(),
-  };
+export function stageEncryptedAutoBackup(encryptedContainerJson: string): void {
+  if (!encryptedContainerJson || encryptedContainerJson.trim().length < 20) return;
+  stagedEncryptedJson = encryptedContainerJson;
+}
+
+export function hasStagedAutoBackup(): boolean {
+  return stagedEncryptedJson !== null;
+}
+
+export function clearStagedAutoBackup(): void {
+  stagedEncryptedJson = null;
 }
 
 /**
- * Flush any pending encrypted auto-backup to the native Desktop or Android folder.
- * Web Browser skips automatic background writes (browser security prevents silent folder writes).
+ * Flushes the staged encrypted vault to local storage:
+ * - Desktop (Tauri): ~/Documents/AegisVault/Auto-Backups/AegisVault_AutoBackup_YYYY-MM-DD.aegisvault
+ * - Android (Capacitor): Downloads/AegisVault/AegisVault_AutoBackup_YYYY-MM-DD.aegisvault
+ * - Web/PWA: Always skipped (NEVER auto-downloads in a browser).
  */
-export async function flushPendingAutoBackup(reason: AutoBackupFlushReason): Promise<boolean> {
-  if (flushInFlight) return flushInFlight;
-  if (!pendingBackup) return false;
-  if (!isAutoBackupEnabled() && reason !== 'manual') return false;
-
-  const caps = getPlatformCapabilities();
-  if (caps.isWebBrowser && reason !== 'manual') {
-    return false;
+export async function flushPendingAutoBackup(
+  reason: 'lock' | 'close' | 'background' | 'manual'
+): Promise<AutoBackupFlushResult> {
+  if (flushInFlight) {
+    return flushInFlight;
   }
 
-  const snapshot = pendingBackup;
-  if (snapshot.stateSig === lastFlushedSig && reason !== 'manual') {
-    pendingBackup = null;
-    return false;
-  }
-
-  flushInFlight = (async () => {
-    try {
-      const fileName = getTodayAutoBackupFilename();
-      const maxKeep = getAutoBackupMaxDays();
-
-      if (caps.isTauriDesktop) {
-        const { invoke } = await import('@tauri-apps/api/core');
-        await invoke('save_rolling_backup', {
-          filename: fileName,
-          content: snapshot.encryptedJson,
-          maxKeep,
-        });
-        lastFlushedSig = snapshot.stateSig;
-        pendingBackup = null;
-        return true;
-      }
-
-      if (caps.isAndroidNative) {
-        const plugins = (Capacitor as unknown as {
-          Plugins?: Record<string, {
-            saveRollingBackup?: (opts: { filename: string; content: string; maxKeep: number }) => Promise<unknown>;
-          }>;
-        }).Plugins;
-        if (plugins?.AegisFileShare?.saveRollingBackup) {
-          await plugins.AegisFileShare.saveRollingBackup({
-            filename: fileName,
-            content: snapshot.encryptedJson,
-            maxKeep,
-          });
-          lastFlushedSig = snapshot.stateSig;
-          pendingBackup = null;
-          return true;
-        }
-      }
-
-      return false;
-    } catch {
-      return false;
-    } finally {
-      flushInFlight = null;
+  const run = async (): Promise<AutoBackupFlushResult> => {
+    // Never spam browser downloads on Web/PWA
+    if (!isSilentAutoBackupSupported()) {
+      return { ok: false, skipped: true };
     }
-  })();
+
+    if (reason !== 'manual' && !isAutoBackupEnabled()) {
+      return { ok: false, skipped: true };
+    }
+
+    const payload = stagedEncryptedJson;
+    if (!payload) {
+      return { ok: false, skipped: true };
+    }
+
+    const filename = getTodayAutoBackupFilename();
+    const maxKeep = getAutoBackupMaxDays();
+
+    try {
+      const saved = await saveRollingBackup(filename, payload, maxKeep);
+      const nowIso = new Date().toISOString();
+      try {
+        localStorage.setItem(AUTO_BACKUP_LAST_AT_KEY, nowIso);
+        if (saved.path) {
+          localStorage.setItem(AUTO_BACKUP_LAST_PATH_KEY, saved.path);
+        }
+        localStorage.removeItem(AUTO_BACKUP_LAST_ERROR_KEY);
+      } catch {
+        // Non-fatal metadata write failure
+      }
+
+      // Only wipe staged buffer on lock/close so backgrounding keeps it available if user edits later
+      if (reason === 'lock' || reason === 'close') {
+        stagedEncryptedJson = null;
+      }
+
+      return {
+        ok: true,
+        filename,
+        ...(saved.path !== undefined ? { path: saved.path } : {}),
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      try {
+        localStorage.setItem(AUTO_BACKUP_LAST_ERROR_KEY, message);
+      } catch {
+        // Ignore
+      }
+      return { ok: false, filename, error: message };
+    }
+  };
+
+  flushInFlight = run().finally(() => {
+    flushInFlight = null;
+  });
 
   return flushInFlight;
-}
-
-export function clearPendingAutoBackup(): void {
-  pendingBackup = null;
-  lastFlushedSig = null;
 }

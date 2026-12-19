@@ -14,6 +14,12 @@ import {
   installGlobalFilePickerGuard,
   isSystemDialogActive,
 } from '@/lib/platform/systemDialogGuard';
+import {
+  flushPendingAutoBackup,
+  hasStagedAutoBackup,
+  isAutoBackupEnabled,
+  isTauriRuntime,
+} from '@/application/services/autoBackupQueue';
 import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import {
@@ -142,11 +148,49 @@ export function App() {
       }
     };
 
+    const handleAutoBackupVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingAutoBackup('background');
+      }
+    };
+    const handleAutoBackupPageHide = () => {
+      void flushPendingAutoBackup('background');
+    };
+    document.addEventListener('visibilitychange', handleAutoBackupVisibility);
+    window.addEventListener('pagehide', handleAutoBackupPageHide);
+
+    let unlistenTauriClose: (() => void) | undefined;
+    if (isTauriRuntime()) {
+      void import('@tauri-apps/api/window')
+        .then(({ getCurrentWindow }) => {
+          const win = getCurrentWindow();
+          return win.onCloseRequested(async (event) => {
+            if (hasStagedAutoBackup() && isAutoBackupEnabled()) {
+              event.preventDefault();
+              await Promise.race([
+                flushPendingAutoBackup('close'),
+                new Promise((resolve) => setTimeout(resolve, 2000)),
+              ]);
+              await win.destroy();
+            }
+          });
+        })
+        .then((fn) => {
+          unlistenTauriClose = fn;
+        })
+        .catch(() => {
+          // Ignore if Tauri window API unavailable
+        });
+    }
+
     window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
     return () => {
       if (blurTimer) clearTimeout(blurTimer);
       window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleAutoBackupVisibility);
+      window.removeEventListener('pagehide', handleAutoBackupPageHide);
+      unlistenTauriClose?.();
       window.removeEventListener('focus', handleFocus);
     };
   }, [status, lockOnVisibilityHidden]);

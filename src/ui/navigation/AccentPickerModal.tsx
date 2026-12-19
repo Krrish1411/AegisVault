@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import { Check, Contrast, Palette, RotateCcw, Sparkles } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -225,11 +226,10 @@ export function AccentPickerModal({ open, onOpenChange }: AccentPickerModalProps
                 </div>
               </div>
             </div>
-            <input
-              type="checkbox"
+            <SquashSwitch
               checked={draftHighContrast}
-              onChange={(e) => setDraftHighContrast(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent)] rounded cursor-pointer shrink-0"
+              label="High-contrast readability mode"
+              onChange={(checked) => setDraftHighContrast(checked)}
             />
           </label>
         </div>

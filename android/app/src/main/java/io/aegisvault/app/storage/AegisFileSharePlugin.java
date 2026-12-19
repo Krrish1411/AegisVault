@@ -131,7 +131,12 @@ public class AegisFileSharePlugin extends Plugin {
                     values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName);
                     values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
                     values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
                     targetUri = resolver.insert(collection, values);
+                } else {
+                    android.content.ContentValues pendingValues = new android.content.ContentValues();
+                    pendingValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    resolver.update(targetUri, pendingValues, null, null);
                 }
 
                 if (targetUri == null) {
@@ -148,14 +153,19 @@ public class AegisFileSharePlugin extends Plugin {
                     os.flush();
                 }
 
+                android.content.ContentValues doneValues = new android.content.ContentValues();
+                doneValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(targetUri, doneValues, null, null);
+
                 // Prune auto-backups older than maxKeep
-                String pruneSelection = android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
-                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                String pruneSelection = android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND ("
+                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR "
+                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?)";
                 try (android.database.Cursor pruneCursor = resolver.query(
                     collection,
                     new String[] { android.provider.MediaStore.Downloads._ID },
                     pruneSelection,
-                    new String[] { "%Download/AegisVault%", "AegisVault-AutoBackup-%.aegisvault" },
+                    new String[] { "%Download/AegisVault%", "AegisVault_AutoBackup_%.aegisvault", "AegisVault-AutoBackup-%.aegisvault" },
                     android.provider.MediaStore.Downloads.DATE_MODIFIED + " DESC"
                 )) {
                     if (pruneCursor != null) {

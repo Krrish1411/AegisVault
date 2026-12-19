@@ -1,10 +1,12 @@
 import * as React from 'react';
 import {
   getAutoBackupMaxDays,
+  getLastAutoBackupMeta,
   isAutoBackupEnabled,
   setAutoBackupEnabled,
   setAutoBackupMaxDays,
 } from '@/application/services/autoBackupQueue';
+import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import {
   Shield,
   Moon,
@@ -107,6 +109,8 @@ export function SettingsScreen() {
   const addToast = useUiStore((state) => state.addToast);
   const [autoBackupOn, setAutoBackupOn] = React.useState<boolean>(() => isAutoBackupEnabled());
   const [autoBackupDays, setAutoBackupDays] = React.useState<number>(() => getAutoBackupMaxDays());
+  const [lastBackupMeta, setLastBackupMeta] = React.useState(() => getLastAutoBackupMeta());
+  const [isBackingUpNow, setIsBackingUpNow] = React.useState(false);
 
   const autoLockMinutes = useSessionStore((state) => state.autoLockMinutes);
   const setAutoLockMinutes = useSessionStore((state) => state.setAutoLockMinutes);
@@ -602,13 +606,10 @@ export function SettingsScreen() {
                     </p>
                   </div>
                   {(caps.isTauriDesktop || caps.isAndroidNative) && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autoBackupOn}
-                      aria-label="Enable 7-day rolling encrypted auto-backup"
-                      onClick={() => {
-                        const next = !autoBackupOn;
+                    <SquashSwitch
+                      checked={autoBackupOn}
+                      label="Enable 7-day rolling encrypted auto-backup"
+                      onChange={(next) => {
                         setAutoBackupOn(next);
                         setAutoBackupEnabled(next);
                         addToast({
@@ -619,22 +620,59 @@ export function SettingsScreen() {
                           variant: 'default',
                         });
                       }}
-                      className={`group relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface motion-reduce:transition-none ${
-                        autoBackupOn
-                          ? 'border-accent/60 bg-accent'
-                          : 'border-border bg-surface-muted'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-active:w-6 motion-reduce:transition-none ${
-                          autoBackupOn
-                            ? 'translate-x-5 group-active:translate-x-4'
-                            : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                    />
                   )}
                 </div>
+
+                {(caps.isTauriDesktop || caps.isAndroidNative) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+                    <div className="space-y-0.5">
+                      <span className="text-text-secondary">
+                        Last Auto-Backup:{' '}
+                        <span className="font-mono text-text-primary">
+                          {lastBackupMeta.lastAt
+                            ? new Date(lastBackupMeta.lastAt).toLocaleString()
+                            : 'Not backed up yet today'}
+                        </span>
+                      </span>
+                      {lastBackupMeta.lastError && (
+                        <p className="text-[11px] text-amber-500">
+                          Last error: {lastBackupMeta.lastError}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isLoading={isBackingUpNow}
+                      onClick={async () => {
+                        setIsBackingUpNow(true);
+                        try {
+                          const res = await appVaultService.triggerAutoBackupNow();
+                          setLastBackupMeta(getLastAutoBackupMeta());
+                          if (res.ok) {
+                            addToast({
+                              title: 'Auto-Backup Saved',
+                              description: `Saved ${res.filename ?? 'encrypted backup'}.`,
+                              variant: 'success',
+                            });
+                          } else {
+                            addToast({
+                              title: 'Backup Skipped / Failed',
+                              description: res.error ?? 'Could not save rolling backup.',
+                              variant: 'warning',
+                            });
+                          }
+                        } finally {
+                          setIsBackingUpNow(false);
+                        }
+                      }}
+                      className="text-xs gap-1.5"
+                    >
+                      <span>Backup Now</span>
+                    </Button>
+                  </div>
+                )}
 
                 {caps.isWebBrowser ? (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-ink/85 leading-relaxed">
@@ -644,7 +682,7 @@ export function SettingsScreen() {
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
                       <span>Keep latest (days):</span>
-                      {([5, 7, 14, 30] as const).map((count) => (
+                      {([3, 7, 14] as const).map((count) => (
                         <button
                           key={count}
                           type="button"
@@ -942,11 +980,10 @@ export function SettingsScreen() {
                   </div>
                 </div>
 
-                <input
-                  type="checkbox"
+                <SquashSwitch
                   checked={lockOnVisibilityHidden}
-                  onChange={async (e) => {
-                    const enabled = e.target.checked;
+                  label="Lock on tab switch or window blur"
+                  onChange={async (enabled) => {
                     setLockOnVisibilityHidden(enabled);
                     try {
                       await appVaultService.updateSettings({ lockOnVisibilityHidden: enabled });
@@ -960,7 +997,6 @@ export function SettingsScreen() {
                         : 'Tab switch locking disabled.',
                     });
                   }}
-                  className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
                 />
               </div>
             </CardContent>
@@ -1453,15 +1489,13 @@ export function SettingsScreen() {
                     On by default — only checks GitHub for app updates &amp; developer notices (zero telemetry or data sent).
                   </p>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
                   checked={bgGithubSync}
-                  onChange={(e) => {
-                    const next = e.target.checked;
+                  label="Background update and notice checks"
+                  onChange={(next) => {
                     setBackgroundGithubSyncEnabled(next);
                     setBgGithubSync(next);
                   }}
-                  className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer shrink-0"
                 />
               </label>
 

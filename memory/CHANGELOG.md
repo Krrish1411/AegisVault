@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.8] — 2026-12-19
+- **7-Day Rolling Encrypted Auto-Backup Rewrite (`autoBackupQueue.ts`)**: Staged the real encrypted `EncryptedVaultContainer` JSON on `createVault()`, `unlockVault()`, `unlockWithBiometric()`, `importVault()`, and `persistDomain()` (debounced 2.5s flush), wired Tauri `onCloseRequested` (2s safety timeout) + `visibilitychange`/`pagehide` flush in `App.tsx`, fixed Capacitor 8 `registerPlugin` invocation, added Android `MediaStore` `IS_PENDING` atomic writes, and added `"Backup Now"` + `"Last Auto-Backup"` status in Settings.
+- **2FA Circular Countdown SVG Track Fix (`LiveTotpBadge.tsx`)**: Fixed black fallback track on WebKitGTK/Chromium by replacing invalid `text-border/60` and `bg-border/40` opacity modifiers with explicit `var(--color-line)` opacity styling.
+- **`<SquashSwitch />` Primitive**: Added GPU-only squash-and-stretch toggle switch primitive and wired it into `SettingsScreen` (Auto-Backup, Tab Switch Lock, Background Update Checks) and `AccentPickerModal` (High-Contrast Readability Mode).
+- **Android Capacitor 8 Fixes**: Removed duplicate `ViewCompat.setOnApplyWindowInsetsListener` in `MainActivity.java`, enabled `SystemBars.insetsHandling: 'css'` in `capacitor.config.ts`, and fixed greyed-out `.aegisvault`/`.aegis-emergency`/`.aegispkg` files in Android native file pickers (`accept="*/*"`).
+
 ## [1.0.7] — 2026-12-18
 - **🐧 Native Arch Linux (`.pkg.tar.zst`) & Fedora/openSUSE (`.rpm`) Packages:** Added lightweight ~5–6 MB native Arch Linux (`pacman -U`) and `.rpm` packages to CI releases using native system `webkit2gtk-4.1`, Wayland, and `libsecret`; clearly marked `.AppImage` as `FALLBACK_ONLY`.
 - **⚡ 0ms Keep-Alive Sidebar Navigation (`VaultRouteCache.tsx`):** Cached visited inside-vault screens inside `ProtectedRoute` to eliminate WebKitGTK DOM remount micro-freezes on sidebar clicks while preserving full RAM wipe on vault lock.

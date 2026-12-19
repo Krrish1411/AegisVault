@@ -15,7 +15,7 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SystemBars: {
-      insetsHandling: 'disable',
+      insetsHandling: 'css',
     },
   },
 };

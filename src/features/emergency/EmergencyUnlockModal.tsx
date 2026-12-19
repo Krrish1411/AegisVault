@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Key,
   ShieldCheck,
@@ -218,7 +219,7 @@ export function EmergencyUnlockModal({ open, onOpenChange }: EmergencyUnlockModa
                   <span>Upload File</span>
                   <input
                     type="file"
-                    accept=".aegis-emergency,.json"
+                    accept={Capacitor.isNativePlatform() ? '*/*' : '.aegis-emergency,.json'}
                     onChange={handleFileUpload}
                     className="hidden"
                   />

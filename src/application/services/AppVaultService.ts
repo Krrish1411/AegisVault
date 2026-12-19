@@ -7,7 +7,10 @@ import type {
 import { generateSecureId } from '@/lib/security/ids';
 import {
   flushPendingAutoBackup,
+  getLastAutoBackupMeta,
+  getLocalBackupDateStamp,
   stageEncryptedAutoBackup,
+  type AutoBackupFlushResult,
 } from '@/application/services/autoBackupQueue';
 import type {
   DecryptedVaultDomain,
@@ -224,6 +227,7 @@ export class AppVaultService implements VaultService {
       recoveryPhrase
     );
     await this.repository.create(container);
+    stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
 
     // Set in-memory session, sync settings, and build search index
     await this.activateUnlockedSession(initialDomain, vaultKey, { syncAutofill: false });
@@ -244,6 +248,11 @@ export class AppVaultService implements VaultService {
     }
 
     const { domain, vaultKey } = await unlockEncryptedVault(input.masterPassword, container);
+    stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
+    const { lastAt } = getLastAutoBackupMeta();
+    if (!lastAt || !lastAt.startsWith(getLocalBackupDateStamp())) {
+      void flushPendingAutoBackup('background');
+    }
     await this.activateUnlockedSession(domain, vaultKey);
     logger.info('Vault unlocked successfully', { component: 'AppVaultService', vaultId: domain.metadata.id });
   }
@@ -302,6 +311,11 @@ export class AppVaultService implements VaultService {
     }
 
     await this.activateUnlockedSession(domain, vaultKey);
+    stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
+    const { lastAt } = getLastAutoBackupMeta();
+    if (!lastAt || !lastAt.startsWith(getLocalBackupDateStamp())) {
+      void flushPendingAutoBackup('background');
+    }
     logger.info('Vault unlocked via Pure Biometrics', { component: 'AppVaultService', vaultId: domain.metadata.id });
   }
 
@@ -559,6 +573,7 @@ export class AppVaultService implements VaultService {
       await this.repository.replaceAtomically(container);
     } else {
       await this.repository.create(container);
+    stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
     }
 
     await this.cryptoProvider.init();
@@ -699,6 +714,7 @@ export class AppVaultService implements VaultService {
     // 2. Re-encrypt payload and atomically commit
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
@@ -735,15 +751,37 @@ export class AppVaultService implements VaultService {
       }
       const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
       await this.repository.replaceAtomically(nextContainer);
-      stageEncryptedAutoBackup(
-        JSON.stringify(nextContainer),
-        `${nextDomain.items.length}:${nextDomain.auditEvents[0]?.timestamp ?? Date.now()}`
-      );
+      stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
+      this.scheduleAutoBackupFlush();
     }
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
     useUiStore.getState().incrementVaultRevision();
     this.notify();
+  }
+
+  private autoBackupTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private scheduleAutoBackupFlush(): void {
+    if (this.autoBackupTimer) {
+      clearTimeout(this.autoBackupTimer);
+    }
+    this.autoBackupTimer = setTimeout(() => {
+      this.autoBackupTimer = null;
+      void flushPendingAutoBackup('background');
+    }, 2500);
+  }
+
+  async triggerAutoBackupNow(): Promise<AutoBackupFlushResult> {
+    if (this.demoMode) {
+      return { ok: false, skipped: true, error: 'Auto-backup is disabled in Demo Mode.' };
+    }
+    const container = await this.repository.read();
+    if (!container) {
+      return { ok: false, error: 'No vault container found on this device.' };
+    }
+    stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
+    return flushPendingAutoBackup('manual');
   }
 
   async saveItem(item: VaultItemEnvelope): Promise<void> {
@@ -913,6 +951,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
@@ -963,6 +1002,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
@@ -1025,6 +1065,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
@@ -1122,6 +1163,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     useSessionStore.getState().syncFromVaultSettings(nextSettings);
@@ -1192,6 +1234,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     logger.info(`Attachment added: ${file.filename} (${file.data.byteLength} bytes)`, {
@@ -1260,6 +1303,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     logger.info(`Attachment deleted: ${attachmentId}`, { component: 'AppVaultService' });
@@ -1300,6 +1344,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     useUiStore.getState().incrementVaultRevision();
@@ -1359,6 +1404,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     useUiStore.getState().incrementVaultRevision();
@@ -1409,6 +1455,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     this.inMemoryDomain = nextDomain;
     useUiStore.getState().incrementVaultRevision();
@@ -1453,6 +1500,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
 
     await this.persistDomain(nextDomain);
     useUiStore.getState().bumpVaultRevision();
@@ -1572,6 +1620,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     this.notify();
 
@@ -1605,6 +1654,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     this.notify();
   }
@@ -1649,6 +1699,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     inMemorySearchIndex.buildIndex(nextDomain);
     this.notify();
@@ -1749,6 +1800,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     this.notify();
 
@@ -1777,6 +1829,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     this.notify();
 
@@ -1815,6 +1868,7 @@ export class AppVaultService implements VaultService {
 
     const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
     await this.repository.replaceAtomically(nextContainer);
+    stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
     this.inMemoryDomain = nextDomain;
     this.notify();
 

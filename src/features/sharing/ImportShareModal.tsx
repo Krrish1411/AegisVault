@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Upload, KeyRound, CheckCircle2 } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -152,7 +153,7 @@ export function ImportShareModal({
                   </div>
                   <input
                     type="file"
-                    accept=".aegispkg,.json"
+                    accept={Capacitor.isNativePlatform() ? '*/*' : '.aegispkg,.json'}
                     onChange={handleFileSelect}
                     className="hidden"
                   />

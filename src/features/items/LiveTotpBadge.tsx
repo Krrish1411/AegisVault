@@ -116,9 +116,9 @@ export const LiveTotpBadge = React.memo(function LiveTotpBadge({
                   cy="20"
                   r={radius}
                   fill="none"
-                  stroke="currentColor"
+                  stroke="var(--color-line)"
+                  strokeOpacity="0.4"
                   strokeWidth="3"
-                  className="text-border/60"
                 />
                 <circle
                   cx="20"
@@ -130,7 +130,7 @@ export const LiveTotpBadge = React.memo(function LiveTotpBadge({
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={dashOffset}
-                  className={cn('transition-[stroke-dashoffset,color] duration-300 ease-linear', toneClass)}
+                  className={cn('transition-[stroke-dashoffset,stroke] duration-300 ease-linear', toneClass)}
                 />
               </svg>
               <span className={cn('absolute text-[11px] font-mono font-bold tabular-nums', toneClass)}>
@@ -159,7 +159,10 @@ export const LiveTotpBadge = React.memo(function LiveTotpBadge({
           </div>
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-border/40">
+        <div
+          className="absolute inset-x-0 bottom-0 h-1"
+          style={{ backgroundColor: 'var(--color-line)', opacity: 0.35 }}
+        >
           <div
             className={cn('h-full origin-left transition-[transform,background-color] duration-300 ease-linear', barToneClass)}
             style={{ transform: `scaleX(${progress})` }}

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Upload, Lock, FileArchive, Check, ShieldAlert } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -133,7 +134,7 @@ export function ImportBackupModal({
             <input
               id="backup-file-input"
               type="file"
-              accept=".aegisvault,.json"
+              accept={Capacitor.isNativePlatform() ? '*/*' : '.aegisvault,.json'}
               onChange={handleFileChange}
               disabled={isImporting}
               className="block w-full text-xs text-text-muted file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-surface-subtle file:text-text-primary hover:file:bg-border cursor-pointer"

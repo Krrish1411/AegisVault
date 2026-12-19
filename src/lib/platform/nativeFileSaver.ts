@@ -65,7 +65,8 @@ export async function saveRollingBackup(
     return { mode: 'android', path: res.folderPath };
   }
 
-  return saveVaultFile('Auto-Backups', filename, content, 'application/json');
+  // Web/PWA must never auto-download rolling backups
+  return { mode: 'web' };
 }
 
 export async function openBackupFolder(path?: string): Promise<void> {
