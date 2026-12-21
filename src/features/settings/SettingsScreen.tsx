@@ -58,6 +58,7 @@ import {
   type ReleaseUpdateInfo,
 } from '@/lib/updates/githubNoticeService';
 import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
+import { UpdateAvailableModal } from '@/features/updates/UpdateAvailableModal';
 import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
 import { ExportCsvModal } from '@/features/backup/ExportCsvModal';
 import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
@@ -131,7 +132,7 @@ export function SettingsScreen() {
   const [showCsvExportModal, setShowCsvExportModal] = React.useState(false);
   const [showTourModal, setShowTourModal] = React.useState(false);
   const [showNoticeModal, setShowNoticeModal] = React.useState(false);
-  const [noticeModalMode, setNoticeModalMode] = React.useState<'notice' | 'update'>('notice');
+  const [showUpdateModal, setShowUpdateModal] = React.useState(false);
   const [activeNotice, setActiveNotice] = React.useState<DeveloperNoticePayload | null>(() => getCachedDeveloperNotice());
   const [updateInfo, setUpdateInfo] = React.useState<ReleaseUpdateInfo | null>(null);
   const [isCheckingUpdates, setIsCheckingUpdates] = React.useState(false);
@@ -1528,10 +1529,8 @@ export function SettingsScreen() {
                     const notice = await fetchDeveloperNotice(true);
                     if (notice) {
                       setActiveNotice(notice);
-                      setNoticeModalMode('notice');
                       setShowNoticeModal(true);
                     } else if (activeNotice) {
-                      setNoticeModalMode('notice');
                       setShowNoticeModal(true);
                     } else {
                       addToast({
@@ -1557,8 +1556,7 @@ export function SettingsScreen() {
                       const update = await fetchLatestReleaseUpdate(true);
                       if (update) {
                         setUpdateInfo(update);
-                        setNoticeModalMode('update');
-                        setShowNoticeModal(true);
+                        setShowUpdateModal(true);
                       } else {
                         addToast({
                           title: 'Up to Date',
@@ -1955,15 +1953,25 @@ export function SettingsScreen() {
       {/* 3-Step Product Tour Modal */}
       <OnboardingTourModal open={showTourModal} onOpenChange={setShowTourModal} isDemoMode={isDemoMode} />
 
-      {/* Developer Notice / Update Modal */}
-      <DeveloperNoticeModal
-        open={showNoticeModal}
-        onOpenChange={setShowNoticeModal}
-        mode={noticeModalMode}
-        notice={activeNotice ?? undefined}
-        updateInfo={updateInfo}
-        onAcknowledge={() => {}}
-      />
+      {/* Developer Notice Modal */}
+      {activeNotice && (
+        <DeveloperNoticeModal
+          open={showNoticeModal}
+          onOpenChange={setShowNoticeModal}
+          notice={activeNotice}
+          onAcknowledge={() => {}}
+        />
+      )}
+
+      {/* Update Available Modal */}
+      {updateInfo && (
+        <UpdateAvailableModal
+          open={showUpdateModal}
+          onOpenChange={setShowUpdateModal}
+          updateInfo={updateInfo}
+          onDismiss={() => {}}
+        />
+      )}
 
       {/* Master Password Step-Up Verification for Clear / Destroy Vault */}
       <StepUpAuthModal

@@ -223,6 +223,44 @@ fn open_backup_folder(path: Option<String>) -> Result<(), String> {
         .map_err(|e| format!("Failed to open folder: {e}"))
 }
 
+/// Detects the host OS / Linux distro package family so the in-app Update Modal
+/// can show the exact 1-line terminal upgrade command (pacman / dnf / apt / appimage).
+#[tauri::command]
+fn get_host_platform_info() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        return "windows".to_string();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return "macos".to_string();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("APPIMAGE").is_some() {
+            return "linux-appimage".to_string();
+        }
+        if let Ok(content) = std::fs::read_to_string("/etc/os-release") {
+            let lower = content.to_lowercase();
+            let has_any = |keys: &[&str]| keys.iter().any(|k| lower.contains(k));
+            if has_any(&["arch", "cachyos", "manjaro", "endeavouros", "garuda", "artix"]) {
+                return "linux-arch".to_string();
+            }
+            if has_any(&["fedora", "rhel", "centos", "rocky", "almalinux", "opensuse", "suse"]) {
+                return "linux-fedora".to_string();
+            }
+            if has_any(&["debian", "ubuntu", "linuxmint", "pop", "elementary", "zorin", "kali"]) {
+                return "linux-debian".to_string();
+            }
+        }
+        return "linux-other".to_string();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        "other".to_string()
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -238,7 +276,8 @@ pub fn run() {
             generate_native_messaging_manifest,
             save_vault_file,
             save_rolling_backup,
-            open_backup_folder
+            open_backup_folder,
+            get_host_platform_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running AegisVault desktop application");

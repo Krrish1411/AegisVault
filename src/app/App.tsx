@@ -21,17 +21,18 @@ import {
   isTauriRuntime,
 } from '@/application/services/autoBackupQueue';
 import { DeveloperNoticeModal } from '@/features/updates/DeveloperNoticeModal';
+import { UpdateAvailableModal } from '@/features/updates/UpdateAvailableModal';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import {
-  NOTICE_SYNC_INTERVAL_MS,
   UPDATE_CHECK_INTERVAL_MS,
+  canShowNoticeToday,
   fetchDeveloperNotice,
   fetchLatestReleaseUpdate,
   getCachedDeveloperNotice,
-  isNoticeUnseen,
   isUpdateDismissed,
   isBackgroundGithubSyncEnabled,
   markNoticeSeen,
+  markNoticeShownToday,
   markUpdateDismissed,
   type DeveloperNoticePayload,
   type ReleaseUpdateInfo,
@@ -50,7 +51,7 @@ export function App() {
   const recordActivity = useSessionStore((state) => state.recordActivity);
   const caps = React.useMemo(() => getPlatformCapabilities(), []);
   const [noticeModalOpen, setNoticeModalOpen] = React.useState(false);
-  const [noticeMode, setNoticeMode] = React.useState<'notice' | 'update'>('notice');
+  const [updateModalOpen, setUpdateModalOpen] = React.useState(false);
   const [activeNotice, setActiveNotice] = React.useState<DeveloperNoticePayload>(() =>
     getCachedDeveloperNotice()
   );
@@ -213,7 +214,7 @@ export function App() {
     return () => clearInterval(interval);
   }, [status, autoLockMinutes]);
 
-  // 6-hour Developer Notice sync & 1-hour GitHub Release Update check (default-on while unlocked, toggleable in Settings)
+  // 6-hour GitHub Release Update check (strict priority) & once-per-day Developer Notice sync
   const isDemoMode = useSessionStore((s) => s.isDemoMode);
   const isRecoverySetupOpen = useUiStore((s) => s.isRecoverySetupOpen);
   React.useEffect(() => {
@@ -223,40 +224,33 @@ export function App() {
 
     let active = true;
 
-    const runChecks = async () => {
+    const runUpdateAndNoticeCheck = async () => {
+      // 1. Check Update FIRST (every 6h) — Update has strict priority
+      const rel = await fetchLatestReleaseUpdate(false);
+      if (active && rel && !isUpdateDismissed(rel.version)) {
+        setPendingUpdate(rel);
+        setUpdateModalOpen(true);
+        return;
+      }
+
+      // 2. Only if NO update is pending: check Developer Notice (every 6h),
+      //    and show at most ONCE per calendar day.
       const notice = await fetchDeveloperNotice(false);
       if (active && notice) {
         setActiveNotice(notice);
-        if (isNoticeUnseen(notice.id)) {
-          setNoticeMode('notice');
+        if (canShowNoticeToday(notice.id)) {
+          markNoticeShownToday();
           setNoticeModalOpen(true);
-          return;
         }
-      }
-
-      const rel = await fetchLatestReleaseUpdate(false);
-      if (active && rel && !isUpdateDismissed(rel.version)) {
-        setPendingUpdate(rel);
-        setNoticeMode('update');
-        setNoticeModalOpen(true);
       }
     };
 
-    void runChecks();
-    const noticeTimer = setInterval(() => void runChecks(), NOTICE_SYNC_INTERVAL_MS);
-    const updateTimer = setInterval(async () => {
-      const rel = await fetchLatestReleaseUpdate(false);
-      if (active && rel && !isUpdateDismissed(rel.version)) {
-        setPendingUpdate(rel);
-        setNoticeMode('update');
-        setNoticeModalOpen(true);
-      }
-    }, UPDATE_CHECK_INTERVAL_MS);
+    void runUpdateAndNoticeCheck();
+    const timer = setInterval(() => void runUpdateAndNoticeCheck(), UPDATE_CHECK_INTERVAL_MS);
 
     return () => {
       active = false;
-      clearInterval(noticeTimer);
-      clearInterval(updateTimer);
+      clearInterval(timer);
     };
   }, [status, isDemoMode, isRecoverySetupOpen]);
 
@@ -264,19 +258,19 @@ export function App() {
     <>
       <RouterProvider router={router} />
       {caps.supportsPwaInstall && <PwaUpdateBanner />}
+      {pendingUpdate && (
+        <UpdateAvailableModal
+          open={updateModalOpen}
+          onOpenChange={setUpdateModalOpen}
+          updateInfo={pendingUpdate}
+          onDismiss={() => markUpdateDismissed(pendingUpdate.version)}
+        />
+      )}
       <DeveloperNoticeModal
         open={noticeModalOpen}
         onOpenChange={setNoticeModalOpen}
-        mode={noticeMode}
         notice={activeNotice}
-        updateInfo={pendingUpdate}
-        onAcknowledge={() => {
-          if (noticeMode === 'update' && pendingUpdate) {
-            markUpdateDismissed(pendingUpdate.version);
-          } else {
-            markNoticeSeen(activeNotice.id);
-          }
-        }}
+        onAcknowledge={() => markNoticeSeen(activeNotice.id)}
       />
     </>
   );

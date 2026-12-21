@@ -3,9 +3,12 @@ import {
   CURRENT_APP_VERSION,
   NOTICE_SYNC_INTERVAL_MS,
   UPDATE_CHECK_INTERVAL_MS,
+  buildLinuxUpdateCommand,
+  canShowNoticeToday,
   isNewerVersion,
   isNoticeUnseen,
   markNoticeSeen,
+  markNoticeShownToday,
   shouldCheckNotice,
   shouldCheckUpdate,
   isBackgroundGithubSyncEnabled,
@@ -18,7 +21,7 @@ describe('githubNoticeService', () => {
   });
 
   it('compares semantic versions accurately', () => {
-    expect(isNewerVersion('v1.0.7', CURRENT_APP_VERSION)).toBe(true);
+    expect(isNewerVersion('v1.0.9', CURRENT_APP_VERSION)).toBe(true);
     expect(isNewerVersion('1.1.0', '1.0.9')).toBe(true);
     expect(isNewerVersion('v1.0.0', '1.0.0')).toBe(false);
     expect(isNewerVersion('0.9.9', '1.0.0')).toBe(false);
@@ -31,7 +34,9 @@ describe('githubNoticeService', () => {
     expect(isNoticeUnseen('notice-v3')).toBe(true);
   });
 
-  it('enforces 6h notice sync and 1h update check intervals', () => {
+  it('enforces 6h notice sync and 6h update check intervals', () => {
+    expect(NOTICE_SYNC_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
+    expect(UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
     const now = 1_700_000_000_000;
     expect(shouldCheckNotice(now)).toBe(true);
     expect(shouldCheckUpdate(now)).toBe(true);
@@ -44,6 +49,27 @@ describe('githubNoticeService', () => {
 
     expect(shouldCheckUpdate(now + UPDATE_CHECK_INTERVAL_MS - 1000)).toBe(false);
     expect(shouldCheckUpdate(now + UPDATE_CHECK_INTERVAL_MS)).toBe(true);
+  });
+
+  it('shows developer notice at most once per calendar day when unseen', () => {
+    const day1 = new Date(2026, 11, 19, 10, 0, 0);
+    const day2 = new Date(2026, 11, 20, 9, 0, 0);
+    expect(canShowNoticeToday('notice-daily', day1)).toBe(true);
+    markNoticeShownToday(day1);
+    expect(canShowNoticeToday('notice-daily', day1)).toBe(false);
+    expect(canShowNoticeToday('notice-daily', day2)).toBe(true);
+  });
+
+  it('builds 1-line direct Linux update commands for Arch, Debian, and Fedora', () => {
+    expect(buildLinuxUpdateCommand('1.0.8', 'arch')).toBe(
+      'sudo pacman -U https://github.com/krrish1411/AegisVault/releases/download/v1.0.8/AegisVault_v1.0.8_Arch_Linux_x86_64.pkg.tar.zst'
+    );
+    expect(buildLinuxUpdateCommand('1.0.8', 'fedora')).toBe(
+      'sudo dnf install https://github.com/krrish1411/AegisVault/releases/download/v1.0.8/AegisVault_v1.0.8_Linux_x86_64.rpm'
+    );
+    expect(buildLinuxUpdateCommand('1.0.8', 'debian')).toBe(
+      'curl -fLo /tmp/aegisvault.deb https://github.com/krrish1411/AegisVault/releases/download/v1.0.8/AegisVault_v1.0.8_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb'
+    );
   });
 
   it('defaults background GitHub sync to on (true) and allows opting out', () => {

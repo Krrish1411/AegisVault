@@ -1,7 +1,8 @@
-export const CURRENT_APP_VERSION = '1.0.6';
+import pkg from '../../../package.json';
+export const CURRENT_APP_VERSION: string = pkg.version;
 
 export const NOTICE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
-export const UPDATE_CHECK_INTERVAL_MS = 1 * 60 * 60 * 1000; // 1 hour
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 const DEV_NOTICE_URL =
   'https://raw.githubusercontent.com/Krrish1411/AegisVault/main/public/dev-notice.json';
@@ -10,6 +11,7 @@ const LATEST_RELEASE_URL =
 
 const KEYS = {
   noticeSeenId: 'aegis_notice_seen_id',
+  noticeLastShownDate: 'aegis_notice_last_shown_date',
   noticeLastChecked: 'aegis_notice_last_checked_at',
   noticeCachedJson: 'aegis_notice_cached_json',
   updateLastChecked: 'aegis_update_last_checked_at',
@@ -214,4 +216,99 @@ export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUp
   } catch {
     return null;
   }
+}
+
+export function getLocalDateStamp(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns true if the developer notice has NOT been shown yet today
+ * AND the notice ID has not been permanently acknowledged.
+ */
+export function canShowNoticeToday(noticeId: string, now = new Date()): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  if (!isNoticeUnseen(noticeId)) return false;
+  const lastShownDate = localStorage.getItem(KEYS.noticeLastShownDate);
+  return lastShownDate !== getLocalDateStamp(now);
+}
+
+export function markNoticeShownToday(now = new Date()): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(KEYS.noticeLastShownDate, getLocalDateStamp(now));
+  } catch {
+    // ignore
+  }
+}
+
+export type LinuxDistroFamily = 'arch' | 'debian' | 'fedora' | 'appimage';
+export type DetectedHostPlatform =
+  | 'linux-arch'
+  | 'linux-debian'
+  | 'linux-fedora'
+  | 'linux-appimage'
+  | 'linux-other'
+  | 'windows'
+  | 'macos'
+  | 'android'
+  | 'web';
+
+export async function detectHostPlatform(): Promise<DetectedHostPlatform> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const host = await invoke<string>('get_host_platform_info');
+      if (
+        host === 'linux-arch' ||
+        host === 'linux-debian' ||
+        host === 'linux-fedora' ||
+        host === 'linux-appimage' ||
+        host === 'linux-other' ||
+        host === 'windows' ||
+        host === 'macos'
+      ) {
+        return host;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  try {
+    const { Capacitor } = await import('@capacitor/core');
+    if (Capacitor.isNativePlatform()) return 'android';
+  } catch {
+    // ignore
+  }
+  return 'web';
+}
+
+export function buildLinuxUpdateCommand(version: string, distro: LinuxDistroFamily): string {
+  const tag = version.startsWith('v') ? version : `v${version}`;
+  const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
+  switch (distro) {
+    case 'arch':
+      return `sudo pacman -U ${base}/AegisVault_${tag}_Arch_Linux_x86_64.pkg.tar.zst`;
+    case 'fedora':
+      return `sudo dnf install ${base}/AegisVault_${tag}_Linux_x86_64.rpm`;
+    case 'debian':
+      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${tag}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb`;
+    case 'appimage':
+      return `${base}/AegisVault_${tag}_Linux_amd64_FALLBACK_ONLY.AppImage`;
+  }
+}
+
+export function buildDirectAssetUrl(version: string, platform: DetectedHostPlatform): string {
+  const tag = version.startsWith('v') ? version : `v${version}`;
+  const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
+  if (platform === 'android') return `${base}/AegisVault_${tag}_Android.apk`;
+  if (platform === 'windows') return `${base}/AegisVault_${tag}_Windows_x64-setup.exe`;
+  if (platform === 'macos') return `${base}/AegisVault_${tag}_macOS_AppleSilicon.dmg`;
+  if (platform === 'linux-appimage' || platform === 'linux-other') {
+    return `${base}/AegisVault_${tag}_Linux_amd64_FALLBACK_ONLY.AppImage`;
+  }
+  return `https://github.com/krrish1411/AegisVault/releases/tag/${tag}`;
 }
