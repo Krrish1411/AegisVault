@@ -60,3 +60,7 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Graphify local cache & interactive HTML (commit graph.json & GRAPH_REPORT.md only)
+graphify-out/cache/
+graphify-out/graph.html

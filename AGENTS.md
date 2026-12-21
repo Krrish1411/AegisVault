@@ -1,6 +1,6 @@
 # Automatic Self-Updating Memory System
 
-- BEFORE ANY TASK: Always read `@memory/PROJECT_MAP.md`, `@memory/DO_NOT_BREAK.md`, and `@memory/STATE.md` first (and `@memory/DECISIONS.md` if relevant).
+- BEFORE ANY TASK: Always read `@graphify-out/GRAPH_REPORT.md`, `@memory/PROJECT_MAP.md`, `@memory/DO_NOT_BREAK.md`, and `@memory/STATE.md` first (and `@memory/DECISIONS.md` if relevant).
 - BEFORE EDITING CODE: Briefly list (3-5 bullets) which files you will edit, what changes you will make, and confirm nothing in `memory/DO_NOT_BREAK.md` will break.
 - AFTER EVERY CODE UPDATE (AUTOMATICALLY, WITHOUT BEING ASKED):
   1. Update `memory/STATE.md` (remove outdated items, update Done, Issues, and Next Steps).
@@ -14,7 +14,13 @@
 - Work **one phase or one tightly scoped task at a time** — never refactor unrelated files.
 - Prefer surgical diffs over full-file rewrites. Keep `memory/*.md` dense and compact (no prose logs).
 - After edits, run `npm run typecheck && npm run lint && npm test` (and `npm run build` for bundle/routing changes).
-- **8 GB RAM Linux PC rule**: NEVER run local Gradle/Android APK builds (`./gradlew`, `npx cap run android`). Android builds run ONLY via GitHub Actions (`.github/workflows/android-build.yml`).
+- **8 GB RAM Linux PC rule**: NEVER run local Rust/Tauri builds (`cargo build`, `tauri build`) or Gradle/Android APK builds (`./gradlew`, `npx cap run android`). Native builds run ONLY via GitHub Actions.
+
+## Graph-First Code Navigation (Graphify — Low-Token Discipline)
+
+- **Query the graph before grepping raw files:** Whenever locating symbols, tracing cross-platform flows (React UI ↔ `AppVaultService` ↔ Tauri Rust IPC ↔ Android Capacitor plugins ↔ Browser Extension), or checking blast radius before an edit, run Graphify CLI queries first (`graphify query "<topic>"`, `graphify explain "<symbol>"`, `graphify path "<from>" "<to>"`) instead of scanning multiple raw files.
+- **Read only targeted line ranges:** Once `GRAPH_REPORT.md` or `graphify query` identifies the exact file and symbol, read only the relevant slice rather than entire 1,000-line screens.
+- **Keep the graph synced after structural edits:** Whenever you add/delete/rename source files, Tauri Rust commands, Capacitor plugins, or major exports, refresh the local graph (AST-only, zero LLM cost) and include the updated `graphify-out/GRAPH_REPORT.md` and `graphify-out/graph.json` in your commit. Never commit `graphify-out/cache/` or `graphify-out/graph.html`.
 
 ## Core Security & UI Rules
 

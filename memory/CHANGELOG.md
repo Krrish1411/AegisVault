@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [chore/graphify] — 2026-12-21
+- **Graphify Local AST Code Graph**: Added `.graphifyignore`, ignored `graphify-out/cache/` & `graphify-out/graph.html` in `.gitignore`, and generated `graphify-out/GRAPH_REPORT.md` + `graphify-out/graph.json` (2,317 nodes, 6,280 edges, 123 communities; AST-only, zero LLM cost).
+- **Graph-First Low-Token Rules (`AGENTS.md`)**: Configured Graph-First navigation (`graphify query` / `explain` / `path`) and updated the 8 GB RAM host rule to cover both Rust/Tauri and Gradle/Android builds.
+
 ## [1.0.8] — 2026-12-19
 - **7-Day Rolling Encrypted Auto-Backup Rewrite (`autoBackupQueue.ts`)**: Staged the real encrypted `EncryptedVaultContainer` JSON on `createVault()`, `unlockVault()`, `unlockWithBiometric()`, `importVault()`, and `persistDomain()` (debounced 2.5s flush), wired Tauri `onCloseRequested` (2s safety timeout) + `visibilitychange`/`pagehide` flush in `App.tsx`, fixed Capacitor 8 `registerPlugin` invocation, added Android `MediaStore` `IS_PENDING` atomic writes, and added `"Backup Now"` + `"Last Auto-Backup"` status in Settings.
 - **2FA Circular Countdown SVG Track Fix (`LiveTotpBadge.tsx`)**: Fixed black fallback track on WebKitGTK/Chromium by replacing invalid `text-border/60` and `bg-border/40` opacity modifiers with explicit `var(--color-line)` opacity styling.

@@ -2,7 +2,7 @@
 
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.0.0` release-ready).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 62/62 files passing | `build` passes (`index` entry **278.71 kB**, `dist/sw.js` 2.1 KB) | `extension` Chrome MV3 & Firefox MV2 builds (`1.41 MB` each).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 63/63 files | `build` passes | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
 - **Pre-Release Polish, Demo Vault, Bank Hub & Developer Notice Completed**:
   - **Offline Purity & Passwordless Demo Vault**: Removed Online Breach Check UI (`api.pwnedpasswords.com`) from `SecurityCenterScreen`; added RAM-only passwordless `Explore Demo Vault (No Password)` on `WelcomeScreen` (`AppVaultService.enterDemoVault()`); removed `Load 150 Demo Records` from user-created vault Settings.
   - **Visible Optional Fields, Dashboard `+ Add Item` & Bank Hub**: Promoted 2FA TOTP, Expiry/CVV, and IFSC to main forms of `AddEditPasswordModal`/`AddEditItemModal`; upgraded Dashboard `+ Add Login` to comprehensive `+ Add Item` (excluding `secure_note`); added Bank Account Hub quick-add sub-record buttons (`+ NetBanking`, `+ Card`, `+ UPI`, `+ ATM PIN`) and upgraded `BankingScreen`, `CardsScreen`, and `IdentityScreen` to two-pane Obsidian Master-Detail (`ObsidianItemInspector`).
