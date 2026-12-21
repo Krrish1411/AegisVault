@@ -217,10 +217,10 @@ public class AegisSqlitePlugin extends Plugin {
 
                 ContentValues cv = new ContentValues();
                 cv.put(AegisSqliteHelper.COL_AUTO_ID, obj.optString("id"));
-                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, AegisSqliteHelper.normalizeHost(obj.optString("domain")));
-                cv.put(AegisSqliteHelper.COL_AUTO_PACKAGE, obj.optString("packageId"));
-                cv.put(AegisSqliteHelper.COL_AUTO_TITLE, obj.optString("title"));
-                cv.put(AegisSqliteHelper.COL_AUTO_USERNAME, obj.optString("username"));
+                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, AegisSqliteHelper.normalizeHost(obj.isNull("domain") ? "" : obj.optString("domain", "")));
+                cv.put(AegisSqliteHelper.COL_AUTO_PACKAGE, obj.isNull("packageId") ? "" : obj.optString("packageId", ""));
+                cv.put(AegisSqliteHelper.COL_AUTO_TITLE, obj.isNull("title") ? "" : obj.optString("title", ""));
+                cv.put(AegisSqliteHelper.COL_AUTO_USERNAME, obj.isNull("username") ? "" : obj.optString("username", ""));
                 cv.put(AegisSqliteHelper.COL_AUTO_ENCRYPTED_SECRET, encryptedSecret);
                 cv.put(AegisSqliteHelper.COL_AUTO_UPDATED_AT, obj.optLong("updatedAt", System.currentTimeMillis()));
                 valuesList.add(cv);

@@ -329,7 +329,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         }
 
         // Only return metadata columns for the locked FillResponse; secret stays encrypted until auth
-        return db.query(
+        Cursor strictCursor = db.query(
                 TABLE_AUTOFILL,
                 new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
                 where.toString(),
@@ -337,6 +337,68 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
                 null,
                 null,
                 null
+        );
+        if (strictCursor != null && strictCursor.getCount() > 0) {
+            return strictCursor;
+        }
+        if (hasPkg && candidateHosts.isEmpty()) {
+            String[] parts = packageId.trim().toLowerCase(java.util.Locale.ROOT).split("\\.");
+            java.util.Set<String> ignored = new java.util.HashSet<>(java.util.Arrays.asList(
+                    "com", "org", "net", "io", "co", "in", "us", "uk", "app", "android",
+                    "mobile", "client", "lite", "pro", "free", "beta", "dev", "mshop", "frontpage"
+            ));
+            List<String> tokens = new ArrayList<>();
+            for (String p : parts) {
+                if (p.length() >= 3 && !ignored.contains(p)) {
+                    tokens.add(p);
+                }
+            }
+            if (!tokens.isEmpty()) {
+                if (strictCursor != null) strictCursor.close();
+                StringBuilder fbWhere = new StringBuilder();
+                List<String> fbArgs = new ArrayList<>();
+                for (int i = 0; i < tokens.size(); i++) {
+                    if (i > 0) fbWhere.append(" OR ");
+                    String t = tokens.get(i);
+                    fbWhere.append("LOWER(").append(COL_AUTO_DOMAIN).append(") LIKE ? OR LOWER(").append(COL_AUTO_TITLE).append(") LIKE ?");
+                    fbArgs.add(t + ".%");
+                    fbArgs.add("%" + t + "%");
+                }
+                return db.query(
+                        TABLE_AUTOFILL,
+                        new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
+                        fbWhere.toString(),
+                        fbArgs.toArray(new String[0]),
+                        null,
+                        null,
+                        null,
+                        "5"
+                );
+            }
+        }
+        return strictCursor;
+    }
+
+    public int getAutofillIndexCount() {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_AUTOFILL, null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getInt(0);
+            }
+        }
+        return 0;
+    }
+
+    public Cursor queryAllAutofillMetadata() {
+        SQLiteDatabase db = getReadableDatabase();
+        return db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
+                null,
+                null,
+                null,
+                null,
+                COL_AUTO_TITLE + " COLLATE NOCASE ASC"
         );
     }
 

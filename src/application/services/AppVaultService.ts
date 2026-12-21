@@ -758,6 +758,15 @@ export class AppVaultService implements VaultService {
     inMemorySearchIndex.buildIndex(nextDomain);
     useUiStore.getState().incrementVaultRevision();
     this.notify();
+    if (!this.demoMode) {
+      void this.syncNativeAutofillIndex(nextDomain);
+    }
+  }
+
+  async resyncNativeAutofill(): Promise<number> {
+    if (this.demoMode || !this.inMemoryDomain) return 0;
+    await this.syncNativeAutofillIndex(this.inMemoryDomain);
+    return this.inMemoryDomain.items.length;
   }
 
   private autoBackupTimer: ReturnType<typeof setTimeout> | null = null;

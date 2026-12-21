@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.9] — 2026-12-21
+- **Android 12–16 Autofill & Browser Compatibility**: Added `<compatibility-package>` entries for Chrome/Brave/Edge/Firefox/Samsung/Opera/Vivaldi/Kiwi/DuckDuckGo, switched Autofill Auth `PendingIntent` to `FLAG_MUTABLE` on API 31+, parsed `ViewNode.getHtmlInfo()` & W3C hints while skipping `AUTOFILL_TYPE_NONE` labels, and fixed Gboard inline chip spec capping.
+- **Biometric-Gated Vault Picker & Smart Native-App Matching**: Added `"Choose from AegisVault"` searchable picker dataset (`AutofillAuthActivity`), brand-token fallback matching + `getAutofillIndexCount()` / `queryAllAutofillMetadata()` in `AegisSqliteHelper`, and removed premature `captured_credentials` spam from `onFillRequest()`.
+- **Biometric Leak, SQLite Null Guard & Live Sync**: Cleared `activePrompt`/`pendingBiometricCall` in all 3 `AegisBiometricPlugin` callbacks, exposed `syncedCount`, added null-safe `isNull(...)` guards in `AegisSqlitePlugin`, and wired live `syncNativeAutofillIndex()` inside `AppVaultService.persistDomain()`.
+
 ## [chore/graphify] — 2026-12-21
 - **Graphify Local AST Code Graph**: Added `.graphifyignore`, ignored `graphify-out/cache/` & `graphify-out/graph.html` in `.gitignore`, and generated `graphify-out/GRAPH_REPORT.md` + `graphify-out/graph.json` (2,317 nodes, 6,280 edges, 123 communities; AST-only, zero LLM cost).
 - **Graph-First Low-Token Rules (`AGENTS.md`)**: Configured Graph-First navigation (`graphify query` / `explain` / `path`) and updated the 8 GB RAM host rule to cover both Rust/Tauri and Gradle/Android builds.

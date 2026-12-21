@@ -158,6 +158,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                                 super.onAuthenticationSucceeded(result);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 try {
                                     Cipher authCipher = result.getCryptoObject() != null
                                             ? result.getCryptoObject().getCipher()
@@ -184,6 +186,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                                 super.onAuthenticationError(errorCode, errString);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 JSObject err = new JSObject();
                                 err.put("success", false);
                                 err.put("error", errString.toString());
@@ -238,6 +242,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                                 super.onAuthenticationSucceeded(result);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 byte[] rawSecret = null;
                                 try {
                                     Cipher authCipher = result.getCryptoObject() != null
@@ -277,6 +283,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                                 super.onAuthenticationError(errorCode, errString);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 JSObject ret = new JSObject();
                                 ret.put("success", false);
                                 ret.put("error", errString.toString());
@@ -353,6 +361,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                                 super.onAuthenticationSucceeded(result);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 byte[] decrypted = null;
                                 try {
                                     Cipher authCipher = result.getCryptoObject() != null
@@ -384,6 +394,8 @@ public class AegisBiometricPlugin extends Plugin {
                             @Override
                             public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                                 super.onAuthenticationError(errorCode, errString);
+                                activePrompt = null;
+                                pendingBiometricCall = null;
                                 JSObject ret = new JSObject();
                                 ret.put("success", false);
                                 ret.put("error", errString.toString());
@@ -431,6 +443,11 @@ public class AegisBiometricPlugin extends Plugin {
         } else {
             ret.put("supported", false);
             ret.put("enabled", false);
+        }
+        try {
+            ret.put("syncedCount", io.aegisvault.app.storage.AegisSqliteHelper.getInstance(getContext()).getAutofillIndexCount());
+        } catch (Exception e) {
+            ret.put("syncedCount", 0);
         }
         call.resolve(ret);
     }

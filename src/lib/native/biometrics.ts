@@ -23,6 +23,7 @@ export interface BiometricUnwrapResult {
 export interface AutofillStatusResult {
   supported: boolean;
   enabled: boolean;
+  syncedCount?: number;
 }
 
 export interface AegisBiometricPluginInterface {

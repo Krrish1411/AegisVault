@@ -61,15 +61,27 @@ public class AegisAutofillService extends AutofillService {
             "com.android.chrome",
             "com.chrome.beta",
             "com.chrome.dev",
+            "com.chrome.canary",
             "com.brave.browser",
             "org.mozilla.firefox",
             "org.mozilla.fenix",
             "com.microsoft.emmx",
             "com.opera.browser",
+            "com.opera.mini.native",
             "com.vivaldi.browser",
             "com.sec.android.app.sbrowser",
-            "com.duckduckgo.mobile.android"
+            "com.duckduckgo.mobile.android",
+            "com.kiwibrowser.browser",
+            "com.android.browser"
     ));
+
+    private int getAutofillAuthPendingIntentFlags() {
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        return flags;
+    }
 
     private static class FieldNode {
         AutofillId autofillId;
@@ -188,10 +200,13 @@ public class AegisAutofillService extends AutofillService {
 
         InlineSuggestionsRequest inlineRequest = null;
         List<InlinePresentationSpec> inlineSpecs = null;
+        int maxInlineCount = 0;
+        int inlineDatasetCount = 0;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             inlineRequest = request.getInlineSuggestionsRequest();
             if (inlineRequest != null) {
                 inlineSpecs = inlineRequest.getInlinePresentationSpecs();
+                maxInlineCount = inlineRequest.getMaxSuggestionCount();
             }
         }
 
@@ -230,20 +245,18 @@ public class AegisAutofillService extends AutofillService {
                                 this,
                                 reqCode,
                                 authIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                                getAutofillAuthPendingIntentFlags()
                         );
 
                         InlinePresentation inlinePresentation = null;
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                                 && inlineSpecs != null
-                                && datasetCount < inlineSpecs.size()) {
+                                && !inlineSpecs.isEmpty()
+                                && inlineDatasetCount < maxInlineCount) {
                             String sub = (username != null && !username.isEmpty()) ? username : "AegisVault";
-                            inlinePresentation = buildInlinePresentation(
-                                    pi,
-                                    inlineSpecs.get(datasetCount),
-                                    title,
-                                    sub
-                            );
+                            InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
+                            inlinePresentation = buildInlinePresentation(pi, spec, title, sub);
+                            if (inlinePresentation != null) inlineDatasetCount++;
                         }
 
                         Dataset.Builder datasetBuilder = new Dataset.Builder();
@@ -278,13 +291,70 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        // 3. Offer inline Password Generator for new password creation (save-before-fill)
+        // 2b. Biometric-gated "Choose from AegisVault" searchable picker fallback
+        if ((usernameId != null || passwordId != null) && db.getAutofillIndexCount() > 0) {
+            try {
+                RemoteViews pickerViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
+                pickerViews.setTextViewText(R.id.autofill_title, "Choose from AegisVault");
+                pickerViews.setTextViewText(R.id.autofill_subtitle, "Tap to search your vault");
+
+                Intent pickerIntent = new Intent(this, AutofillAuthActivity.class);
+                pickerIntent.putExtra(AutofillAuthActivity.EXTRA_PICKER_MODE, true);
+                pickerIntent.putExtra(
+                        AutofillAuthActivity.EXTRA_SEARCH_HINT,
+                        !searchDomain.isEmpty() ? searchDomain : (parseResult.packageName != null ? parseResult.packageName : "")
+                );
+                if (usernameId != null) {
+                    pickerIntent.putExtra(AutofillAuthActivity.EXTRA_USERNAME_ID, usernameId);
+                }
+                if (passwordId != null) {
+                    pickerIntent.putExtra(AutofillAuthActivity.EXTRA_PASSWORD_ID, passwordId);
+                }
+
+                PendingIntent pickerPi = PendingIntent.getActivity(
+                        this,
+                        88888,
+                        pickerIntent,
+                        getAutofillAuthPendingIntentFlags()
+                );
+
+                InlinePresentation pickerInline = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        && inlineSpecs != null
+                        && !inlineSpecs.isEmpty()
+                        && inlineDatasetCount < maxInlineCount) {
+                    InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
+                    pickerInline = buildInlinePresentation(pickerPi, spec, "Choose from AegisVault", "Search vault");
+                    if (pickerInline != null) inlineDatasetCount++;
+                }
+
+                Dataset.Builder pickerBuilder = new Dataset.Builder();
+                pickerBuilder.setAuthentication(pickerPi.getIntentSender());
+                if (usernameId != null) {
+                    if (pickerInline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        pickerBuilder.setValue(usernameId, null, pickerViews, pickerInline);
+                    } else {
+                        pickerBuilder.setValue(usernameId, null, pickerViews);
+                    }
+                }
+                if (passwordId != null) {
+                    if (pickerInline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        pickerBuilder.setValue(passwordId, null, pickerViews, pickerInline);
+                    } else {
+                        pickerBuilder.setValue(passwordId, null, pickerViews);
+                    }
+                }
+                responseBuilder.addDataset(pickerBuilder.build());
+                datasetCount++;
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to attach picker dataset");
+            }
+        }
+
+        // 3. Offer inline Password Generator for new password creation (never spam captured_credentials here)
         if (passwordId != null) {
             try {
                 String generatedPassword = generateSecurePassword(20);
-                String savePkg = parseResult.packageName != null ? parseResult.packageName : "";
-                String saveTitle = !searchDomain.isEmpty() ? searchDomain : savePkg;
-                db.saveCapturedCredential(saveDomainOrEmpty(searchDomain), savePkg, saveTitle, "", generatedPassword);
 
                 RemoteViews genViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                 genViews.setTextViewText(R.id.autofill_title, "Generate Strong Password");
@@ -293,19 +363,17 @@ public class AegisAutofillService extends AutofillService {
                 InlinePresentation genInline = null;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                         && inlineSpecs != null
-                        && datasetCount < inlineSpecs.size()) {
+                        && !inlineSpecs.isEmpty()
+                        && inlineDatasetCount < maxInlineCount) {
                     PendingIntent appPi = PendingIntent.getActivity(
                             this,
                             99999,
                             new Intent(this, MainActivity.class),
-                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                            getAutofillAuthPendingIntentFlags()
                     );
-                    genInline = buildInlinePresentation(
-                            appPi,
-                            inlineSpecs.get(datasetCount),
-                            "Generate Password",
-                            "AegisVault 20 chars"
-                    );
+                    InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
+                    genInline = buildInlinePresentation(appPi, spec, "Generate Password", "AegisVault 20 chars");
+                    if (genInline != null) inlineDatasetCount++;
                 }
 
                 Dataset.Builder genDatasetBuilder = new Dataset.Builder();
@@ -407,7 +475,7 @@ public class AegisAutofillService extends AutofillService {
         }
 
         AutofillId id = node.getAutofillId();
-        if (id != null) {
+        if (id != null && node.getAutofillType() != View.AUTOFILL_TYPE_NONE) {
             String[] hints = node.getAutofillHints();
             int inputType = node.getInputType();
             String idEntry = node.getIdEntry();
@@ -419,11 +487,50 @@ public class AegisAutofillService extends AutofillService {
 
             if (hints != null) {
                 for (String hint : hints) {
-                    if (View.AUTOFILL_HINT_PASSWORD.equalsIgnoreCase(hint)) {
+                    if (hint == null) continue;
+                    String h = hint.toLowerCase(java.util.Locale.ROOT);
+                    if (View.AUTOFILL_HINT_PASSWORD.equalsIgnoreCase(hint)
+                            || h.equals("password")
+                            || h.equals("current-password")
+                            || h.equals("new-password")) {
                         isPassword = true;
                     } else if (View.AUTOFILL_HINT_USERNAME.equalsIgnoreCase(hint)
-                            || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(hint)) {
+                            || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(hint)
+                            || h.equals("username")
+                            || h.equals("email")
+                            || h.equals("emailaddress")
+                            || h.equals("email-address")) {
                         isUsername = true;
+                    }
+                }
+            }
+
+            android.view.ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+            if (htmlInfo != null && "input".equalsIgnoreCase(htmlInfo.getTag())) {
+                List<android.util.Pair<String, String>> attrs = htmlInfo.getAttributes();
+                if (attrs != null) {
+                    String htmlType = "";
+                    String htmlAuto = "";
+                    String htmlName = "";
+                    for (android.util.Pair<String, String> pair : attrs) {
+                        if (pair.first == null || pair.second == null) continue;
+                        String k = pair.first.toLowerCase(java.util.Locale.ROOT);
+                        String v = pair.second.toLowerCase(java.util.Locale.ROOT);
+                        if ("type".equals(k)) htmlType = v;
+                        else if ("autocomplete".equals(k)) htmlAuto = v;
+                        else if ("name".equals(k) || "id".equals(k) || "placeholder".equals(k)) htmlName += " " + v;
+                    }
+                    if ("hidden".equals(htmlType) || "submit".equals(htmlType) || "button".equals(htmlType)
+                            || "checkbox".equals(htmlType) || "radio".equals(htmlType) || "search".equals(htmlType)) {
+                        isPassword = false;
+                        isUsername = false;
+                    } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
+                        isPassword = true;
+                    } else if ("email".equals(htmlType) || htmlAuto.contains("username") || htmlAuto.contains("email")) {
+                        isUsername = true;
+                    } else if ("text".equals(htmlType) || htmlType.isEmpty()) {
+                        if (htmlName.contains("pass") || htmlName.contains("pwd")) isPassword = true;
+                        else if (htmlName.contains("user") || htmlName.contains("email") || htmlName.contains("login") || htmlName.contains("phone")) isUsername = true;
                     }
                 }
             }
