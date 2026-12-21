@@ -145,14 +145,33 @@ export function SettingsScreen() {
   const [biometricSupported, setBiometricSupported] = React.useState(false);
   const [autofillEnabled, setAutofillEnabled] = React.useState(false);
   const [autofillSupported, setAutofillSupported] = React.useState(false);
+  const [autofillSyncedCount, setAutofillSyncedCount] = React.useState(0);
+  const [isResyncingAutofill, setIsResyncingAutofill] = React.useState(false);
 
-  React.useEffect(() => {
-    appVaultService.isBiometricSupported().then(setBiometricSupported);
+  const refreshAutofillStatus = React.useCallback(() => {
     aegisBiometricClient.checkAutofillStatus().then((res) => {
       setAutofillSupported(res.supported);
       setAutofillEnabled(res.enabled);
+      setAutofillSyncedCount(res.syncedCount ?? 0);
     });
   }, []);
+
+  React.useEffect(() => {
+    appVaultService.isBiometricSupported().then(setBiometricSupported);
+    refreshAutofillStatus();
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        refreshAutofillStatus();
+      }
+    };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    return () => {
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
+  }, [refreshAutofillStatus]);
 
   const handleToggleBiometric = async () => {
     if (hasBiometric) {
@@ -469,12 +488,38 @@ export function SettingsScreen() {
                     <p className="text-xs text-text-secondary">
                       {autofillEnabled
                         ? 'AegisVault is your primary system autofill provider. Credentials fill in <5ms across apps and browsers.'
-                        : 'Autofill logins across Chrome, Edge, Firefox, and native Android apps directly from local SQLite database'}
+                        : 'Autofill logins across Chromium-based browsers, Firefox, and native Android apps directly from local SQLite database'}
+                    </p>
+                    <p className="text-[11px] font-mono text-text-secondary tabular-nums">
+                      {autofillSyncedCount} logins indexed for Android Autofill
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    isLoading={isResyncingAutofill}
+                    onClick={async () => {
+                      setIsResyncingAutofill(true);
+                      try {
+                        await appVaultService.resyncNativeAutofill();
+                        const status = await aegisBiometricClient.checkAutofillStatus();
+                        setAutofillSyncedCount(status.syncedCount ?? 0);
+                        addToast({
+                          title: 'Autofill Index Re-synced',
+                          description: `${status.syncedCount ?? 0} logins indexed for Android Autofill.`,
+                          variant: 'success',
+                        });
+                      } finally {
+                        setIsResyncingAutofill(false);
+                      }
+                    }}
+                    className="text-xs shrink-0"
+                  >
+                    <span>Re-sync Now</span>
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"

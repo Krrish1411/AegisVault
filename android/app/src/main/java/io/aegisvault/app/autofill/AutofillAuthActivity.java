@@ -255,13 +255,12 @@ public class AutofillAuthActivity extends FragmentActivity {
         try {
             if (authedCipher != null) {
                 dataKey = AegisKeystoreCrypto.unwrapAutofillDataKey(this, authedCipher);
+                secret = AegisKeystoreCrypto.decryptAutofillSecretWithDataKey(rec.encryptedSecret, dataKey);
             } else if (rec.encryptedSecret != null && rec.encryptedSecret.startsWith("enc_v2:")) {
                 Toast.makeText(this, "Unlock AegisVault with Biometrics to re-sync autofill credentials.", Toast.LENGTH_LONG).show();
                 setResult(Activity.RESULT_CANCELED);
                 finish();
                 return;
-            }
-                secret = AegisKeystoreCrypto.decryptAutofillSecretWithDataKey(rec.encryptedSecret, dataKey);
             } else {
                 secret = AegisKeystoreCrypto.decryptAutofillSecret(rec.encryptedSecret);
             }
