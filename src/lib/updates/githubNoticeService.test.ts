@@ -21,7 +21,9 @@ describe('githubNoticeService', () => {
   });
 
   it('compares semantic versions accurately', () => {
-    expect(isNewerVersion('v1.0.9', CURRENT_APP_VERSION)).toBe(true);
+    expect(isNewerVersion('v99.0.0', CURRENT_APP_VERSION)).toBe(true);
+    expect(isNewerVersion(CURRENT_APP_VERSION, CURRENT_APP_VERSION)).toBe(false);
+    expect(isNewerVersion('v1.0.9', '1.0.8')).toBe(true);
     expect(isNewerVersion('1.1.0', '1.0.9')).toBe(true);
     expect(isNewerVersion('v1.0.0', '1.0.0')).toBe(false);
     expect(isNewerVersion('0.9.9', '1.0.0')).toBe(false);
