@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.10] — 2026-12-23
+- **Fixed 404 In-App Updater URLs (`githubNoticeService.ts`)**: Separated `tag` (`v1.0.10`) from filename `ver` (`1.0.10`) so Linux 1-line commands and direct download buttons match GitHub Release asset filenames.
+- **RGB CSS-Variable Opacity Tokens (`tokens.css`, `tailwind.config.ts`)**: Added `--color-*-rgb` triplets for `:root` and `.dark` and switched Tailwind theme colors to `rgb(var(--color-*-rgb) / <alpha-value>)`, fixing 160+ `/opacity` modifiers globally.
+- **Latin-Only Offline Fonts & Split Chunks (`fonts.css`, `vite.config.ts`)**: Bundled only Latin `.woff2` variable fonts (~73 KB saved) and split `vault-screens` into `chunk-settings`, `chunk-items`, and `chunk-security-ops` to clear Rollup 600 KB chunk warnings.
+
 ## [1.0.9] — 2026-12-21
 - **Android 12–16 Autofill & Browser Compatibility**: Added `<compatibility-package>` entries for Chrome/Brave/Edge/Firefox/Samsung/Opera/Vivaldi/Kiwi/DuckDuckGo, switched Autofill Auth `PendingIntent` to `FLAG_MUTABLE` on API 31+, parsed `ViewNode.getHtmlInfo()` & W3C hints while skipping `AUTOFILL_TYPE_NONE` labels, and fixed Gboard inline chip spec capping.
 - **Biometric-Gated Vault Picker & Smart Native-App Matching**: Added `"Choose from AegisVault"` searchable picker dataset (`AutofillAuthActivity`), brand-token fallback matching + `getAutofillIndexCount()` / `queryAllAutofillMetadata()` in `AegisSqliteHelper`, and removed premature `captured_credentials` spam from `onFillRequest()`.

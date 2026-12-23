@@ -287,28 +287,30 @@ export async function detectHostPlatform(): Promise<DetectedHostPlatform> {
 }
 
 export function buildLinuxUpdateCommand(version: string, distro: LinuxDistroFamily): string {
-  const tag = version.startsWith('v') ? version : `v${version}`;
+  const ver = version.trim().replace(/^v/i, '');
+  const tag = `v${ver}`;
   const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
   switch (distro) {
     case 'arch':
-      return `sudo pacman -U ${base}/AegisVault_${tag}_Arch_Linux_x86_64.pkg.tar.zst`;
+      return `sudo pacman -U ${base}/AegisVault_${ver}_Arch_Linux_x86_64.pkg.tar.zst`;
     case 'fedora':
-      return `sudo dnf install ${base}/AegisVault_${tag}_Linux_x86_64.rpm`;
+      return `sudo dnf install ${base}/AegisVault_${ver}_Linux_x86_64.rpm`;
     case 'debian':
-      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${tag}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb`;
+      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${ver}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb`;
     case 'appimage':
-      return `${base}/AegisVault_${tag}_Linux_amd64_FALLBACK_ONLY.AppImage`;
+      return `${base}/AegisVault_${ver}_Linux_amd64_FALLBACK_ONLY.AppImage`;
   }
 }
 
 export function buildDirectAssetUrl(version: string, platform: DetectedHostPlatform): string {
-  const tag = version.startsWith('v') ? version : `v${version}`;
+  const ver = version.trim().replace(/^v/i, '');
+  const tag = `v${ver}`;
   const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
-  if (platform === 'android') return `${base}/AegisVault_${tag}_Android.apk`;
-  if (platform === 'windows') return `${base}/AegisVault_${tag}_Windows_x64-setup.exe`;
-  if (platform === 'macos') return `${base}/AegisVault_${tag}_macOS_AppleSilicon.dmg`;
+  if (platform === 'android') return `${base}/AegisVault_${ver}_Android.apk`;
+  if (platform === 'windows') return `${base}/AegisVault_${ver}_Windows_x64-setup.exe`;
+  if (platform === 'macos') return `${base}/AegisVault_${ver}_macOS_AppleSilicon.dmg`;
   if (platform === 'linux-appimage' || platform === 'linux-other') {
-    return `${base}/AegisVault_${tag}_Linux_amd64_FALLBACK_ONLY.AppImage`;
+    return `${base}/AegisVault_${ver}_Linux_amd64_FALLBACK_ONLY.AppImage`;
   }
   return `https://github.com/krrish1411/AegisVault/releases/tag/${tag}`;
 }

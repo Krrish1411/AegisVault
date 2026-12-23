@@ -7,23 +7,23 @@ export default {
     extend: {
       colors: {
         // Base Dynamic Tokens from SKILL.md
-        ink: 'var(--color-ink)',
-        moss: 'var(--color-moss)',
-        card: 'var(--color-card)',
-        line: 'var(--color-line)',
+        ink: 'rgb(var(--color-ink-rgb) / <alpha-value>)',
+        moss: 'rgb(var(--color-moss-rgb) / <alpha-value>)',
+        card: 'rgb(var(--color-card-rgb) / <alpha-value>)',
+        line: 'rgb(var(--color-line-rgb) / <alpha-value>)',
 
         // Semantic system mappings
-        background: 'var(--color-moss)',
-        foreground: 'var(--color-ink)',
+        background: 'rgb(var(--color-moss-rgb) / <alpha-value>)',
+        foreground: 'rgb(var(--color-ink-rgb) / <alpha-value>)',
         surface: {
-          DEFAULT: 'var(--color-card)',
-          elevated: 'var(--surface-elevated)',
-          subtle: 'var(--surface-subtle)',
+          DEFAULT: 'rgb(var(--color-card-rgb) / <alpha-value>)',
+          elevated: 'rgb(var(--surface-elevated-rgb) / <alpha-value>)',
+          subtle: 'rgb(var(--surface-subtle-rgb) / <alpha-value>)',
         },
-        'text-primary': 'var(--color-ink)',
+        'text-primary': 'rgb(var(--color-ink-rgb) / <alpha-value>)',
         'text-secondary': 'var(--text-secondary)',
         'text-muted': 'var(--text-muted)',
-        border: 'var(--color-line)',
+        border: 'rgb(var(--color-line-rgb) / <alpha-value>)',
         'border-subtle': 'var(--border-subtle)',
         ring: 'var(--ring)',
 

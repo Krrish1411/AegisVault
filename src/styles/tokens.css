@@ -9,9 +9,13 @@
 :root {
   /* Default Light Mode: Shadcn Preset b7Co9KVtse (Luma Cyan & Mist) */
   --color-ink: #0f172a;
+  --color-ink-rgb: 15 23 42;
   --color-moss: #f8fafc;
+  --color-moss-rgb: 248 250 252;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #e2e8f0;
+  --color-line-rgb: 226 232 240;
   --hero-a: #0284c7;
   --hero-b: #0369a1;
   --hero-c: #075985;
@@ -23,7 +27,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #f0f9ff;
+  --surface-subtle-rgb: 240 249 255;
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -60,9 +66,13 @@
 .dark {
   /* Default Dark Mode: Shadcn Preset b7Co9KVtse (Luma Cyan & Mist) */
   --color-ink: #f8fafc;
+  --color-ink-rgb: 248 250 252;
   --color-moss: #090d16;
+  --color-moss-rgb: 9 13 22;
   --color-card: #111827;
+  --color-card-rgb: 17 24 39;
   --color-line: #1e293b;
+  --color-line-rgb: 30 41 59;
   --hero-a: #0369a1;
   --hero-b: #075985;
   --hero-c: #0c4a6e;
@@ -73,7 +83,9 @@
 
   --surface: #111827;
   --surface-elevated: #162032;
+  --surface-elevated-rgb: 22 32 50;
   --surface-subtle: #0d131f;
+  --surface-subtle-rgb: 13 19 31;
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
@@ -262,9 +274,13 @@
 [data-theme='slate'] {
   /* Light Mode */
   --color-ink: #0f172a;
+  --color-ink-rgb: 15 23 42;
   --color-moss: #f8fafc;
+  --color-moss-rgb: 248 250 252;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #e2e8f0;
+  --color-line-rgb: 226 232 240;
   --hero-a: #0369a1;
   --hero-b: #075985;
   --hero-c: #0c4a6e;
@@ -493,9 +509,13 @@
 [data-theme='cyan'] {
   /* Light Mode */
   --color-ink: #0f172a;
+  --color-ink-rgb: 15 23 42;
   --color-moss: #f8fafc;
+  --color-moss-rgb: 248 250 252;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #e2e8f0;
+  --color-line-rgb: 226 232 240;
   --hero-a: #0284c7;
   --hero-b: #0369a1;
   --hero-c: #075985;
@@ -506,7 +526,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #f0f9ff;
+  --surface-subtle-rgb: 240 249 255;
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -531,9 +553,13 @@
 .dark [data-theme='cyan'] {
   /* Dark Mode */
   --color-ink: #f8fafc;
+  --color-ink-rgb: 248 250 252;
   --color-moss: #090d16;
+  --color-moss-rgb: 9 13 22;
   --color-card: #111827;
+  --color-card-rgb: 17 24 39;
   --color-line: #1e293b;
+  --color-line-rgb: 30 41 59;
   --hero-a: #0369a1;
   --hero-b: #075985;
   --hero-c: #0c4a6e;
@@ -544,7 +570,9 @@
 
   --surface: #111827;
   --surface-elevated: #162032;
+  --surface-elevated-rgb: 22 32 50;
   --surface-subtle: #0d131f;
+  --surface-subtle-rgb: 13 19 31;
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
