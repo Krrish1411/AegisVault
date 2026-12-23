@@ -42,6 +42,17 @@ public class AutofillAuthActivity extends FragmentActivity {
     public static final String EXTRA_PICKER_MODE = "aegis_autofill_picker_mode";
     public static final String EXTRA_SEARCH_HINT = "aegis_autofill_search_hint";
 
+    private byte[] unwrappedDataKey = null;
+
+    @Override
+    protected void onDestroy() {
+        if (unwrappedDataKey != null) {
+            Arrays.fill(unwrappedDataKey, (byte) 0);
+            unwrappedDataKey = null;
+        }
+        super.onDestroy();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -114,10 +125,20 @@ public class AutofillAuthActivity extends FragmentActivity {
             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                 super.onAuthenticationSucceeded(result);
                 Cipher authedCipher = result.getCryptoObject() != null ? result.getCryptoObject().getCipher() : null;
+                if (authedCipher != null) {
+                    try {
+                        unwrappedDataKey = AegisKeystoreCrypto.unwrapAutofillDataKey(AutofillAuthActivity.this, authedCipher);
+                    } catch (Exception e) {
+                        Toast.makeText(AutofillAuthActivity.this, "Biometric key unlock failed. Re-open AegisVault.", Toast.LENGTH_LONG).show();
+                        setResult(Activity.RESULT_CANCELED);
+                        finish();
+                        return;
+                    }
+                }
                 if (pickerMode) {
-                    showVaultPicker(searchHint, usernameId, passwordId, authedCipher);
+                    showVaultPicker(searchHint, usernameId, passwordId);
                 } else {
-                    releaseDecryptedDataset(recordId, usernameId, passwordId, authedCipher);
+                    releaseDecryptedDataset(recordId, usernameId, passwordId);
                 }
             }
 
@@ -139,8 +160,7 @@ public class AutofillAuthActivity extends FragmentActivity {
     private void showVaultPicker(
             String searchHint,
             AutofillId usernameId,
-            AutofillId passwordId,
-            Cipher authedCipher
+            AutofillId passwordId
     ) {
         java.util.List<String> ids = new java.util.ArrayList<>();
         java.util.List<String> labels = new java.util.ArrayList<>();
@@ -172,12 +192,41 @@ public class AutofillAuthActivity extends FragmentActivity {
         android.widget.EditText searchInput = new android.widget.EditText(this);
         searchInput.setHint("Search logins…");
         if (searchHint != null && !searchHint.isEmpty()) {
-            searchInput.setText(searchHint);
-            searchInput.setSelection(searchHint.length());
+            String hintLower = searchHint.trim().toLowerCase(java.util.Locale.ROOT);
+            boolean looksLikeBrowserPkg = hintLower.startsWith("com.android.")
+                    || hintLower.startsWith("com.chrome.")
+                    || hintLower.startsWith("com.brave.")
+                    || hintLower.startsWith("org.mozilla.")
+                    || hintLower.startsWith("com.microsoft.")
+                    || hintLower.startsWith("com.opera.")
+                    || hintLower.startsWith("com.vivaldi.")
+                    || hintLower.startsWith("com.sec.android.")
+                    || hintLower.startsWith("com.duckduckgo.")
+                    || hintLower.startsWith("com.kiwibrowser.");
+            boolean hasMatch = false;
+            if (!looksLikeBrowserPkg && hintLower.contains(".")) {
+                for (String lbl : labels) {
+                    if (lbl.toLowerCase(java.util.Locale.ROOT).contains(hintLower)) {
+                        hasMatch = true;
+                        break;
+                    }
+                }
+            }
+            if (hasMatch) {
+                searchInput.setText(searchHint);
+                searchInput.setSelection(searchHint.length());
+            }
         }
         container.addView(searchInput);
 
         android.widget.ListView listView = new android.widget.ListView(this);
+        float density = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout.LayoutParams listParams = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.round(320 * density)
+        );
+        listParams.topMargin = Math.round(8 * density);
+        listView.setLayoutParams(listParams);
         android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
                 this,
                 android.R.layout.simple_list_item_1,
@@ -211,7 +260,10 @@ public class AutofillAuthActivity extends FragmentActivity {
         });
         container.addView(listView);
 
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(
+                this,
+                androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog_Alert
+        )
                 .setTitle("Choose from AegisVault")
                 .setView(container)
                 .setNegativeButton("Cancel", (d, w) -> {
@@ -227,7 +279,7 @@ public class AutofillAuthActivity extends FragmentActivity {
         listView.setOnItemClickListener((parent, view, position, rowId) -> {
             dialog.dismiss();
             if (position >= 0 && position < filteredIds.size()) {
-                releaseDecryptedDataset(filteredIds.get(position), usernameId, passwordId, authedCipher);
+                releaseDecryptedDataset(filteredIds.get(position), usernameId, passwordId);
             } else {
                 setResult(Activity.RESULT_CANCELED);
                 finish();
@@ -239,8 +291,7 @@ public class AutofillAuthActivity extends FragmentActivity {
     private void releaseDecryptedDataset(
             String recordId,
             AutofillId usernameId,
-            AutofillId passwordId,
-            Cipher authedCipher
+            AutofillId passwordId
     ) {
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         AegisSqliteHelper.AutofillCredentialRecord rec = db.getAutofillRecordForAuth(recordId);
@@ -251,11 +302,9 @@ public class AutofillAuthActivity extends FragmentActivity {
         }
 
         String secret = "";
-        byte[] dataKey = null;
         try {
-            if (authedCipher != null) {
-                dataKey = AegisKeystoreCrypto.unwrapAutofillDataKey(this, authedCipher);
-                secret = AegisKeystoreCrypto.decryptAutofillSecretWithDataKey(rec.encryptedSecret, dataKey);
+            if (unwrappedDataKey != null) {
+                secret = AegisKeystoreCrypto.decryptAutofillSecretWithDataKey(rec.encryptedSecret, unwrappedDataKey);
             } else if (rec.encryptedSecret != null && rec.encryptedSecret.startsWith("enc_v2:")) {
                 Toast.makeText(this, "Unlock AegisVault with Biometrics to re-sync autofill credentials.", Toast.LENGTH_LONG).show();
                 setResult(Activity.RESULT_CANCELED);
@@ -269,8 +318,9 @@ public class AutofillAuthActivity extends FragmentActivity {
             finish();
             return;
         } finally {
-            if (dataKey != null) {
-                Arrays.fill(dataKey, (byte) 0);
+            if (unwrappedDataKey != null) {
+                Arrays.fill(unwrappedDataKey, (byte) 0);
+                unwrappedDataKey = null;
             }
         }
         String title = (rec.title != null && !rec.title.isEmpty()) ? rec.title : "AegisVault Account";

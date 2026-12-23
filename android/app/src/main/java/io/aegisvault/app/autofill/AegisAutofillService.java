@@ -87,6 +87,7 @@ public class AegisAutofillService extends AutofillService {
         AutofillId autofillId;
         boolean isUsername;
         boolean isPassword;
+        boolean isFocused;
     }
 
     private static class ParseResult {
@@ -146,11 +147,12 @@ public class AegisAutofillService extends AutofillService {
         AutofillId passwordId = null;
 
         for (FieldNode fn : parseResult.fields) {
-            if (fn.isUsername && usernameId == null) {
-                usernameId = fn.autofillId;
-            } else if (fn.isPassword && passwordId == null) {
-                passwordId = fn.autofillId;
-            }
+            if (fn.isUsername && fn.isFocused) usernameId = fn.autofillId;
+            if (fn.isPassword && fn.isFocused) passwordId = fn.autofillId;
+        }
+        for (FieldNode fn : parseResult.fields) {
+            if (fn.isUsername && usernameId == null) usernameId = fn.autofillId;
+            if (fn.isPassword && passwordId == null) passwordId = fn.autofillId;
         }
 
         if (usernameId == null && passwordId == null) {
@@ -160,29 +162,35 @@ public class AegisAutofillService extends AutofillService {
 
         FillResponse.Builder responseBuilder = new FillResponse.Builder();
 
-        // 1. Configure SaveInfo for capturing new/changed logins
+        // 1. Configure SaveInfo: NEVER prompt on email-only step 1; delay save on step 1 so step 2 receives email+password
         try {
-            List<AutofillId> requiredList = new ArrayList<>();
-            List<AutofillId> optionalList = new ArrayList<>();
-
             if (passwordId != null) {
+                List<AutofillId> requiredList = new ArrayList<>();
+                List<AutofillId> optionalList = new ArrayList<>();
                 requiredList.add(passwordId);
+                int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
                 if (usernameId != null) {
                     optionalList.add(usernameId);
+                    saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
                 }
-            } else {
-                requiredList.add(usernameId);
+                SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
+                        saveTypes,
+                        requiredList.toArray(new AutofillId[0])
+                );
+                if (!optionalList.isEmpty()) {
+                    saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
+                }
+                saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+                responseBuilder.setSaveInfo(saveInfoBuilder.build());
+            } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
+                SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
+                        SaveInfo.SAVE_DATA_TYPE_USERNAME,
+                        new AutofillId[]{usernameId}
+                );
+                delayedBuilder.setFlags(SaveInfo.FLAG_DELAY_SAVE);
+                responseBuilder.setSaveInfo(delayedBuilder.build());
             }
-
-            SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
-                    SaveInfo.SAVE_DATA_TYPE_PASSWORD | SaveInfo.SAVE_DATA_TYPE_USERNAME,
-                    requiredList.toArray(new AutofillId[0])
-            );
-            if (!optionalList.isEmpty()) {
-                saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
-            }
-            saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
-            responseBuilder.setSaveInfo(saveInfoBuilder.build());
         } catch (Exception e) {
             Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
         }
@@ -354,11 +362,20 @@ public class AegisAutofillService extends AutofillService {
         // 3. Offer inline Password Generator for new password creation (never spam captured_credentials here)
         if (passwordId != null) {
             try {
-                String generatedPassword = generateSecurePassword(20);
+                android.content.SharedPreferences prefs = getSharedPreferences(
+                        io.aegisvault.app.biometric.AegisBiometricPlugin.AUTOFILL_PREFS_NAME,
+                        MODE_PRIVATE
+                );
+                int genLength = prefs.getInt(
+                        io.aegisvault.app.biometric.AegisBiometricPlugin.KEY_AUTOFILL_GEN_LENGTH,
+                        io.aegisvault.app.biometric.AegisBiometricPlugin.DEFAULT_AUTOFILL_GEN_LENGTH
+                );
+                if (genLength < 8 || genLength > 64) genLength = 20;
+                String generatedPassword = generateSecurePassword(genLength);
 
                 RemoteViews genViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                 genViews.setTextViewText(R.id.autofill_title, "Generate Strong Password");
-                genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault CSPRNG (20 chars)");
+                genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault CSPRNG (" + genLength + " chars)");
 
                 InlinePresentation genInline = null;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -372,7 +389,7 @@ public class AegisAutofillService extends AutofillService {
                             getAutofillAuthPendingIntentFlags()
                     );
                     InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                    genInline = buildInlinePresentation(appPi, spec, "Generate Password", "AegisVault 20 chars");
+                    genInline = buildInlinePresentation(appPi, spec, "Generate Password", "AegisVault " + genLength + " chars");
                     if (genInline != null) inlineDatasetCount++;
                 }
 
@@ -429,22 +446,18 @@ public class AegisAutofillService extends AutofillService {
                 return;
             }
 
-            FillContext latestContext = contexts.get(contexts.size() - 1);
-            AssistStructure structure = latestContext.getStructure();
-            if (structure == null) {
-                callback.onSuccess();
-                return;
-            }
-
             SaveParseResult saveResult = new SaveParseResult();
-            if (structure.getActivityComponent() != null) {
-                saveResult.packageName = structure.getActivityComponent().getPackageName();
-            }
-
-            int nodeCount = structure.getWindowNodeCount();
-            for (int i = 0; i < nodeCount; i++) {
-                AssistStructure.WindowNode windowNode = structure.getWindowNodeAt(i);
-                traverseSaveNode(windowNode.getRootViewNode(), saveResult);
+            for (FillContext ctx : contexts) {
+                AssistStructure structure = ctx.getStructure();
+                if (structure == null) continue;
+                if (structure.getActivityComponent() != null) {
+                    saveResult.packageName = structure.getActivityComponent().getPackageName();
+                }
+                int nodeCount = structure.getWindowNodeCount();
+                for (int i = 0; i < nodeCount; i++) {
+                    AssistStructure.WindowNode windowNode = structure.getWindowNodeAt(i);
+                    traverseSaveNode(windowNode.getRootViewNode(), saveResult);
+                }
             }
 
             String domain = saveResult.webDomain != null ? saveResult.webDomain : "";
@@ -452,10 +465,17 @@ public class AegisAutofillService extends AutofillService {
             String username = saveResult.capturedUsername != null ? saveResult.capturedUsername.trim() : "";
             String password = saveResult.capturedPassword != null ? saveResult.capturedPassword : "";
 
-            if (!username.isEmpty() || !password.isEmpty()) {
+            if (!password.isEmpty()) {
                 String title = !domain.isEmpty() ? domain : (!pkg.isEmpty() ? cleanPackageName(pkg) : "Website Account");
                 AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
                 db.saveCapturedCredential(domain, pkg, title, username, password);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(
+                        getApplicationContext(),
+                        "Saved to AegisVault — open app to confirm",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                );
             }
         } catch (Exception e) {
             Log.e(TAG, "Error in onSaveRequest");
@@ -552,7 +572,8 @@ public class AegisAutofillService extends AutofillService {
             if (!isPassword && !isUsername) {
                 if (combinedMeta.contains("password") || combinedMeta.contains("passwd") || combinedMeta.contains("secret")) {
                     isPassword = true;
-                } else if (combinedMeta.contains("email") || combinedMeta.contains("user") || combinedMeta.contains("login") || combinedMeta.contains("account")) {
+                } else if (combinedMeta.contains("email") || combinedMeta.contains("user") || combinedMeta.contains("login") || combinedMeta.contains("account")
+                        || combinedMeta.contains("identifier") || combinedMeta.contains("signin") || combinedMeta.contains("userid") || combinedMeta.contains("uname") || combinedMeta.contains("login_field")) {
                     isUsername = true;
                 }
             }
@@ -562,6 +583,7 @@ public class AegisAutofillService extends AutofillService {
                 fn.autofillId = id;
                 fn.isPassword = isPassword;
                 fn.isUsername = isUsername;
+                fn.isFocused = node.isFocused();
                 result.fields.add(fn);
             }
         }
@@ -605,11 +627,50 @@ public class AegisAutofillService extends AutofillService {
 
             if (hints != null) {
                 for (String h : hints) {
-                    if (View.AUTOFILL_HINT_PASSWORD.equalsIgnoreCase(h)) {
+                    if (h == null) continue;
+                    String hl = h.toLowerCase(java.util.Locale.ROOT);
+                    if (View.AUTOFILL_HINT_PASSWORD.equalsIgnoreCase(h)
+                            || hl.equals("password")
+                            || hl.equals("current-password")
+                            || hl.equals("new-password")) {
                         isPassword = true;
                     } else if (View.AUTOFILL_HINT_USERNAME.equalsIgnoreCase(h)
-                            || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(h)) {
+                            || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(h)
+                            || hl.equals("username")
+                            || hl.equals("email")
+                            || hl.equals("emailaddress")
+                            || hl.equals("email-address")) {
                         isUsername = true;
+                    }
+                }
+            }
+
+            android.view.ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+            if (htmlInfo != null && "input".equalsIgnoreCase(htmlInfo.getTag())) {
+                List<android.util.Pair<String, String>> attrs = htmlInfo.getAttributes();
+                if (attrs != null) {
+                    String htmlType = "";
+                    String htmlAuto = "";
+                    String htmlName = "";
+                    for (android.util.Pair<String, String> pair : attrs) {
+                        if (pair.first == null || pair.second == null) continue;
+                        String k = pair.first.toLowerCase(java.util.Locale.ROOT);
+                        String v = pair.second.toLowerCase(java.util.Locale.ROOT);
+                        if ("type".equals(k)) htmlType = v;
+                        else if ("autocomplete".equals(k)) htmlAuto = v;
+                        else if ("name".equals(k) || "id".equals(k) || "placeholder".equals(k)) htmlName += " " + v;
+                    }
+                    if ("hidden".equals(htmlType) || "submit".equals(htmlType) || "button".equals(htmlType)
+                            || "checkbox".equals(htmlType) || "radio".equals(htmlType) || "search".equals(htmlType)) {
+                        isPassword = false;
+                        isUsername = false;
+                    } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
+                        isPassword = true;
+                    } else if ("email".equals(htmlType) || htmlAuto.contains("username") || htmlAuto.contains("email")) {
+                        isUsername = true;
+                    } else if ("text".equals(htmlType) || htmlType.isEmpty()) {
+                        if (htmlName.contains("pass") || htmlName.contains("pwd")) isPassword = true;
+                        else if (htmlName.contains("user") || htmlName.contains("email") || htmlName.contains("login") || htmlName.contains("identifier")) isUsername = true;
                     }
                 }
             }
@@ -638,9 +699,9 @@ public class AegisAutofillService extends AutofillService {
                 }
             }
 
-            if (isPassword && result.capturedPassword == null) {
+            if (isPassword) {
                 result.capturedPassword = textValue;
-            } else if (isUsername && result.capturedUsername == null) {
+            } else if (isUsername) {
                 result.capturedUsername = textValue;
             }
         }

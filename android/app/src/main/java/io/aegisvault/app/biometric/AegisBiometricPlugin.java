@@ -42,6 +42,9 @@ public class AegisBiometricPlugin extends Plugin {
     private static final String PREFS_NAME = "aegis_biometric_keystore_prefs";
     private static final String PREF_WRAPPED_VAULT_KEY = "wrapped_vault_key_b64";
     private static final String PREF_WRAPPED_IV = "wrapped_vault_key_iv_b64";
+    public static final String AUTOFILL_PREFS_NAME = "aegis_autofill_prefs";
+    public static final String KEY_AUTOFILL_GEN_LENGTH = "autofill_gen_length";
+    public static final int DEFAULT_AUTOFILL_GEN_LENGTH = 20;
 
     private BiometricPrompt activePrompt;
     private PluginCall pendingBiometricCall;
@@ -479,5 +482,29 @@ public class AegisBiometricPlugin extends Plugin {
         } else {
             call.reject("Android Autofill is not supported on this Android version (< API 26)");
         }
+    }
+
+    @PluginMethod
+    public void getAutofillGeneratorLength(PluginCall call) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(AUTOFILL_PREFS_NAME, Context.MODE_PRIVATE);
+        int length = prefs.getInt(KEY_AUTOFILL_GEN_LENGTH, DEFAULT_AUTOFILL_GEN_LENGTH);
+        if (length < 8 || length > 64) length = DEFAULT_AUTOFILL_GEN_LENGTH;
+        JSObject ret = new JSObject();
+        ret.put("length", length);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setAutofillGeneratorLength(PluginCall call) {
+        Integer length = call.getInt("length");
+        if (length == null || length < 8 || length > 64) {
+            call.reject("length must be between 8 and 64");
+            return;
+        }
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(AUTOFILL_PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putInt(KEY_AUTOFILL_GEN_LENGTH, length).apply();
+        JSObject ret = new JSObject();
+        ret.put("length", length);
+        call.resolve(ret);
     }
 }
