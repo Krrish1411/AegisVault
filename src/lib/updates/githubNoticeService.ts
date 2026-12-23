@@ -292,11 +292,11 @@ export function buildLinuxUpdateCommand(version: string, distro: LinuxDistroFami
   const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
   switch (distro) {
     case 'arch':
-      return `sudo pacman -U ${base}/AegisVault_${ver}_Arch_Linux_x86_64.pkg.tar.zst`;
+      return `curl -fLo /tmp/aegisvault.pkg.tar.zst ${base}/AegisVault_${ver}_Arch_Linux_x86_64.pkg.tar.zst && sudo pacman -U /tmp/aegisvault.pkg.tar.zst; rm -f /tmp/aegisvault.pkg.tar.zst`;
     case 'fedora':
-      return `sudo dnf install ${base}/AegisVault_${ver}_Linux_x86_64.rpm`;
+      return `curl -fLo /tmp/aegisvault.rpm ${base}/AegisVault_${ver}_Linux_x86_64.rpm && sudo dnf install -y /tmp/aegisvault.rpm; rm -f /tmp/aegisvault.rpm`;
     case 'debian':
-      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${ver}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb`;
+      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${ver}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb; rm -f /tmp/aegisvault.deb`;
     case 'appimage':
       return `${base}/AegisVault_${ver}_Linux_amd64_FALLBACK_ONLY.AppImage`;
   }

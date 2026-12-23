@@ -64,13 +64,13 @@ describe('githubNoticeService', () => {
 
   it('builds 1-line direct Linux update commands for Arch, Debian, and Fedora', () => {
     expect(buildLinuxUpdateCommand('1.0.10', 'arch')).toBe(
-      'sudo pacman -U https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Arch_Linux_x86_64.pkg.tar.zst'
+      'curl -fLo /tmp/aegisvault.pkg.tar.zst https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Arch_Linux_x86_64.pkg.tar.zst && sudo pacman -U /tmp/aegisvault.pkg.tar.zst; rm -f /tmp/aegisvault.pkg.tar.zst'
     );
     expect(buildLinuxUpdateCommand('1.0.10', 'fedora')).toBe(
-      'sudo dnf install https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_x86_64.rpm'
+      'curl -fLo /tmp/aegisvault.rpm https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_x86_64.rpm && sudo dnf install -y /tmp/aegisvault.rpm; rm -f /tmp/aegisvault.rpm'
     );
     expect(buildLinuxUpdateCommand('1.0.10', 'debian')).toBe(
-      'curl -fLo /tmp/aegisvault.deb https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb && rm -f /tmp/aegisvault.deb'
+      'curl -fLo /tmp/aegisvault.deb https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb; rm -f /tmp/aegisvault.deb'
     );
   });
 
