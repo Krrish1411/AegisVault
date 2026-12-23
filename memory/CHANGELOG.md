@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [fix/arch-pacman-sig] — 2026-12-23
+- **Fixed Arch/CachyOS `pacman -U` `.sig` 404 (`.github/workflows/release.yml`, `githubNoticeService.ts`)**: Switched Arch/CachyOS, Fedora, and Debian 1-line install/update commands to download to `/tmp/aegisvault.*` first (`LocalFileSigLevel`) and append `; rm -f /tmp/aegisvault.*` for guaranteed cleanup even on cancel.
+- **Updated Unit Tests (`githubNoticeService.test.ts`)**: Matched `buildLinuxUpdateCommand` expectations for `arch`, `fedora`, and `debian`.
+
 ## [1.0.10] — 2026-12-23
 - **Fixed 404 In-App Updater URLs (`githubNoticeService.ts`)**: Separated `tag` (`v1.0.10`) from filename `ver` (`1.0.10`) so Linux 1-line commands and direct download buttons match GitHub Release asset filenames.
 - **RGB CSS-Variable Opacity Tokens (`tokens.css`, `tailwind.config.ts`)**: Added `--color-*-rgb` triplets for `:root` and `.dark` and switched Tailwind theme colors to `rgb(var(--color-*-rgb) / <alpha-value>)`, fixing 160+ `/opacity` modifiers globally.
