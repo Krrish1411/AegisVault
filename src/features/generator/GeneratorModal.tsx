@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import { RefreshCw, Key, BookOpen, Hash, Check } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -179,11 +180,11 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
                   <span className="font-semibold text-ink">Uppercase</span>
                   <span className="text-[10px] text-accent font-mono block">A-Z</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
+                  size="sm"
                   checked={useUpper}
-                  onChange={(e) => setUseUpper(e.target.checked)}
-                  className="h-4 w-4 rounded-md border-line text-accent focus:ring-accent accent-accent"
+                  onChange={setUseUpper}
+                  label="Uppercase"
                 />
               </label>
 
@@ -192,11 +193,11 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
                   <span className="font-semibold text-ink">Lowercase</span>
                   <span className="text-[10px] text-accent font-mono block">a-z</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
+                  size="sm"
                   checked={useLower}
-                  onChange={(e) => setUseLower(e.target.checked)}
-                  className="h-4 w-4 rounded-md border-line text-accent focus:ring-accent accent-accent"
+                  onChange={setUseLower}
+                  label="Lowercase"
                 />
               </label>
 
@@ -205,11 +206,11 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
                   <span className="font-semibold text-ink">Numbers</span>
                   <span className="text-[10px] text-amber-500 font-mono block">0-9</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
+                  size="sm"
                   checked={useNumbers}
-                  onChange={(e) => setUseNumbers(e.target.checked)}
-                  className="h-4 w-4 rounded-md border-line text-accent focus:ring-accent accent-accent"
+                  onChange={setUseNumbers}
+                  label="Numbers"
                 />
               </label>
 
@@ -218,21 +219,21 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
                   <span className="font-semibold text-ink">Symbols</span>
                   <span className="text-[10px] text-emerald-500 font-mono block">!@#$%^&*</span>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
+                  size="sm"
                   checked={useSymbols}
-                  onChange={(e) => setUseSymbols(e.target.checked)}
-                  className="h-4 w-4 rounded-md border-line text-accent focus:ring-accent accent-accent"
+                  onChange={setUseSymbols}
+                  label="Symbols"
                 />
               </label>
             </div>
 
             <label className="flex items-center gap-2.5 text-xs text-text-secondary cursor-pointer pt-1">
-              <input
-                type="checkbox"
+              <SquashSwitch
+                size="sm"
                 checked={excludeAmbiguous}
-                onChange={(e) => setExcludeAmbiguous(e.target.checked)}
-                className="h-4 w-4 rounded-md border-line text-accent focus:ring-accent accent-accent"
+                onChange={setExcludeAmbiguous}
+                label="Avoid look-alike characters"
               />
               <span>Avoid look-alike characters (0, O, 1, l, I)</span>
             </label>

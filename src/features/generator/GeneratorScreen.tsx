@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import {
   Sparkles,
   RefreshCw,
@@ -326,11 +327,11 @@ export function GeneratorScreen() {
                     <span className="text-xs font-semibold text-text-primary">Uppercase Letters</span>
                     <p className="text-[11px] text-sky-400 font-mono">A-Z</p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashSwitch
+                    size="sm"
                     checked={useUpper}
-                    onChange={(e) => setUseUpper(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                    onChange={setUseUpper}
+                    label="Uppercase Letters"
                   />
                 </label>
 
@@ -339,11 +340,11 @@ export function GeneratorScreen() {
                     <span className="text-xs font-semibold text-text-primary">Lowercase Letters</span>
                     <p className="text-[11px] text-text-primary font-mono">a-z</p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashSwitch
+                    size="sm"
                     checked={useLower}
-                    onChange={(e) => setUseLower(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                    onChange={setUseLower}
+                    label="Lowercase Letters"
                   />
                 </label>
 
@@ -352,11 +353,11 @@ export function GeneratorScreen() {
                     <span className="text-xs font-semibold text-text-primary">Numbers</span>
                     <p className="text-[11px] text-amber-400 font-mono">0-9</p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashSwitch
+                    size="sm"
                     checked={useNumbers}
-                    onChange={(e) => setUseNumbers(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                    onChange={setUseNumbers}
+                    label="Numbers"
                   />
                 </label>
 
@@ -365,11 +366,11 @@ export function GeneratorScreen() {
                     <span className="text-xs font-semibold text-text-primary">Symbols</span>
                     <p className="text-[11px] text-emerald-400 font-mono">!@#$%^&*()_+-=...</p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashSwitch
+                    size="sm"
                     checked={useSymbols}
-                    onChange={(e) => setUseSymbols(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                    onChange={setUseSymbols}
+                    label="Symbols"
                   />
                 </label>
               </div>
@@ -382,11 +383,11 @@ export function GeneratorScreen() {
                     Avoids confusing look-alike characters (<code className="text-text-muted">il1Lo0O|`'</code>)
                   </p>
                 </div>
-                <input
-                  type="checkbox"
+                <SquashSwitch
+                  size="sm"
                   checked={excludeAmbiguous}
-                  onChange={(e) => setExcludeAmbiguous(e.target.checked)}
-                  className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                  onChange={setExcludeAmbiguous}
+                  label="Exclude Ambiguous Characters"
                 />
               </label>
             </div>
@@ -473,11 +474,11 @@ export function GeneratorScreen() {
                     <span className="text-xs font-semibold text-text-primary">Append Random Number</span>
                     <p className="text-[11px] text-text-secondary">Adds a digit to a random word</p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <SquashSwitch
+                    size="sm"
                     checked={includeNumber}
-                    onChange={(e) => setIncludeNumber(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-accent focus:ring-accent"
+                    onChange={setIncludeNumber}
+                    label="Append Random Number"
                   />
                 </label>
               </div>
