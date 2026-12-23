@@ -25,9 +25,18 @@ export function CapturedCredentialsBanner() {
 
   React.useEffect(() => {
     if (status !== 'unlocked') return;
-    checkCaptured();
+    void checkCaptured();
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') void checkCaptured();
+    };
+    window.addEventListener('focus', handleVisible);
+    document.addEventListener('visibilitychange', handleVisible);
     const interval = setInterval(checkCaptured, 4000);
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener('focus', handleVisible);
+      document.removeEventListener('visibilitychange', handleVisible);
+      clearInterval(interval);
+    };
   }, [status, checkCaptured]);
 
   const current = capturedItems[0];

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useProgressiveList } from '@/ui/hooks/useProgressiveList';
 import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
 import {
@@ -379,7 +380,11 @@ export function DocumentsScreen() {
         <EmptyState
           icon={<FileText className="h-6 w-6 text-accent" />}
           title="No encrypted documents uploaded"
-          description="Drag & drop or upload PDFs, images, or documents. Files are authenticated and encrypted before storage."
+          description={
+            Capacitor.isNativePlatform()
+              ? 'Tap Upload to add PDFs, images, or documents. Files are authenticated and encrypted before storage.'
+              : 'Drag & drop or select PDFs, images, or documents. Files are authenticated and encrypted before storage.'
+          }
           primaryAction={
             <Button onClick={() => fileInputRef.current?.click()} className="gap-2">
               <Upload className="h-4 w-4" />

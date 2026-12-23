@@ -152,6 +152,7 @@ export function SettingsScreen() {
   const [autofillEnabled, setAutofillEnabled] = React.useState(false);
   const [autofillSupported, setAutofillSupported] = React.useState(false);
   const [autofillSyncedCount, setAutofillSyncedCount] = React.useState(0);
+  const [autofillGenLength, setAutofillGenLength] = React.useState<number>(20);
   const [isResyncingAutofill, setIsResyncingAutofill] = React.useState(false);
 
   const refreshAutofillStatus = React.useCallback(() => {
@@ -160,6 +161,9 @@ export function SettingsScreen() {
       setAutofillEnabled(res.enabled);
       setAutofillSyncedCount(res.syncedCount ?? 0);
     });
+    aegisBiometricClient.getAutofillGeneratorLength().then((res) => {
+      if (res?.length) setAutofillGenLength(res.length);
+    }).catch(() => {});
   }, []);
 
   React.useEffect(() => {
@@ -512,6 +516,33 @@ export function SettingsScreen() {
                     <p className="text-[11px] font-mono text-text-secondary tabular-nums">
                       {autofillSyncedCount} logins indexed for Android Autofill
                     </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                      <span className="text-[11px] text-text-secondary mr-1">
+                        Autofill Password Generator Length:
+                      </span>
+                      {([12, 16, 20, 24, 32] as const).map((len) => (
+                        <button
+                          key={len}
+                          type="button"
+                          onClick={async () => {
+                            setAutofillGenLength(len);
+                            await aegisBiometricClient.setAutofillGeneratorLength({ length: len });
+                            addToast({
+                              title: 'Generator Length Updated',
+                              description: `Autofill generator set to ${len} characters.`,
+                              variant: 'success',
+                            });
+                          }}
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-mono font-semibold cursor-pointer border transition-colors ${
+                            autofillGenLength === len
+                              ? 'border-accent bg-accent text-accent-foreground'
+                              : 'border-border bg-surface text-text-secondary hover:border-accent/50'
+                          }`}
+                        >
+                          {len}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 

@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.11] — 2026-12-23
+- **Android Autofill Overhaul (`AegisAutofillService.java`, `AutofillAuthActivity.java`, `AegisBiometricPlugin.java`)**: Prioritized focused username/password fields, fixed 2-step logins with `FLAG_DELAY_SAVE` + multi-context `onSaveRequest` (`HtmlInfo` + Toast), fixed `Choose from AegisVault` AppCompat picker (`320dp` list + immediate `unwrappedDataKey` unwrap), and added configurable generator length (`SharedPreferences`, `12/16/20/24/32`).
+- **Settings, Captured Banner & Android File Picker (`biometrics.ts`, `SettingsScreen.tsx`, `CapturedCredentialsBanner.tsx`, `ImportExternalModal.tsx`, `DocumentsScreen.tsx`)**: Added Autofill Password Generator Length selector in Settings, instant `focus`/`visibilitychange` refresh on `CapturedCredentialsBanner`, Android `accept="*/*"` fix on `ImportExternalModal`, and touch-friendly `"Tap to Select"` copy on Android native.
+
 ## [fix/arch-pacman-sig] — 2026-12-23
 - **Fixed Arch/CachyOS `pacman -U` `.sig` 404 (`.github/workflows/release.yml`, `githubNoticeService.ts`)**: Switched Arch/CachyOS, Fedora, and Debian 1-line install/update commands to download to `/tmp/aegisvault.*` first (`LocalFileSigLevel`) and append `; rm -f /tmp/aegisvault.*` for guaranteed cleanup even on cancel.
 - **Updated Unit Tests (`githubNoticeService.test.ts`)**: Matched `buildLinuxUpdateCommand` expectations for `arch`, `fedora`, and `debian`.

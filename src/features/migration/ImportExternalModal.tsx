@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Upload, CheckCircle2 } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -133,23 +134,47 @@ export function ImportExternalModal({
           <div className="space-y-4">
             <div className="space-y-1">
               <label className="text-xs font-medium text-text-secondary">Password Export File</label>
-              <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-accent transition-colors">
-                <label className="cursor-pointer space-y-1">
-                  <Upload className="mx-auto h-8 w-8 text-text-muted" />
+              <input
+                type="file"
+                id="import-external-file-input"
+                accept={Capacitor.isNativePlatform() ? '*/*' : '.csv,.json,.txt'}
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+              {Capacitor.isNativePlatform() ? (
+                <div className="rounded-lg border border-border bg-surface-subtle p-4 space-y-2.5 text-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => document.getElementById('import-external-file-input')?.click()}
+                    className="w-full min-h-[48px] gap-2"
+                  >
+                    <Upload className="h-4 w-4 text-accent" />
+                    <span>{filename ? `Change File (${filename})` : 'Tap to Select CSV or JSON File'}</span>
+                  </Button>
+                  <p className="text-[11px] text-text-muted">
+                    Bitwarden, 1Password, LastPass, Dashlane, KeePass, Chromium-based browsers, Safari, Firefox, Proton Pass
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-6 text-center hover:border-accent transition-colors">
+                  <Upload className="h-7 w-7 text-text-muted" />
                   <div className="text-xs text-text-primary font-medium">
                     {filename ? filename : 'Select CSV or JSON export file'}
                   </div>
                   <div className="text-[10px] text-text-muted">
-                    Bitwarden, 1Password, LastPass, Dashlane, KeePass, Chrome, Safari, Firefox, Proton Pass
+                    Bitwarden, 1Password, LastPass, Dashlane, KeePass, Chromium-based browsers, Safari, Firefox, Proton Pass
                   </div>
-                  <input
-                    type="file"
-                    accept=".csv,.json,.txt"
-                    onChange={handleFileSelect}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => document.getElementById('import-external-file-input')?.click()}
+                  >
+                    Select File
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-border">
