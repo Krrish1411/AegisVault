@@ -27,9 +27,12 @@ import {
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
+import { useSlidingPill } from '@/ui/hooks/useSlidingPill';
 
 export function GeneratorScreen() {
   const [activeTab, setActiveTab] = React.useState<'password' | 'passphrase' | 'pin'>('password');
+  const { containerRef: tabContainerRef, setItemRef: setTabRef, pillStyle: tabPillStyle } =
+    useSlidingPill(activeTab);
   const [copied, setCopied] = React.useState(false);
   const [countdown, setCountdown] = React.useState<number | null>(null);
 
@@ -179,13 +182,26 @@ export function GeneratorScreen() {
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center rounded-lg border border-border bg-surface p-1 self-start sm:self-auto">
+        <div
+          ref={tabContainerRef}
+          className="relative flex items-center rounded-lg border border-border bg-surface p-1 self-start sm:self-auto"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-md bg-accent shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{
+              width: tabPillStyle.width,
+              transform: `translate3d(${tabPillStyle.x}px, 0, 0)`,
+              opacity: tabPillStyle.ready ? 1 : 0,
+            }}
+          />
           <button
+            ref={setTabRef('password')}
             type="button"
             onClick={() => setActiveTab('password')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+            className={`relative z-10 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'password'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -194,11 +210,12 @@ export function GeneratorScreen() {
           </button>
 
           <button
+            ref={setTabRef('passphrase')}
             type="button"
             onClick={() => setActiveTab('passphrase')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+            className={`relative z-10 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'passphrase'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -207,11 +224,12 @@ export function GeneratorScreen() {
           </button>
 
           <button
+            ref={setTabRef('pin')}
             type="button"
             onClick={() => setActiveTab('pin')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+            className={`relative z-10 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'pin'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >

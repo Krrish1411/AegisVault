@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useProgressiveList } from '@/ui/hooks/useProgressiveList';
 import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobUrlRegistry';
 import {
   FileText,
@@ -251,6 +252,13 @@ export function DocumentsScreen() {
     return list;
   }, [attachments, searchQuery, filterFavoritesOnly]);
 
+  const {
+    visibleItems: visibleAttachments,
+    hasMore: hasMoreAttachments,
+    sentinelRef: attachmentsSentinelRef,
+    loadMore: loadMoreAttachments,
+  } = useProgressiveList(filteredAttachments, 36, 36);
+
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -380,8 +388,9 @@ export function DocumentsScreen() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredAttachments.map((att) => (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {visibleAttachments.map((att) => (
             <div
               key={att.id}
               className="flex flex-col justify-between rounded-xl border border-border bg-surface p-4 shadow-subtle hover:border-accent/40 hover:shadow-elevated transition-all"
@@ -494,7 +503,15 @@ export function DocumentsScreen() {
               </div>
             </div>
           ))}
-        </div>
+          </div>
+          {hasMoreAttachments && (
+            <div ref={attachmentsSentinelRef} className="pt-4 text-center">
+              <Button variant="outline" size="sm" onClick={loadMoreAttachments}>
+                Load more ({filteredAttachments.length - visibleAttachments.length} remaining)
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       {/* Safe In-Memory Document Preview Modal */}

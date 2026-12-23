@@ -7,6 +7,7 @@ import {
   setAutoBackupMaxDays,
 } from '@/application/services/autoBackupQueue';
 import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
+import { useSlidingPill } from '@/ui/hooks/useSlidingPill';
 import {
   Shield,
   Moon,
@@ -128,6 +129,11 @@ export function SettingsScreen() {
   const [activeSettingsSection, setActiveSettingsSection] = React.useState<
     'appearance' | 'security' | 'backups' | 'sync' | 'sharing' | 'system'
   >('security');
+  const {
+    containerRef: sectionBarRef,
+    setItemRef: setSectionBtnRef,
+    pillStyle: sectionPillStyle,
+  } = useSlidingPill(activeSettingsSection);
   const [showAccentPicker, setShowAccentPicker] = React.useState(false);
   const [showCsvExportModal, setShowCsvExportModal] = React.useState(false);
   const [showTourModal, setShowTourModal] = React.useState(false);
@@ -360,7 +366,19 @@ export function SettingsScreen() {
           </div>
 
           {/* Section Switcher Bar */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            ref={sectionBarRef}
+            className="relative flex items-center gap-1 overflow-x-auto max-w-full rounded-full border border-border bg-surface p-1 custom-scrollbar"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-accent shadow-xs transition-transform duration-200 ease-out motion-reduce:transition-none"
+              style={{
+                width: sectionPillStyle.width,
+                transform: `translate3d(${sectionPillStyle.x}px, 0, 0)`,
+                opacity: sectionPillStyle.ready ? 1 : 0,
+              }}
+            />
             {[
               { id: 'security', label: 'Security & Auto-Lock' },
               { id: 'appearance', label: 'Appearance & Contrast' },
@@ -371,12 +389,13 @@ export function SettingsScreen() {
             ].map((sec) => (
               <button
                 key={sec.id}
+                ref={setSectionBtnRef(sec.id as typeof activeSettingsSection)}
                 type="button"
                 onClick={() => setActiveSettingsSection(sec.id as typeof activeSettingsSection)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
+                className={`relative z-10 shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
                   activeSettingsSection === sec.id
-                    ? 'bg-accent text-accent-foreground shadow-xs'
-                    : 'bg-surface border border-border text-text-secondary hover:text-ink'
+                    ? 'text-accent-foreground'
+                    : 'text-text-secondary hover:text-ink'
                 }`}
               >
                 {sec.label}

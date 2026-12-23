@@ -32,6 +32,7 @@ import { ReorderControls } from '@/ui/components/ReorderControls';
 import { AddEditPasswordModal } from './AddEditPasswordModal';
 import { PasswordDetailSheet } from './PasswordDetailSheet';
 import { LiveTotpBadge } from '@/features/items/LiveTotpBadge';
+import { useProgressiveList } from '@/ui/hooks/useProgressiveList';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { inMemorySearchIndex, type SortOrder } from '@/domain/organization/searchIndex';
 import { calculatePasswordEntropy } from '@/domain/generator/secretGenerator';
@@ -44,6 +45,12 @@ import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 export function PasswordsScreen() {
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
+  const {
+    visibleItems,
+    hasMore: hasMoreItems,
+    sentinelRef: itemsSentinelRef,
+    loadMore: loadMoreItems,
+  } = useProgressiveList(items, 60, 60);
   const [selectedItem, setSelectedItem] = React.useState<VaultItemEnvelope | null>(null);
 
   // Search & Filter State
@@ -443,7 +450,8 @@ export function PasswordsScreen() {
                 </p>
               </div>
             ) : (
-              items.map((item, idx) => {
+              <>
+                {visibleItems.map((item, idx) => {
                 const isSelected = selectedItem?.id === item.id;
                 const payload = (item.payload ?? {}) as Partial<LoginPayload> & {
                   totp?: string;
@@ -594,7 +602,19 @@ export function PasswordsScreen() {
                     </div>
                   </div>
                 );
-              })
+                })}
+                {hasMoreItems && (
+                  <div ref={itemsSentinelRef} className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={loadMoreItems}
+                      className="text-xs font-medium text-text-secondary hover:text-ink px-3 py-1.5 rounded-lg border border-border bg-surface-subtle cursor-pointer"
+                    >
+                      Load more ({items.length - visibleItems.length} remaining)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

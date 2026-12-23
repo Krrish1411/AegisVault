@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
+import { useSlidingPill } from '@/ui/hooks/useSlidingPill';
 import { RefreshCw, Key, BookOpen, Hash, Check } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
@@ -23,6 +24,8 @@ export interface GeneratorModalProps {
 
 export function GeneratorModal({ open, onOpenChange, onSelectSecret }: GeneratorModalProps) {
   const [activeTab, setActiveTab] = React.useState<'password' | 'passphrase' | 'pin'>('password');
+  const { containerRef: tabContainerRef, setItemRef: setTabRef, pillStyle: tabPillStyle } =
+    useSlidingPill(activeTab);
   const [pwdLength, setPwdLength] = React.useState(20);
   const [useUpper, setUseUpper] = React.useState(true);
   const [useLower, setUseLower] = React.useState(true);
@@ -86,13 +89,26 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
     >
       <div className="space-y-5 pt-2">
         {/* Tab switcher */}
-        <div className="flex items-center rounded-lg border border-border bg-surface p-1">
+        <div
+          ref={tabContainerRef}
+          className="relative flex items-center rounded-lg border border-border bg-surface p-1"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-md bg-accent shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{
+              width: tabPillStyle.width,
+              transform: `translate3d(${tabPillStyle.x}px, 0, 0)`,
+              opacity: tabPillStyle.ready ? 1 : 0,
+            }}
+          />
           <button
+            ref={setTabRef('password')}
             type="button"
             onClick={() => setActiveTab('password')}
-            className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-all ${
+            className={`relative z-10 flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'password'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -101,11 +117,12 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
           </button>
 
           <button
+            ref={setTabRef('passphrase')}
             type="button"
             onClick={() => setActiveTab('passphrase')}
-            className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-all ${
+            className={`relative z-10 flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'passphrase'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -114,11 +131,12 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
           </button>
 
           <button
+            ref={setTabRef('pin')}
             type="button"
             onClick={() => setActiveTab('pin')}
-            className={`flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-all ${
+            className={`relative z-10 flex-1 flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === 'pin'
-                ? 'bg-accent text-accent-foreground shadow-sm'
+                ? 'text-accent-foreground'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
