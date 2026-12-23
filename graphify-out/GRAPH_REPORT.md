@@ -1,33 +1,33 @@
 # Graph Report - Aegis Vault  (2026-12-23)
 
 ## Corpus Check
-- 321 files · ~179,383 words
+- 321 files · ~179,653 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: .xml 18, (none) 4, .properties 2)
 
 ## Summary
-- 2338 nodes · 6347 edges · 122 communities (94 shown, 28 thin omitted)
+- 2340 nodes · 6351 edges · 125 communities (91 shown, 34 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 296 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1b9a3001`
+- Built from commit: `21f6d825`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - SodiumCryptoProvider
-- ItemDetailSheet.tsx
-- SettingsScreen.tsx
-- githubNoticeService.ts
+- sanitize.ts
+- SqliteVaultRepository.ts
+- app/App.tsx
 - NetworkGuard
-- AppShell.tsx
+- router.tsx
 - cn
 - extension/package.json
 - ref_react
 - NativeAegisClipboardPlugin
 - with
-- Button
+- SettingsScreen.tsx
 - emergencyAccessEngine.ts
 - AegisAutofillService.java
 - cleanup-ci.yml
@@ -41,7 +41,7 @@
 - secretGenerator.ts
 - com.getcapacitor.PluginCall
 - devDependencies
-- Badge
+- EmergencyAccessModal
 - VaultError.ts
 - App
 - useUiStore
@@ -50,12 +50,11 @@
 - contrastEngine.ts
 - biometricAuth.ts
 - securityAnalyzer.ts
-- cardHelpers.ts
 - AddEditItemModal.tsx
 - DashboardScreen.tsx
 - AegisSqliteHelper
 - Folder & Route Map
-- SqliteVaultRepository.ts
+- SqliteVaultRepository
 - VaultService
 - AegisVault — Project Bio-Data & Architectural Reference Manual
 - 🏛️ Institutional Craft & High-Aesthetic Frontend Design System
@@ -67,46 +66,47 @@
 - AegisClipboardPlugin.java
 - AegisVault — Changelog
 - AppVaultService
-- CustomSelect
-- generateSecureId
+- DocumentsScreen.tsx
+- WelcomeScreen
 - tauri.conf.json
 - SodiumCryptoProvider.ts
 - NotesScreen.tsx
 - logger
-- ItemDetailSheet
+- walletEngine.ts
 - vitest
 - scripts
 - AegisVault — Pending & Future Features Roadmap
 - WebClipboardPort
 - ClockPort
 - AttachmentRepository
-- AutofillAuthActivity
-- background.ts
+- AppShell
+- EncryptedAttachmentRecord
 - ExampleInstrumentedTest.java
 - jobs
 - SessionService
 - externalImporters.ts
-- deviceAuth.ts
+- AppVaultService.ts
 - AegisSqlitePluginType
-- app/App.tsx
+- systemDialogGuard.ts
 - AegisVault: Android APK CI/CD & System Autofill Engineering Guide
 - eslint.config.js
 - with
 - steps
-- demoSeeder.ts
+- breachChecker.ts
 - LazyTauriVaultRepository
-- Verified Working Core Features
+- ClipboardPort
 - services/index.ts
 - compilerOptions
 - steps
 - build_type
 - build_windows
-- 2026-12-16 — Phase 2: Android Hardware Keystore, Autofill v1.0 & Native Backup/Restore
+- android.text.TextWatcher
 - android-build.yml
 - build-desktop
-- caretInput.ts
+- csvExport.ts
+- MockBroadcastChannel
 - @vitejs/plugin-react
-- AppVaultService.ts
+- Dialog.tsx
 - db.ts
 - env
 - nativeFileSaver.ts
@@ -115,6 +115,7 @@
 - preflight
 - publish-release
 - fake-indexeddb
+- AegisFileShareNative
 - @capacitor/cli
 - build-extension
 - pickRandomRecoveryIndices
@@ -123,7 +124,7 @@
 - VaultFolder
 - sw.js
 - aegisvault
-- @capacitor/core
+- AutofillAuthActivity
 - @playwright/test
 - MigrationRegistry
 - tailwindcss
@@ -143,47 +144,47 @@
 ## Surprising Connections (you probably didn't know these)
 - `Graph-First Code Navigation (Graphify — Low-Token Discipline)` --references--> `AppVaultService`  [INFERRED]
   AGENTS.md → src/application/services/AppVaultService.ts
-- `[fix/arch-pacman-sig] — 2026-12-23` --references--> `buildLinuxUpdateCommand()`  [INFERRED]
-  memory/CHANGELOG.md → src/lib/updates/githubNoticeService.ts
 - `2026-12-16 — Phase 5 Track B: Lightweight Desktop App (Tauri v2)` --references--> `VaultRepository`  [INFERRED]
   memory/CHANGELOG.md → src/storage/ports/VaultRepository.ts
-- `Verified Working Core Features` --references--> `AegisAutofillService`  [INFERRED]
-  memory/DO_NOT_BREAK.md → android/app/src/main/java/io/aegisvault/app/autofill/AegisAutofillService.java
-- `How Key Modules Connect` --references--> `AegisAutofillService`  [INFERRED]
-  memory/PROJECT_MAP.md → android/app/src/main/java/io/aegisvault/app/autofill/AegisAutofillService.java
+- `[fix/arch-pacman-sig] — 2026-12-23` --references--> `buildLinuxUpdateCommand()`  [INFERRED]
+  memory/CHANGELOG.md → src/lib/updates/githubNoticeService.ts
+- `2026-12-16 — Phase 0: Repo Cleanup, Effect Fix & Cryptographic ID Hygiene` --references--> `generateSecureId()`  [INFERRED]
+  memory/CHANGELOG.md → src/lib/security/ids.ts
+- `[1.0.9] — 2026-12-21` --references--> `AutofillAuthActivity`  [INFERRED]
+  memory/CHANGELOG.md → android/app/src/main/java/io/aegisvault/app/autofill/AutofillAuthActivity.java
 
 ## Import Cycles
 - 3-file cycle: `src/app/router.tsx -> src/app/routes/ProtectedRoute.tsx -> src/ui/layout/AppShell.tsx -> src/app/router.tsx`
 
-## Communities (122 total, 28 thin omitted)
+## Communities (125 total, 34 thin omitted)
 
 ### Community 0 - "SodiumCryptoProvider"
-Cohesion: 0.21
-Nodes (20): buildEmergencyAad(), createEmergencyGrantPackage(), buildSharingAad(), exportSharingPackage(), importSharingPackage(), handleExport(), handleDecrypt(), SodiumCryptoProvider (+12 more)
+Cohesion: 0.18
+Nodes (24): base64ToUint8Array(), uint8ArrayToBase64(), buildEmergencyAad(), createEmergencyGrantPackage(), unlockEmergencyGrant(), upgradeVaultKdfParams(), buildSharingAad(), exportSharingPackage() (+16 more)
 
-### Community 1 - "ItemDetailSheet.tsx"
-Cohesion: 0.13
-Nodes (18): EmergencyKitConfig, generateEmergencyKitHtml(), AttachmentMetadata, DocumentPayload, generateEmergencyPrintableHtml(), maskPrivateKey(), normalizeSeedPhrase(), SeedWordCount (+10 more)
+### Community 1 - "sanitize.ts"
+Cohesion: 0.22
+Nodes (10): EmergencyKitConfig, generateEmergencyKitHtml(), closePreview(), handlePreview(), createSafeAttachmentPreview(), escapeHtml(), hasPdfHeader(), HTML_ESCAPE_MAP (+2 more)
 
-### Community 2 - "SettingsScreen.tsx"
-Cohesion: 0.11
-Nodes (19): getAutoBackupMaxDays(), setAutoBackupMaxDays(), DEFAULT_SHORTCUTS, formatShortcut(), getShortcuts(), resetAllShortcuts(), saveShortcut(), ShortcutAction (+11 more)
+### Community 2 - "SqliteVaultRepository.ts"
+Cohesion: 0.16
+Nodes (6): VaultRepository, AutofillIndexItem, NativeAegisSqlite, sqliteVaultRepository, TauriSqlExecutor, createMockSqlExecutor()
 
-### Community 3 - "githubNoticeService.ts"
-Cohesion: 0.14
-Nodes (21): DISTRO_TABS, UpdateAvailableModal(), UpdateAvailableModalProps, buildDirectAssetUrl(), buildLinuxUpdateCommand(), canShowNoticeToday(), CURRENT_APP_VERSION, DetectedHostPlatform (+13 more)
+### Community 3 - "app/App.tsx"
+Cohesion: 0.06
+Nodes (58): 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync, @tauri-apps/api@^2.13.0, @tauri-apps/api, App(), AutoBackupFlushResult, clearStagedAutoBackup(), flushPendingAutoBackup(), run() (+50 more)
 
 ### Community 4 - "NetworkGuard"
 Cohesion: 0.07
-Nodes (22): 2026-12-16 — Phase 5 Track C: Zero-Knowledge BYO Sync, GoogleDriveSyncConfig, GoogleDriveSyncProvider, LanSyncProvider, LanSyncQrEnvelope, getSyncMetadata(), performZeroKnowledgeSync(), saveSyncMetadata() (+14 more)
+Nodes (21): 2026-12-16 — Phase 5 Track C: Zero-Knowledge BYO Sync, GoogleDriveSyncConfig, GoogleDriveSyncProvider, LanSyncProvider, LanSyncQrEnvelope, getSyncMetadata(), performZeroKnowledgeSync(), saveSyncMetadata() (+13 more)
 
-### Community 5 - "AppShell.tsx"
-Cohesion: 0.13
-Nodes (22): 2026-12-16 — Phase 3: Bundle Splitting (<350 KB), Self-Hosted WOFF2 Fonts & Offline Service Worker, react-router-dom, loadUnlock(), loadWelcome(), preloadRoute(), preloadVaultScreens(), routes, UnlockScreen (+14 more)
+### Community 5 - "router.tsx"
+Cohesion: 0.20
+Nodes (13): 2026-12-16 — Phase 3: Bundle Splitting (<350 KB), Self-Hosted WOFF2 Fonts & Offline Service Worker, 2026-12-17 — v1.0.3 (Instant Native-App Vault Navigation & 2,000+ Entry Performance), loadUnlock(), loadWelcome(), preloadAllVaultRoutes(), preloadRoute(), preloadVaultScreens(), router (+5 more)
 
 ### Community 6 - "cn"
-Cohesion: 0.08
-Nodes (26): acquireScrollLock(), FOCUSABLE_SELECTOR, useFocusTrap(), cn(), BuyMeCoffeeButton(), BuyMeCoffeeButtonProps, ModeToggle(), ThemeSelector() (+18 more)
+Cohesion: 0.09
+Nodes (22): react-router-dom, cn(), ToastItem, AppShellProps, NAV_GROUPS, SidebarNav, MobileBottomNav(), AccentPickerModal() (+14 more)
 
 ### Community 7 - "extension/package.json"
 Cohesion: 0.06
@@ -191,19 +192,19 @@ Nodes (38): dependencies, libsodium-wrappers-sumo@^0.8.4, lucide-react@^0.577.0,
 
 ### Community 8 - "ref_react"
 Cohesion: 0.10
-Nodes (33): @capacitor/core, appVaultService, AegisFileSharePluginType, ExportBackupModalProps, NativeAegisFileShare, ExportCsvModalProps, ImportBackupModalProps, ImportExternalModalProps (+25 more)
+Nodes (26): @capacitor/core, appVaultService, ImportBackupModal(), handleFileChange(), processSelectedFile(), ImportBackupModalProps, EmergencyUnlockModalProps, CreateVaultModal() (+18 more)
 
 ### Community 10 - "with"
 Cohesion: 0.06
 Nodes (38): name, needs, runs-on, steps, strategy, default, description, type (+30 more)
 
-### Community 11 - "Button"
-Cohesion: 0.09
-Nodes (26): ExportCsvModal(), EmergencyKitModal(), EmergencyKitModalProps, IdentityScreen(), FolderManagerModal(), handleDeleteFolder(), handleRenameFolder(), renderTreeNode() (+18 more)
+### Community 11 - "SettingsScreen.tsx"
+Cohesion: 0.06
+Nodes (54): setAutoBackupMaxDays(), DEFAULT_SHORTCUTS, formatShortcut(), getShortcuts(), matchesShortcut(), resetAllShortcuts(), saveShortcut(), ShortcutAction (+46 more)
 
 ### Community 12 - "emergencyAccessEngine.ts"
-Cohesion: 0.09
-Nodes (26): EmergencyGrantPackage, EmergencyGrantPackageSchema, generateBeneficiaryCertificateHtml(), inspectEmergencyGrant(), UnencryptedEmergencyPayloadSchema, unlockEmergencyGrant(), WaitPeriodStatus, EncryptedSharingPackage (+18 more)
+Cohesion: 0.08
+Nodes (27): calculateWaitPeriodStatus(), EmergencyGrantPackage, EmergencyGrantPackageSchema, generateBeneficiaryCertificateHtml(), UnencryptedEmergencyPayload, UnencryptedEmergencyPayloadSchema, WaitPeriodStatus, EncryptedSharingPackage (+19 more)
 
 ### Community 14 - "AegisAutofillService.java"
 Cohesion: 0.10
@@ -218,44 +219,40 @@ Cohesion: 0.06
 Nodes (33): compilerOptions, allowImportingTsExtensions, alwaysStrict, baseUrl, exactOptionalPropertyTypes, forceConsistentCasingInFileNames, isolatedModules, jsx (+25 more)
 
 ### Community 17 - "vaultExport.ts"
-Cohesion: 0.11
-Nodes (18): calculateSha256(), decryptAttachmentBlob(), encryptAttachmentBlob(), MAX_ATTACHMENT_SIZE_BYTES, RECOMMENDED_VAULT_TARGET_BYTES, StorageQuotaEstimate, uint8ArrayToBase64(), validateAttachmentSize() (+10 more)
+Cohesion: 0.09
+Nodes (19): calculateSha256(), decryptAttachmentBlob(), encryptAttachmentBlob(), MAX_ATTACHMENT_SIZE_BYTES, RECOMMENDED_VAULT_TARGET_BYTES, StorageQuotaEstimate, validateAttachmentSize(), AttachmentMetadata (+11 more)
 
 ### Community 18 - "package.json"
 Cohesion: 0.07
-Nodes (40): dependencies, @capacitor/core@^8.5.2, class-variance-authority@^0.7.1, clsx@^2.1.1, dexie@^4.4.5, @fontsource-variable/jetbrains-mono@^5.3.1, @fontsource-variable/plus-jakarta-sans@^5.3.1, libsodium-wrappers-sumo@^0.8.4 (+32 more)
-
-### Community 19 - "AegisKeystoreCrypto"
-Cohesion: 0.10
-Nodes (3): BiometricPrompt.AuthenticationCallback, android.text.TextWatcher, AegisKeystoreCrypto
+Nodes (37): dependencies, @capacitor/core@^8.5.2, class-variance-authority@^0.7.1, clsx@^2.1.1, dexie@^4.4.5, @fontsource-variable/jetbrains-mono@^5.3.1, @fontsource-variable/plus-jakarta-sans@^5.3.1, libsodium-wrappers-sumo@^0.8.4 (+29 more)
 
 ### Community 20 - "steps"
 Cohesion: 0.06
 Nodes (31): environment, runs-on, steps, concurrency, cancel-in-progress, group, DEPLOY_TARGET, GITHUB_ACTIONS (+23 more)
 
 ### Community 21 - "vault/types.ts"
-Cohesion: 0.06
-Nodes (31): AadhaarPayload, ApiKeyPayload, AtmPinPayload, AttachmentId, AuditEvent, BankAccountPayload, BankLoginPayload, BankProfilePayload (+23 more)
+Cohesion: 0.07
+Nodes (28): AadhaarPayload, ApiKeyPayload, AtmPinPayload, AttachmentId, AuditEvent, BankAccountPayload, BankLoginPayload, BankProfilePayload (+20 more)
 
 ### Community 22 - "vaultCrypto.ts"
-Cohesion: 0.23
-Nodes (12): DecryptedVaultDomain, DEFAULT_VAULT_SETTINGS, AuthenticationFailedError, generateRecoveryPhrase(), normalizeRecoveryPhrase(), splitRecoveryPhrase(), validateRecoveryPhrase(), deriveRecoveryKey() (+4 more)
+Cohesion: 0.13
+Nodes (22): ExtensionMessage, handleMessage(), lockVault(), resetAutoLockAlarm(), doesUrlMatchOrigin(), getRegistrableDomain(), isAllowedAutofillOrigin(), PUBLIC_MULTI_TLDS (+14 more)
 
 ### Community 23 - "secretGenerator.ts"
 Cohesion: 0.09
 Nodes (38): COMPANIES, EMAIL_PROVIDERS, FIRST_NAMES, formatAddress(), generateBurnerPersona(), getRandomAlpha(), getRandomDigits(), getRandomElement() (+30 more)
 
 ### Community 25 - "devDependencies"
-Cohesion: 0.09
-Nodes (22): devDependencies, autoprefixer@^10.4.20, @capacitor/android@^8.5.2, eslint@^9.20.0, jsdom@^26.0.0, postcss@^8.5.2, @tauri-apps/cli@^2.13.1, @testing-library/react@^16.2.0 (+14 more)
+Cohesion: 0.08
+Nodes (25): devDependencies, autoprefixer@^10.4.20, @capacitor/android@^8.5.2, eslint@^9.20.0, jsdom@^26.0.0, postcss@^8.5.2, prettier@^3.5.1, @tauri-apps/cli@^2.13.1 (+17 more)
 
-### Community 26 - "Badge"
-Cohesion: 0.10
-Nodes (17): class-variance-authority, calculateWaitPeriodStatus(), ACCESS_LEVEL_OPTIONS, EmergencyAccessModal(), downloadGrantFile(), performCreateContact(), EmergencyAccessModalProps, WAIT_PERIOD_OPTIONS (+9 more)
+### Community 26 - "EmergencyAccessModal"
+Cohesion: 0.18
+Nodes (7): EmergencyAccessModal(), downloadGrantFile(), handleDeleteContact(), handlePrintCertificate(), performCreateContact(), handlePrint(), openPrintableHtmlSafely()
 
 ### Community 27 - "VaultError.ts"
-Cohesion: 0.12
-Nodes (15): BreachCheckResult, calculateSha1Hex(), checkPasswordBreachPwned(), handleScan(), AttachmentTooLargeError, BaseVaultError, ImportValidationFailedError, MigrationFailedError (+7 more)
+Cohesion: 0.13
+Nodes (16): inspectEmergencyGrant(), executeContainerMigration(), migrationRegistry, validateMigrationPreflight(), AttachmentTooLargeError, BaseVaultError, CryptoOperationFailedError, ImportValidationFailedError (+8 more)
 
 ### Community 28 - "App"
 Cohesion: 0.12
@@ -263,15 +260,15 @@ Nodes (10): ExtensionLoginSummary, findUsernameInput(), main(), attachBadge(), r
 
 ### Community 29 - "useUiStore"
 Cohesion: 0.09
-Nodes (27): [1.0.5] — 2026-12-17, AppMode, ThemeMode, ImportBackupModal(), PlatformDownloadModal(), PlatformDownloadModalProps, PlatformDownloadTab, PALETTE_DOTS (+19 more)
+Nodes (27): AppMode, ThemeMode, handleAddChecklistItem(), handleSaveNote(), PlatformDownloadModal(), PlatformDownloadModalProps, PlatformDownloadTab, PALETTE_DOTS (+19 more)
 
 ### Community 30 - "EncryptedVaultContainer"
-Cohesion: 0.09
-Nodes (15): base64ToUint8Array(), executeContainerMigration(), migrationRegistry, MigrationStep, upgradeVaultKdfParams(), validateMigrationPreflight(), handleUpgrade(), CryptoOperationFailedError (+7 more)
+Cohesion: 0.16
+Nodes (6): MigrationStep, StorageQuotaExceededError, EncryptedVaultContainer, CreateVaultCryptoResult, validateEncryptedContainer(), TauriSqliteRepository
 
 ### Community 31 - "PasswordDetailSheet"
-Cohesion: 0.11
-Nodes (15): RFC-4226, RFC-4648, decodeBase32(), extractTotpSecret(), formatTotpCode(), generateTotp(), parseOtpauthUri(), RFC-6238 (+7 more)
+Cohesion: 0.06
+Nodes (28): RFC-4226, RFC-4648, CardIssuer, detectCardIssuer(), formatCardNumber(), formatPan(), maskAadhaar(), maskCardNumber() (+20 more)
 
 ### Community 32 - "contrastEngine.ts"
 Cohesion: 0.13
@@ -283,31 +280,27 @@ Nodes (14): AegisBiometric, aegisBiometricClient, AegisBiometricPluginInterface,
 
 ### Community 34 - "securityAnalyzer.ts"
 Cohesion: 0.12
-Nodes (21): 2026-12-17 — v1.0.3 (Instant Native-App Vault Navigation & 2,000+ Entry Performance), preloadAllVaultRoutes(), COMMON_COMPROMISED_PASSWORDS, isCommonPassword(), analyzeVaultHealth(), ExtractedSecret, extractSecretsFromItem(), FindingSeverity (+13 more)
-
-### Community 35 - "cardHelpers.ts"
-Cohesion: 0.38
-Nodes (7): CardIssuer, detectCardIssuer(), formatCardNumber(), formatPan(), maskAadhaar(), maskCardNumber(), validateLuhn()
+Nodes (18): COMMON_COMPROMISED_PASSWORDS, isCommonPassword(), analyzeVaultHealth(), ExtractedSecret, extractSecretsFromItem(), FindingSeverity, isPredictablePattern(), PREDICTABLE_PATTERNS (+10 more)
 
 ### Community 36 - "AddEditItemModal.tsx"
-Cohesion: 0.15
-Nodes (17): CustomField, MpinHistoryEntry, PasswordHistoryEntry, LOWERCASE_SAVE_KEYS, UPPERCASE_SAVE_KEYS, BANK_ACCOUNT_TYPE_OPTIONS, BANK_LINKABLE_TYPES, DOCUMENT_TYPE_OPTIONS (+9 more)
+Cohesion: 0.14
+Nodes (18): MpinHistoryEntry, PasswordHistoryEntry, handleSave(), LOWERCASE_SAVE_KEYS, UPPERCASE_SAVE_KEYS, BANK_ACCOUNT_TYPE_OPTIONS, BANK_LINKABLE_TYPES, DOCUMENT_TYPE_OPTIONS (+10 more)
 
 ### Community 37 - "DashboardScreen.tsx"
-Cohesion: 0.05
-Nodes (17): VAULT_SCREEN_MAP, getCachedSecurityReport(), setCachedSecurityReport(), BankingScreen(), CardsScreen(), DashboardScreen(), getBrandTint(), MONOGRAM_TINTS (+9 more)
+Cohesion: 0.17
+Nodes (12): analyzeVaultHealthInWorker(), getCachedSecurityReport(), setCachedSecurityReport(), DashboardScreen(), getBrandTint(), MONOGRAM_TINTS, CrossfadeIcon(), LiveTotpBadge (+4 more)
 
 ### Community 38 - "AegisSqliteHelper"
-Cohesion: 0.07
+Cohesion: 0.10
 Nodes (3): AegisSqliteHelper, AutofillCredentialRecord, [1.0.9] — 2026-12-21
 
 ### Community 39 - "Folder & Route Map"
-Cohesion: 0.18
-Nodes (14): handleDeleteContact(), beginSystemDialog(), clearSafetyTimer(), endSystemDialog(), guardedConfirm(), installGlobalFilePickerGuard(), onChangeCapture(), onClickCapture() (+6 more)
+Cohesion: 0.29
+Nodes (6): FilePort, ReadFileOptions, SaveFileOptions, SelectedFile, WebFilePort, webFilePort
 
-### Community 40 - "SqliteVaultRepository.ts"
-Cohesion: 0.10
-Nodes (7): AegisVault — Key Architecture & Design Decisions, EncryptedAttachmentRecord, AutofillIndexItem, CapturedCredentialRecord, NativeAegisSqlite, SqliteVaultRepository, sqliteVaultRepository
+### Community 40 - "SqliteVaultRepository"
+Cohesion: 0.14
+Nodes (3): AegisVault — Key Architecture & Design Decisions, extractCleanHostnames(), SqliteVaultRepository
 
 ### Community 42 - "AegisVault — Project Bio-Data & Architectural Reference Manual"
 Cohesion: 0.09
@@ -334,52 +327,52 @@ Cohesion: 0.13
 Nodes (10): ChromiumNativeManifest, FirefoxNativeManifest, KEYRING_SERVICE, NATIVE_HOST_NAME, open_backup_folder(), resolve_aegis_base_dir(), run(), save_rolling_backup() (+2 more)
 
 ### Community 48 - "VaultItemEnvelope"
-Cohesion: 0.11
-Nodes (21): UnencryptedEmergencyPayload, IndexedItem, InMemorySearchIndex, VaultItemEnvelope, VaultItemType, AddEditItemModalProps, ItemDetailSheetProps, formatFieldLabel() (+13 more)
+Cohesion: 0.07
+Nodes (34): IndexedItem, InMemorySearchIndex, inMemorySearchIndex, SearchFilterOptions, SortOrder, VaultItemEnvelope, VaultItemType, BankingScreen() (+26 more)
 
 ### Community 49 - "AegisClipboardPlugin.java"
 Cohesion: 0.12
 Nodes (3): MainActivity, AegisClipboardPlugin, AegisFileSharePlugin
 
 ### Community 50 - "AegisVault — Changelog"
-Cohesion: 0.13
-Nodes (14): [1.0.10] — 2026-12-23, [1.0.6] — 2026-12-18, [1.0.7] — 2026-12-18, [1.0.8] — 2026-12-19, 2026-12-14 — Deep Repository Audit & Memory Enrichment, 2026-12-16 — Phase 1: Deep Crypto, RAM Hygiene, Worker KDF & Session Hardening, 2026-12-16 — Phase 4: Cognitive UI/UX Redesign (Stitch Design System + Semantic Tokens), 2026-12-16 — Phase 5 Track A: Cross-Browser Autofill Extension (WXT MV3) (+6 more)
+Cohesion: 0.12
+Nodes (16): [1.0.10] — 2026-12-23, [1.0.6] — 2026-12-18, [1.0.7] — 2026-12-18, [1.0.8] — 2026-12-19, 2026-12-14 — Deep Repository Audit & Memory Enrichment, 2026-12-16 — Phase 0: Repo Cleanup, Effect Fix & Cryptographic ID Hygiene, 2026-12-16 — Phase 1: Deep Crypto, RAM Hygiene, Worker KDF & Session Hardening, 2026-12-16 — Phase 4: Cognitive UI/UX Redesign (Stitch Design System + Semantic Tokens) (+8 more)
 
 ### Community 51 - "AppVaultService"
-Cohesion: 0.07
-Nodes (20): AppVaultService, AutoBackupFlushResult, clearStagedAutoBackup(), flushPendingAutoBackup(), run(), getLastAutoBackupMeta(), getLocalBackupDateStamp(), getTodayAutoBackupFilename() (+12 more)
+Cohesion: 0.10
+Nodes (7): AppVaultService, stageEncryptedAutoBackup(), EmergencyContact, VaultRecord, VaultItemNotFoundError, VaultNotFoundError, reencryptVaultPayload()
 
-### Community 52 - "CustomSelect"
-Cohesion: 0.12
-Nodes (11): [1.0.11] — 2026-12-23, getStorageQuotaEstimate(), CapturedCredentialsBanner(), DocumentsScreen(), ImportExternalModal(), handleCommitImport(), handleReset(), AddEditPasswordModal() (+3 more)
+### Community 52 - "DocumentsScreen.tsx"
+Cohesion: 0.10
+Nodes (12): normalizeVaultPath(), VAULT_SCREEN_MAP, VaultRouteCache, getStorageQuotaEstimate(), DocumentsScreen(), PasswordsScreen(), SafeAttachmentPreview, useProgressiveList() (+4 more)
 
-### Community 53 - "generateSecureId"
-Cohesion: 0.15
-Nodes (11): 2026-12-16 — Phase 0: Repo Cleanup, Effect Fix & Cryptographic ID Hygiene, AddEditItemModal(), addCustomField(), handleLinkedBankSelect(), handleQuickSaveBankAccount(), handleSave(), updateField(), handleAddChecklistItem() (+3 more)
+### Community 53 - "WelcomeScreen"
+Cohesion: 0.16
+Nodes (11): [1.0.5] — 2026-12-17, 2026-12-16 — v1.0.0-rc2 Pre-Tag Hotfixes (4 Surgical Fixes), WelcomeScreen(), AssembleBlock, AssembleDirection, HIDDEN_TRANSFORM, RevealBlock(), RevealBlockProps (+3 more)
 
 ### Community 54 - "tauri.conf.json"
 Cohesion: 0.11
 Nodes (17): app, security, windows, build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist (+9 more)
 
 ### Community 55 - "SodiumCryptoProvider.ts"
-Cohesion: 0.29
-Nodes (6): AeadEncryptionResult, KdfParams, cryptoProvider, WrappedBytes, CryptoWorkerRequest, CryptoWorkerResponse
+Cohesion: 0.17
+Nodes (11): createMockBinaryBlob(), seedActiveVaultWithDemoData(), DEMO_ATTACHMENTS, DEMO_FOLDERS, generateDemoVaultItems(), AeadEncryptionResult, KdfParams, cryptoProvider (+3 more)
 
 ### Community 56 - "NotesScreen.tsx"
-Cohesion: 0.12
-Nodes (5): getItemTypeIcon(), getItemTypeLabel(), NotesScreen(), handleSaveNote(), SidebarFilter
+Cohesion: 0.09
+Nodes (13): getItemTypeIcon(), getItemTypeLabel(), NotesScreen(), SidebarFilter, SecurityCenterScreen(), Card, CardContent, CardFooter (+5 more)
 
 ### Community 57 - "logger"
-Cohesion: 0.31
-Nodes (5): LogContext, Logger, LogLevel, sanitizeContext(), SENSITIVE_KEY_PATTERNS
+Cohesion: 0.27
+Nodes (6): LogContext, Logger, logger, LogLevel, sanitizeContext(), SENSITIVE_KEY_PATTERNS
 
-### Community 58 - "ItemDetailSheet"
-Cohesion: 0.20
-Nodes (4): ItemDetailSheet(), closePreview(), handlePreviewAttachment(), handleRestoreMpin()
+### Community 58 - "walletEngine.ts"
+Cohesion: 0.33
+Nodes (6): generateEmergencyPrintableHtml(), maskPrivateKey(), normalizeSeedPhrase(), SeedWordCount, ValidatedSeedPhrase, validateWalletSeedPhrase()
 
 ### Community 59 - "vitest"
-Cohesion: 0.09
-Nodes (9): @testing-library/react, @testing-library/user-event, vitest, MockBroadcastChannel, SecureNotePayload, AegisDexieDatabase, DexieVaultRepository, dexieVaultRepository (+1 more)
+Cohesion: 0.12
+Nodes (13): @testing-library/user-event@^14.6.1, @testing-library/react, @testing-library/user-event, vitest, PrivateKeyPayload, TotpPayload, WalletSeedPayload, SessionState (+5 more)
 
 ### Community 60 - "scripts"
 Cohesion: 0.14
@@ -389,10 +382,6 @@ Nodes (14): scripts, build, build:android, build:tauri, cap:sync, dev, format, l
 Cohesion: 0.14
 Nodes (13): 1. Passkey Support (WebAuthn / FIDO2), 2. Scheduled Encrypted Auto-Backups, 3. Masked Email / Email Alias Integration, 4. Chrome & Firefox Extension Companion, AegisVault — Pending & Future Features Roadmap, Architecture & Technical Design, Architecture & Technical Design, Architecture & Technical Design (+5 more)
 
-### Community 62 - "WebClipboardPort"
-Cohesion: 0.21
-Nodes (4): 2026-12-16 — v1.0.0-rc2 Pre-Tag Hotfixes (4 Surgical Fixes), ClipboardPort, ClipboardWriteOptions, WebClipboardPort
-
 ### Community 63 - "ClockPort"
 Cohesion: 0.06
 Nodes (19): ClockPort, SecureRandomPort, VisibilityListener, VisibilityPort, systemClock, SystemClockPort, webSecureRandom, WebSecureRandomPort (+11 more)
@@ -401,13 +390,9 @@ Nodes (19): ClockPort, SecureRandomPort, VisibilityListener, VisibilityPort, sys
 Cohesion: 0.14
 Nodes (4): AttachmentRepository, EncryptedAttachmentStream, AuditRepository, EncryptedAuditEventRecord
 
-### Community 65 - "AutofillAuthActivity"
-Cohesion: 0.16
-Nodes (9): AutofillAuthActivity, 2026-12-16 — v1.0.1 (Linux WebKitGTK 60fps, Light Theme, Android Safe-Area/Biometrics, Native Auto-Backup & Extension Upgrade), AegisVault — Project Map, How Key Modules Connect, Overview, Storage & Database Schemas, Tech Stack, 6-Phase v1.0 Release Roadmap (+1 more)
-
-### Community 66 - "background.ts"
-Cohesion: 0.38
-Nodes (8): ExtensionMessage, handleMessage(), lockVault(), resetAutoLockAlarm(), doesUrlMatchOrigin(), getRegistrableDomain(), isAllowedAutofillOrigin(), PUBLIC_MULTI_TLDS
+### Community 65 - "AppShell"
+Cohesion: 0.11
+Nodes (14): [1.0.11] — 2026-12-23, AegisVault — Project Map, Folder & Route Map, How Key Modules Connect, Overview, Storage & Database Schemas, ProtectedRoute(), RootRedirect() (+6 more)
 
 ### Community 68 - "jobs"
 Cohesion: 0.17
@@ -417,13 +402,13 @@ Nodes (11): name, needs, runs-on, concurrency, cancel-in-progress, group, jobs, 
 Cohesion: 0.36
 Nodes (8): detectExternalFormat(), ExternalFormat, getColumnIndex(), importExternalPasswordFile(), parseCsvRows(), RFC-4180, handleFileSelect(), handleFormatChange()
 
-### Community 71 - "deviceAuth.ts"
-Cohesion: 0.61
-Nodes (6): clearQuickPin(), getQuickPinRemainingAttempts(), hasQuickPin(), purgeLegacyQuickPin(), setupQuickPin(), unwrapWithQuickPin()
+### Community 71 - "AppVaultService.ts"
+Cohesion: 0.20
+Nodes (14): getLastAutoBackupMeta(), getLocalBackupDateStamp(), CreateVaultInput, RecoverVaultInput, UnlockVaultInput, VaultSettings, ValidationError, clearQuickPin() (+6 more)
 
-### Community 73 - "app/App.tsx"
-Cohesion: 0.16
-Nodes (18): App(), router, hasStagedAutoBackup(), isAutoBackupEnabled(), isTauriRuntime(), PwaUpdateBanner(), isSystemDialogActive(), fetchDeveloperNotice() (+10 more)
+### Community 73 - "systemDialogGuard.ts"
+Cohesion: 0.50
+Nodes (7): beginSystemDialog(), clearSafetyTimer(), endSystemDialog(), guardedConfirm(), installGlobalFilePickerGuard(), onChangeCapture(), onClickCapture()
 
 ### Community 74 - "AegisVault: Android APK CI/CD & System Autofill Engineering Guide"
 Cohesion: 0.18
@@ -441,13 +426,13 @@ Nodes (11): with, cache, distribution, java-version, key, name, node-version, pa
 Cohesion: 0.38
 Nodes (11): steps, steps, steps, steps, steps, id, if, name (+3 more)
 
-### Community 78 - "demoSeeder.ts"
-Cohesion: 0.36
-Nodes (5): createMockBinaryBlob(), seedActiveVaultWithDemoData(), DEMO_ATTACHMENTS, DEMO_FOLDERS, generateDemoVaultItems()
+### Community 78 - "breachChecker.ts"
+Cohesion: 0.53
+Nodes (4): BreachCheckResult, calculateSha1Hex(), checkPasswordBreachPwned(), handleScan()
 
-### Community 80 - "Verified Working Core Features"
-Cohesion: 0.33
-Nodes (5): 2026-12-16 — v1.0.0 Hotfixes & 70/30 Obsidian UI + Extension Alignment, AegisVault — Do Not Break (Invariants & Working Features), Non-Negotiable Security & Engineering Rules, Verified Working Core Features, createDefaultVaultRepository()
+### Community 79 - "LazyTauriVaultRepository"
+Cohesion: 0.21
+Nodes (5): AegisVault — Do Not Break (Invariants & Working Features), Non-Negotiable Security & Engineering Rules, Verified Working Core Features, createDefaultVaultRepository(), LazyTauriVaultRepository
 
 ### Community 82 - "compilerOptions"
 Cohesion: 0.22
@@ -473,13 +458,17 @@ Nodes (6): concurrency, cancel-in-progress, group, name, permissions, contents
 Cohesion: 0.25
 Nodes (8): continue-on-error, name, needs, runs-on, strategy, build-desktop, fail-fast, matrix
 
+### Community 89 - "csvExport.ts"
+Cohesion: 0.60
+Nodes (3): buildVaultCsv(), escapeCsvCell(), RFC-4180
+
 ### Community 92 - "@vitejs/plugin-react"
 Cohesion: 0.33
 Nodes (4): vite@^6.1.0, @vitejs/plugin-react@^4.3.4, vite, @vitejs/plugin-react
 
-### Community 93 - "AppVaultService.ts"
-Cohesion: 0.13
-Nodes (21): Folder & Route Map, ProtectedRoute(), RootRedirect(), normalizeVaultPath(), VaultRouteCache, CreateVaultInput, RecoverVaultInput, UnlockVaultInput (+13 more)
+### Community 93 - "Dialog.tsx"
+Cohesion: 0.18
+Nodes (11): LoginPayload, BreachedItemResult, OnlineBreachCheckModalProps, acquireScrollLock(), FOCUSABLE_SELECTOR, useFocusTrap(), DialogProps, DialogSize (+3 more)
 
 ### Community 94 - "db.ts"
 Cohesion: 0.29
@@ -490,8 +479,8 @@ Cohesion: 0.33
 Nodes (6): AEGIS_KEY_ALIAS, AEGIS_KEY_PASSWORD, AEGIS_KEYSTORE_PASSWORD, ANDROID_KEYSTORE_BASE64, GITHUB_TOKEN, env
 
 ### Community 96 - "nativeFileSaver.ts"
-Cohesion: 0.12
-Nodes (20): @tauri-apps/api@^2.13.0, @tauri-apps/api, performCsvDownload(), closePreview(), handleDownload(), handlePreview(), handlePrintCertificate(), handleDownloadAttachment() (+12 more)
+Cohesion: 0.24
+Nodes (11): performCsvDownload(), handleDownload(), handleDownloadAttachment(), AegisFileShare, SavedFileResult, saveVaultFile(), activeUrls, createTrackedBlobUrl() (+3 more)
 
 ### Community 97 - "default.json"
 Cohesion: 0.33
@@ -526,32 +515,32 @@ Cohesion: 0.67
 Nodes (3): 1. Register Service in `AndroidManifest.xml`, 2. Create Service Metadata: `res/xml/autofill_service_config.xml`, 3. Native Android Service Configuration
 
 ### Community 110 - "VaultFolder"
-Cohesion: 0.26
-Nodes (7): buildFolderTree(), buildNode(), FolderNode, getDescendantFolderIds(), validateFolderMove(), UnencryptedSharingPayload, VaultFolder
+Cohesion: 0.39
+Nodes (5): buildFolderTree(), buildNode(), FolderNode, getDescendantFolderIds(), validateFolderMove()
 
-### Community 123 - "@capacitor/core"
-Cohesion: 0.22
-Nodes (7): 2026-12-16 — Passwordless Demo Vault, Bank Hub, CSV Export, Platform Gating & GitHub Notice/Update Sync, AegisVault — Current State & v1.0 Release Roadmap, Known Security & Bug Debt (Audited Pass #1 & #2), Next Tasks (Release Tagging), Verified Baseline, getPlatformCapabilities(), PlatformCapabilities
+### Community 123 - "AutofillAuthActivity"
+Cohesion: 0.18
+Nodes (9): AutofillAuthActivity, 2026-12-16 — Phase 2: Android Hardware Keystore, Autofill v1.0 & Native Backup/Restore, Tech Stack, 6-Phase v1.0 Release Roadmap, AegisVault — Current State & v1.0 Release Roadmap, Known Security & Bug Debt (Audited Pass #1 & #2), Next Tasks (Release Tagging), Verified Baseline (+1 more)
 
 ## Knowledge Gaps
-- **7 isolated node(s):** `aegisvault`, `RFC-4180`, `RFC-6238`, `RFC-4648`, `RFC-6238` (+2 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 870 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **7 isolated node(s):** `aegisvault`, `RFC-4180`, `RFC-4226`, `RFC-4648`, `RFC-6238` (+2 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 868 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **34 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `AppVaultService` connect `AppVaultService` to `SodiumCryptoProvider`, `ItemDetailSheet.tsx`, `SettingsScreen.tsx`, `NetworkGuard`, `AppShell.tsx`, `cn`, `ref_react`, `Button`, `vault/types.ts`, `vaultCrypto.ts`, `Badge`, `useUiStore`, `biometricAuth.ts`, `AddEditItemModal.tsx`, `DashboardScreen.tsx`, `SqliteVaultRepository.ts`, `VaultService`, `UI & Accessibility Guidelines`, `VaultItemEnvelope`, `CustomSelect`, `NotesScreen.tsx`, `vitest`, `AutofillAuthActivity`, `app/App.tsx`, `demoSeeder.ts`, `AppVaultService.ts`?**
-  _High betweenness centrality (0.097) - this node is a cross-community bridge._
+- **Why does `AppVaultService` connect `AppVaultService` to `SodiumCryptoProvider`, `SqliteVaultRepository.ts`, `app/App.tsx`, `NetworkGuard`, `cn`, `ref_react`, `SettingsScreen.tsx`, `vaultExport.ts`, `vault/types.ts`, `vaultCrypto.ts`, `useUiStore`, `biometricAuth.ts`, `AddEditItemModal.tsx`, `DashboardScreen.tsx`, `SqliteVaultRepository`, `VaultService`, `UI & Accessibility Guidelines`, `VaultItemEnvelope`, `DocumentsScreen.tsx`, `SodiumCryptoProvider.ts`, `NotesScreen.tsx`, `vitest`, `AppShell`, `AppVaultService.ts`, `.purgeEntireVault`, `Dialog.tsx`?**
+  _High betweenness centrality (0.134) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `AppVaultService` (e.g. with `Graph-First Code Navigation (Graphify — Low-Token Discipline)` and `AegisVault — Key Architecture & Design Decisions`) actually correct?**
   _`AppVaultService` has 3 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `aegisvault`, `RFC-4180`, `RFC-6238` to the rest of the system?**
+- **What connects `aegisvault`, `RFC-4180`, `RFC-4226` to the rest of the system?**
   _7 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `ItemDetailSheet.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.12923076923076923 - nodes in this community are weakly interconnected._
-- **Why does `Verified Working Core Features` connect `Verified Working Core Features` to `SodiumCryptoProvider`, `AegisAutofillService.java`, `com.getcapacitor.PluginCall`, `SqliteVaultRepository.ts`, `AegisClipboardPlugin.java`, `vitest`, `WebClipboardPort`, `AutofillAuthActivity`, `LazyTauriVaultRepository`, `@capacitor/core`?**
-  _High betweenness centrality (0.061) - this node is a cross-community bridge._
-- **Should `SettingsScreen.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.10887096774193548 - nodes in this community are weakly interconnected._
-- **Why does `generateSecureId()` connect `generateSecureId` to `SodiumCryptoProvider`, `ItemDetailSheet.tsx`, `ref_react`, `Button`, `secretGenerator.ts`, `useUiStore`, `securityAnalyzer.ts`, `AddEditItemModal.tsx`, `AppVaultService`, `SodiumCryptoProvider.ts`, `NotesScreen.tsx`, `ItemDetailSheet`, `AutofillAuthActivity`, `externalImporters.ts`, `AppVaultService.ts`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+- **Should `app/App.tsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.05945945945945946 - nodes in this community are weakly interconnected._
+- **Why does `vitest` connect `vitest` to `sanitize.ts`, `SqliteVaultRepository.ts`, `app/App.tsx`, `NetworkGuard`, `cn`, `ref_react`, `SettingsScreen.tsx`, `emergencyAccessEngine.ts`, `vaultExport.ts`, `package.json`, `vault/types.ts`, `vaultCrypto.ts`, `secretGenerator.ts`, `devDependencies`, `VaultError.ts`, `useUiStore`, `PasswordDetailSheet`, `contrastEngine.ts`, `biometricAuth.ts`, `securityAnalyzer.ts`, `SqliteVaultRepository`, `SodiumCryptoProvider.ts`, `NotesScreen.tsx`, `logger`, `walletEngine.ts`, `WebClipboardPort`, `externalImporters.ts`, `AppVaultService.ts`, `breachChecker.ts`, `csvExport.ts`, `@vitejs/plugin-react`, `Dialog.tsx`, `nativeFileSaver.ts`, `pickRandomRecoveryIndices`, `VaultFolder`?**
+  _High betweenness centrality (0.056) - this node is a cross-community bridge._
+- **Should `NetworkGuard` be split into smaller, more focused modules?**
+  _Cohesion score 0.07272727272727272 - nodes in this community are weakly interconnected._
+- **Why does `Verified Working Core Features` connect `LazyTauriVaultRepository` to `SodiumCryptoProvider`, `app/App.tsx`, `AegisAutofillService.java`, `com.getcapacitor.PluginCall`, `SqliteVaultRepository`, `AegisClipboardPlugin.java`, `vitest`, `WebClipboardPort`, `AppShell`, `AutofillAuthActivity`?**
+  _High betweenness centrality (0.055) - this node is a cross-community bridge._

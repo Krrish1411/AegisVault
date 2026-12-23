@@ -30,6 +30,9 @@ export function ImportShareModal({
   const [isDecrypting, setIsDecrypting] = React.useState(false);
   const [isImporting, setIsImporting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const isNative = Capacitor.isNativePlatform();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = React.useState(false);
 
   const [decryptedPackage, setDecryptedPackage] = React.useState<{
     items: VaultItemEnvelope[];
@@ -38,10 +41,7 @@ export function ImportShareModal({
     exportedByRole: string;
   } | null>(null);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processSelectedFile = (file: File) => {
     setFilename(file.name);
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -51,7 +51,17 @@ export function ImportShareModal({
         setError(null);
       }
     };
+    reader.onerror = () => {
+      setError('Failed to read sharing package file');
+    };
     reader.readAsText(file);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    processSelectedFile(file);
   };
 
   const handleDecrypt = async (e: React.FormEvent) => {
@@ -143,22 +153,62 @@ export function ImportShareModal({
 
         {!decryptedPackage ? (
           <form onSubmit={handleDecrypt} className="space-y-4">
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="text-xs font-medium text-text-secondary">Sharing Package (.aegispkg)</label>
-              <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-border p-5 text-center hover:border-accent transition-colors">
-                <label className="cursor-pointer space-y-1">
-                  <Upload className="mx-auto h-7 w-7 text-text-muted" />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={isNative ? '*/*' : '.aegispkg,.json'}
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+              {isNative ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full min-h-[48px] gap-2 justify-center"
+                >
+                  <Upload className="h-4 w-4 text-accent shrink-0" />
+                  <span className="truncate">
+                    {filename ? `Change File (${filename})` : 'Tap to Select .aegispkg File'}
+                  </span>
+                </Button>
+              ) : (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) processSelectedFile(file);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-5 text-center transition-colors ${
+                    isDragging
+                      ? 'border-accent bg-accent/5'
+                      : 'border-border hover:border-accent/60'
+                  }`}
+                >
+                  <Upload className="h-7 w-7 text-text-muted" />
                   <div className="text-xs text-text-primary font-medium">
-                    {filename ? filename : 'Click to select .aegispkg file'}
+                    {filename ? filename : 'Drag & drop a .aegispkg file here'}
                   </div>
-                  <input
-                    type="file"
-                    accept={Capacitor.isNativePlatform() ? '*/*' : '.aegispkg,.json'}
-                    onChange={handleFileSelect}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="mt-1 gap-1.5"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{filename ? 'Change File' : 'Select File'}</span>
+                  </Button>
+                </div>
+              )}
             </div>
 
             {packageJson && (

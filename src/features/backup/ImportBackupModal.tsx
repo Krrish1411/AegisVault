@@ -29,6 +29,9 @@ export function ImportBackupModal({
   const [mode, setMode] = React.useState<'replace' | 'merge'>('merge');
   const [isImporting, setIsImporting] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
+  const isNative = Capacitor.isNativePlatform();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
@@ -41,10 +44,7 @@ export function ImportBackupModal({
     }
   }, [open]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processSelectedFile = (file: File) => {
     setBackupFile(file);
     setError(undefined);
 
@@ -57,6 +57,13 @@ export function ImportBackupModal({
       setError('Failed to read file');
     };
     reader.readAsText(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    processSelectedFile(file);
   };
 
   const handleImport = async (e: React.FormEvent) => {
@@ -125,21 +132,70 @@ export function ImportBackupModal({
     >
       <form onSubmit={handleImport} className="space-y-4 pt-2">
         {/* File Selector */}
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <label htmlFor="backup-file-input" className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
             <FileArchive className="h-3.5 w-3.5 text-accent" />
             <span>Select Backup File (.aegisvault or .json)</span>
           </label>
-          <div className="flex items-center gap-2">
-            <input
-              id="backup-file-input"
-              type="file"
-              accept={Capacitor.isNativePlatform() ? '*/*' : '.aegisvault,.json'}
-              onChange={handleFileChange}
+          <input
+            ref={fileInputRef}
+            id="backup-file-input"
+            type="file"
+            accept={isNative ? '*/*' : '.aegisvault,.json'}
+            onChange={handleFileChange}
+            disabled={isImporting}
+            className="hidden"
+          />
+          {isNative ? (
+            <Button
+              type="button"
+              variant="outline"
               disabled={isImporting}
-              className="block w-full text-xs text-text-muted file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-surface-subtle file:text-text-primary hover:file:bg-border cursor-pointer"
-            />
-          </div>
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full min-h-[48px] gap-2 justify-center"
+            >
+              <Upload className="h-4 w-4 text-accent shrink-0" />
+              <span className="truncate">
+                {backupFile ? `Change Backup (${backupFile.name})` : 'Tap to Select Backup File'}
+              </span>
+            </Button>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!isImporting) setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                if (isImporting) return;
+                const file = e.dataTransfer.files?.[0];
+                if (file) processSelectedFile(file);
+              }}
+              className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-5 text-center transition-colors ${
+                isDragging
+                  ? 'border-accent bg-accent/5'
+                  : 'border-border hover:border-accent/60'
+              }`}
+            >
+              <Upload className="h-7 w-7 text-text-muted" />
+              <div className="text-xs text-text-primary font-medium">
+                {backupFile ? backupFile.name : 'Drag & drop your .aegisvault backup here'}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isImporting}
+                onClick={() => fileInputRef.current?.click()}
+                className="mt-1 gap-1.5"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{backupFile ? 'Change File' : 'Select Backup File'}</span>
+              </Button>
+            </div>
+          )}
           {backupFile && (
             <p className="text-[11px] text-text-secondary font-mono pt-1">
               Selected: {backupFile.name} ({(backupFile.size / 1024).toFixed(1)} KB)
