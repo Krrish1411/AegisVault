@@ -16,12 +16,14 @@ import { splitRecoveryPhrase } from '@/security/crypto/bip39';
 import { pickRandomRecoveryIndices } from './recoveryChallenge';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { saveFileToDownloads } from '@/lib/platform/nativeFileSaver';
+import { setRecoveryCheckPending } from '@/lib/platform/recoveryReminder';
 import { useUiStore } from '@/state/uiStore';
 
 export interface RecoverySetupModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   recoveryPhrase: string;
+  /** Runs after the words were checked, and after the user chose to skip. */
   onConfirmed: () => void;
 }
 
@@ -40,7 +42,7 @@ export function RecoverySetupModal({
     };
   }, [open]);
 
-  const [step, setStep] = React.useState<'display' | 'verify'>('display');
+  const [step, setStep] = React.useState<'display' | 'verify' | 'skip'>('display');
   const [copied, setCopied] = React.useState(false);
 
   const words = React.useMemo(() => splitRecoveryPhrase(recoveryPhrase), [recoveryPhrase]);
@@ -56,6 +58,7 @@ export function RecoverySetupModal({
 
   React.useEffect(() => {
     if (open) {
+      setRecoveryCheckPending(true);
       setStep('display');
       setChallengeIndices(pickRandomRecoveryIndices(words.length || 24, 3));
       setInput1('');
@@ -122,9 +125,10 @@ export function RecoverySetupModal({
       return;
     }
 
+    setRecoveryCheckPending(false);
     addToast({
-      title: 'Recovery Phrase Verified',
-      description: 'Your recovery key wrap is confirmed and ready.',
+      title: 'Recovery words checked',
+      description: 'You can use them to get back in if you forget your master password.',
       variant: 'success',
     });
 
@@ -136,16 +140,46 @@ export function RecoverySetupModal({
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) {
-          // If closed before verification, still trigger confirmed to not trap user
-          onConfirmed();
+        if (v) {
+          onOpenChange(true);
+          return;
         }
-        onOpenChange(v);
+        // Closing never skips by itself: ask first, and closing the question goes back to the words
+        setStep((current) => (current === 'skip' ? 'display' : 'skip'));
       }}
-      title="Master Recovery Phrase"
-      description="Your 24-word BIP39 emergency recovery phrase provides mathematical recovery if you ever lose your master password."
+      title="Your 24 recovery words"
+      description="Write these words down in order. They open your vault if you forget your master password."
     >
-      {step === 'display' ? (
+      {step === 'skip' ? (
+        <div className="space-y-5 pt-2">
+          <div className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4" role="alert">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-ink">Skip without checking the words?</p>
+              <p className="text-[13px] leading-relaxed text-text-secondary">
+                If you forget your master password and don&apos;t have these words, everything in this vault is lost.
+                Nobody can reset it. The words won&apos;t be shown again, but you can make new ones from the Dashboard.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onConfirmed();
+                onOpenChange(false);
+              }}
+            >
+              Skip for now
+            </Button>
+            <Button type="button" size="sm" onClick={() => setStep('display')}>
+              Back to the words
+            </Button>
+          </div>
+        </div>
+      ) : step === 'display' ? (
         <div className="space-y-5 pt-2">
           {/* Warning Banner */}
           <div className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3.5 text-xs text-warning">

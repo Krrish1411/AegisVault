@@ -25,6 +25,7 @@ import { PasswordDetailSheet } from '@/features/passwords/PasswordDetailSheet';
 import { OnboardingTourModal } from '@/features/onboarding/OnboardingTourModal';
 import { ImportExternalModal } from '@/features/migration/ImportExternalModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
+import { RecoveryReminderBanner } from '@/features/recovery/RecoveryReminderBanner';
 import {
   analyzeVaultHealthInWorker,
   getCachedSecurityReport,
@@ -239,6 +240,8 @@ export function DashboardScreen() {
           </Button>
         </div>
       </div>
+
+      <RecoveryReminderBanner />
 
       {/* Dismissible Zeigarnik Onboarding Progress Strip */}
       {!onboardingDismissed && completedSteps < 4 && (

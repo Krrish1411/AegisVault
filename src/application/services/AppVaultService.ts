@@ -34,6 +34,7 @@ import {
   unlockEncryptedVault,
   unlockEncryptedVaultWithRecovery,
   rewrapVaultKeyWithNewPassword,
+  wrapVaultKeyWithRecovery,
   reencryptVaultPayload,
   decryptVaultPayloadWithKey,
 } from '@/security/crypto/vaultCrypto';
@@ -553,6 +554,31 @@ export class AppVaultService implements VaultService {
     logger.info('Master password changed successfully (Vault Key re-wrapped)', {
       component: 'AppVaultService',
       vaultId: domain.metadata.id,
+    });
+  }
+
+  /** Replaces the 24 recovery words. The old words stop working on this copy of the vault. */
+  async createNewRecoveryPhrase(): Promise<string> {
+    return this.enqueuePersist(async () => {
+      const { vaultKey } = this.ensureUnlocked();
+      if (this.demoMode) {
+        throw new ValidationError('The demo vault has no recovery words.');
+      }
+      const currentContainer = await this.repository.read();
+      if (!currentContainer) {
+        throw new VaultNotFoundError();
+      }
+      const keyCopy = new Uint8Array(vaultKey);
+      try {
+        const recoveryPhrase = generateRecoveryPhrase();
+        const recoveryWrap = await wrapVaultKeyWithRecovery(keyCopy, recoveryPhrase, this.cryptoProvider);
+        const nextContainer = { ...currentContainer, recoveryWrap };
+        await this.repository.replaceAtomically(nextContainer);
+        stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
+        return recoveryPhrase;
+      } finally {
+        this.cryptoProvider.memzero(keyCopy);
+      }
     });
   }
 
