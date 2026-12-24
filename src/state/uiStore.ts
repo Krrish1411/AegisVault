@@ -31,6 +31,8 @@ interface UiState {
   toasts: readonly ToastItem[];
   isRecoverySetupOpen: boolean;
   setRecoverySetupOpen: (open: boolean) => void;
+  openItemId: string | null;
+  setOpenItemId: (itemId: string | null) => void;
   vaultRevision: number;
 
   setTheme: (theme: ThemeMode) => void;
@@ -142,6 +144,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   toasts: [],
   isRecoverySetupOpen: false,
   setRecoverySetupOpen: (isRecoverySetupOpen) => set({ isRecoverySetupOpen }),
+  openItemId: null,
+  setOpenItemId: (openItemId) => set({ openItemId }),
   vaultRevision: 0,
   bumpVaultRevision: () => set((state) => ({ vaultRevision: state.vaultRevision + 1 })),
   incrementVaultRevision: () => set((state) => ({ vaultRevision: state.vaultRevision + 1 })),

@@ -30,6 +30,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
+  const setOpenItemId = useUiStore((s) => s.setOpenItemId);
 
   const decryptedVault = appVaultService.getDecryptedVault();
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -46,9 +47,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const filteredItems = React.useMemo(() => {
     if (!open || !decryptedVault) return [];
     const q = query.toLowerCase().trim();
-    if (!q) return decryptedVault.items.slice(0, 10);
+    const activeItems = decryptedVault.items.filter((it) => !it.archived);
+    if (!q) return activeItems.slice(0, 10);
 
-    return decryptedVault.items.filter((it) => {
+    return activeItems.filter((it) => {
       const matchTitle = it.title.toLowerCase().includes(q);
       const matchType = it.type.toLowerCase().includes(q);
       const matchTag = (it.tags ?? []).some((t) => t.toLowerCase().includes(q));
@@ -95,13 +97,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const handleSelect = (index: number) => {
     if (index < filteredItems.length) {
       const item = filteredItems[index];
-      if (item) {
-        if (item.type === 'credit_card' || item.type === 'debit_card') navigate('/cards');
-        else if (item.type === 'bank_account' || item.type === 'upi') navigate('/banking');
-        else if (item.type === 'identity' || item.type === 'pan' || item.type === 'aadhaar' || item.type === 'passport' || item.type === 'driving_license') navigate('/identity');
-        else if (item.type === 'secure_note') navigate('/notes');
-        else navigate('/passwords');
-      }
+      if (item) setOpenItemId(item.id);
     } else {
       const cmdIndex = index - filteredItems.length;
       const cmd = staticCommands[cmdIndex];

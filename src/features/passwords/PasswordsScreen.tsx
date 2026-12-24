@@ -624,12 +624,12 @@ export function PasswordsScreen() {
           {selectedItem ? (
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-6 space-y-5">
               {/* Detail Header */}
-              <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
-                <div className="flex items-center gap-4 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+                <div className="flex min-w-[min(100%,16rem)] flex-1 items-center gap-4">
                   <BrandMonogram title={selectedItem.title} size="lg" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-xl font-bold text-ink truncate">{selectedItem.title}</h2>
+                      <h2 className="line-clamp-2 break-words text-xl font-bold text-ink">{selectedItem.title}</h2>
                       <Badge variant="outline" className="text-xs font-mono shrink-0">
                         {selectedVaultName}
                       </Badge>

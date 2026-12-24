@@ -24,6 +24,8 @@ import { CommandPalette } from '@/ui/navigation/CommandPalette';
 import { MobileBottomNav } from '@/ui/layout/MobileBottomNav';
 import { VaultSwitcher } from '@/ui/navigation/VaultSwitcher';
 import { ThemeSelector } from '@/ui/navigation/ThemeSelector';
+import { OpenItemSheet } from '@/ui/navigation/OpenItemSheet';
+import { useMediaQuery } from '@/lib/ui/useMediaQuery';
 import { KeyboardShortcutsModal } from '@/features/shortcuts/KeyboardShortcutsModal';
 import { CapturedCredentialsBanner } from '@/features/autofill/CapturedCredentialsBanner';
 import { getShortcuts, matchesShortcut } from '@/domain/shortcuts/shortcutEngine';
@@ -96,12 +98,12 @@ export interface AppShellProps {
 }
 
 const SidebarNav = React.memo(function SidebarNav({
-  pathname,
   onNavigate,
 }: {
-  pathname: string;
   onNavigate: (to: string) => void;
 }) {
+  // The router's own path, because window.location is still the old page while it renders
+  const { pathname } = useLocation();
   const navRef = React.useRef<HTMLElement | null>(null);
   const [indicator, setIndicator] = React.useState<{ top: number; height: number; visible: boolean }>({
     top: 0,
@@ -172,6 +174,7 @@ const SidebarNav = React.memo(function SidebarNav({
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const isDesktop = useMediaQuery('(min-width: 1024px)', true);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState(false);
 
@@ -329,6 +332,15 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Right utility items */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            aria-label="Search your vault"
+            className="lg:hidden flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
+          >
+            <Search className="h-5 w-5" aria-hidden="true" />
+          </button>
+
           {/* Theme Palette & Dark Mode Selector */}
           <ThemeSelector />
 
@@ -391,7 +403,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Desktop Sidebar Navigation / Full-Height Solid Mobile Drawer */}
         <aside
           aria-label="Primary Navigation"
-          aria-hidden={!mobileMenuOpen && typeof window !== 'undefined' && window.innerWidth < 1024 ? true : undefined}
+          inert={!isDesktop && !mobileMenuOpen}
           className={cn(
             'fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col justify-between border-r border-line bg-card p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-card/90',
             mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
@@ -428,7 +440,6 @@ export function AppShell({ children }: AppShellProps) {
             </div>
 
             <SidebarNav
-              pathname={location.pathname}
               onNavigate={(to) => {
                 setMobileMenuOpen(false);
                 React.startTransition(() => {
@@ -471,6 +482,8 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Global Interactive Command Palette */}
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
+
+      <OpenItemSheet />
 
       {/* Keyboard Shortcuts Cheat-sheet Modal */}
       <KeyboardShortcutsModal
