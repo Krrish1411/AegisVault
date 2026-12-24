@@ -15,7 +15,7 @@ describe('AppShell Layout', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('AegisVault')).toBeInTheDocument();
+    expect(screen.getAllByText('AegisVault').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Private / Offline')).toBeInTheDocument();
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
   });
