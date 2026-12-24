@@ -1,6 +1,6 @@
 [package]
 name = "aegisvault"
-version = "1.0.16"
+version = "1.0.17"
 description = "AegisVault — Zero-Knowledge Offline Password & Financial Vault"
 authors = ["Krish Patel"]
 edition = "2021"

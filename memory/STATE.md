@@ -1,7 +1,7 @@
 # AegisVault — Current State & v1.0 Release Roadmap
 
 ## Verified Baseline
-- **Repo**: `krrish1411/AegisVault` (`v1.0.16` / `versionCode 17`).
+- **Repo**: `krrish1411/AegisVault` (`v1.0.17` / `versionCode 18`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 63/63 files | `build` passes | `extension` typecheck & build pass | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
 - **v1.0.13 Completed (Phases 1–4)**:
   - **Android Zero-Leak Privacy Gate & Settings Toggle**: `autofill_privacy_mask` (default `true`) shows only `"Unlock AegisVault"` until biometric unlock; single match auto-fills, 2+ matches open `FLAG_SECURE` picker with `★ ` exact matches first.

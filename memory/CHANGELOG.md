@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.17] — 2026-12-24
+- **Native Recovery Kit Saver & `shareBackupFile` Fix (`AegisFileSharePlugin.java`, `nativeFileSaver.ts`, `RecoverySetupModal.tsx`)**: Added `shareBackupFile` alias and `saveToDownloads` (`MediaStore` on Android 10+ → `Downloads/AegisVault/`) so downloading the 24-word recovery sheet works reliably on Android.
+- **Immediate Biometrics, Auto-Resume Prompt & Lock Guard (`CreateVaultModal.tsx`, `UnlockScreen.tsx`, `systemDialogGuard.ts`)**: Verified biometrics immediately during Create Vault, auto-prompted Fingerprint on app switch back (with cancel guard), and replaced the 120s ref-counter lock guard with a bounded `30s`/`45s` single-session guard listening to `visibilitychange`.
+- **Android Autofill Overhaul & Activity History (`AegisAutofillService.java`, `autofill_service_config.xml`, `AutofillAuthActivity.java`, `AegisSqliteHelper.java`, `AegisSqlitePlugin.java`, `SqliteVaultRepository.ts`, `PasswordDetailSheet.tsx`)**: Added Gboard shield icon + `FLAG_IMMUTABLE` attribution intent + `MATCH_ALL_PATTERN` anti-flicker, 2-step login & `FLAG_MANUAL_REQUEST` password detection, 7 more browsers, custom dark-slate picker UI, SQLite v4 `last_autofilled_at`/`prev_autofilled_at` tracking, and **Recent Autofill Activity** in `PasswordDetailSheet`.
+
 ## [1.0.16] — 2026-12-24
 - **Welcome Grid Overflow & Portal-Scroll Detail Sheets (`WelcomeScreen.tsx`, `Sheet.tsx`, `PasswordDetailSheet.tsx`, `ItemDetailSheet.tsx`)**: Fixed `grid-cols-1 lg:grid-cols-12` (eliminating 352px mobile gap overflow), unwrapped preview status text, wrapped `Sheet` in `createPortal(..., document.body)` with `h-[100dvh]` + `touch-pan-y` scrolling, and added `flex-wrap` to detail sheet action bars.
 - **Sidebar Edge Padding & Security Center Badge (`AppShell.tsx`, `SecurityCenterScreen.tsx`)**: Added `px-1.5 pb-4` to `SidebarNav` and stacked/wrapped the Security Center hero score card so `CRITICAL` never overflows 360px.
