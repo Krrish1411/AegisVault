@@ -10,6 +10,7 @@ import {
   detectExternalFormat,
   type ExternalFormat,
 } from '@/domain/migration/externalImporters';
+import { prepareImport } from '@/domain/migration/importMerge';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
 import type { VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
@@ -38,6 +39,13 @@ export function ImportExternalModal({
     folders: VaultFolder[];
     formatDetected: ExternalFormat;
   } | null>(null);
+  const [skipDuplicates, setSkipDuplicates] = React.useState(true);
+
+  const prepared = React.useMemo(() => {
+    if (!parsedData) return null;
+    const domain = appVaultService.getDecryptedVault();
+    return prepareImport(domain?.items ?? [], domain?.folders ?? [], parsedData, skipDuplicates);
+  }, [parsedData, skipDuplicates]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -80,16 +88,17 @@ export function ImportExternalModal({
   };
 
   const handleCommitImport = async () => {
-    if (!parsedData) return;
+    if (!prepared || prepared.items.length === 0) return;
     setIsImporting(true);
     setError(null);
 
     try {
-      await appVaultService.saveItemsBulk(parsedData.items);
+      await appVaultService.saveItemsBulk(prepared.items, prepared.newFolders);
 
+      const skipped = skipDuplicates ? prepared.duplicateCount : 0;
       addToast({
-        title: 'Credentials Migrated',
-        description: `Successfully encrypted and imported ${parsedData.items.length} records into AegisVault.`,
+        title: 'Import finished',
+        description: `${prepared.items.length} added${skipped > 0 ? `, ${skipped} exact ${skipped === 1 ? 'copy' : 'copies'} skipped` : ''}.`,
         variant: 'success',
       });
 
@@ -109,6 +118,7 @@ export function ImportExternalModal({
     setFilename(null);
     setSelectedFormat('unknown');
     setParsedData(null);
+    setSkipDuplicates(true);
     setError(null);
   };
 
@@ -251,6 +261,21 @@ export function ImportExternalModal({
               </div>
             </div>
 
+            {prepared && prepared.duplicateCount > 0 && (
+              <label className="flex min-h-[44px] items-center gap-2.5 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-[13px] text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={skipDuplicates}
+                  onChange={(e) => setSkipDuplicates(e.target.checked)}
+                  disabled={isImporting}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+                <span>
+                  Skip {prepared.duplicateCount} exact {prepared.duplicateCount === 1 ? 'copy' : 'copies'} (same site, username and password)
+                </span>
+              </label>
+            )}
+
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-border">
               <Button variant="ghost" size="sm" onClick={handleReset} disabled={isImporting}>
                 Select Another File
@@ -259,11 +284,11 @@ export function ImportExternalModal({
                 variant="default"
                 size="sm"
                 onClick={handleCommitImport}
-                disabled={isImporting || parsedData.items.length === 0}
+                disabled={isImporting || !prepared || prepared.items.length === 0}
                 className="gap-1.5"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{isImporting ? 'Encrypting & Importing...' : 'Import into AegisVault'}</span>
+                <span>{isImporting ? 'Importing…' : `Import ${prepared?.items.length ?? 0} records`}</span>
               </Button>
             </div>
           </div>

@@ -1,6 +1,6 @@
 import { ValidationError } from '@/lib/errors/VaultError';
 import { generateSecureId } from '@/lib/security/ids';
-import type { VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
+import type { CustomField, VaultItemEnvelope, VaultFolder } from '@/domain/vault/types';
 
 export type ExternalFormat =
   | 'bitwarden_json'
@@ -253,6 +253,11 @@ export function importExternalPasswordFile(
   if (format === 'bitwarden_json') {
     try {
       const data = JSON.parse(content);
+      if (data.encrypted === true) {
+        throw new ValidationError(
+          'This Bitwarden file is encrypted. In Bitwarden, export again and pick ".json", not ".json (Encrypted)".'
+        );
+      }
       if (Array.isArray(data.folders)) {
         for (const f of data.folders) {
           folders.push({
@@ -265,28 +270,49 @@ export function importExternalPasswordFile(
 
       if (Array.isArray(data.items)) {
         for (const it of data.items) {
-          const type = it.type === 2 ? 'secure_note' : it.type === 3 ? 'credit_card' : 'login';
+          const type =
+            it.type === 2 || it.type === 4 ? 'secure_note' : it.type === 3 ? 'credit_card' : 'login';
           const payload: Record<string, unknown> = {};
 
           if (type === 'login' && it.login) {
             payload.username = it.login.username || '';
             payload.password = it.login.password || '';
-            const primaryUri = Array.isArray(it.login.uris) && it.login.uris[0] ? it.login.uris[0].uri : '';
-            payload.url = primaryUri;
-            payload.urls = primaryUri ? [primaryUri] : [];
+            const uris: string[] = Array.isArray(it.login.uris)
+              ? it.login.uris
+                  .map((u: { uri?: unknown } | null) => (typeof u?.uri === 'string' ? u.uri.trim() : ''))
+                  .filter(Boolean)
+              : [];
+            payload.url = uris[0] ?? '';
+            payload.urls = uris;
+            payload.notes = it.notes || '';
             if (it.login.totp) {
               payload.totp = it.login.totp;
               payload.totpSecret = it.login.totp;
             }
           } else if (type === 'secure_note') {
-            payload.content = it.notes || '';
+            const identityLines = Object.entries((it.identity ?? {}) as Record<string, unknown>)
+              .filter(([, value]) => typeof value === 'string' && value.length > 0)
+              .map(([key, value]) => `${key}: ${String(value)}`);
+            payload.content = [...identityLines, it.notes || ''].filter(Boolean).join('\n');
           } else if (type === 'credit_card' && it.card) {
             payload.cardholderName = it.card.cardholderName || '';
             payload.cardNumber = it.card.number || '';
             payload.expiryMonth = it.card.expMonth || '';
             payload.expiryYear = it.card.expYear || '';
             payload.cvv = it.card.code || '';
+            payload.notes = it.notes || '';
           }
+
+          const customFields: CustomField[] = Array.isArray(it.fields)
+            ? it.fields
+                .filter((f: { name?: unknown; value?: unknown }) => f?.name || f?.value)
+                .map((f: { name?: unknown; value?: unknown; type?: unknown }) => ({
+                  id: generateSecureId('field'),
+                  label: String(f.name ?? 'Field'),
+                  type: f.type === 1 ? ('secret' as const) : ('text' as const),
+                  value: String(f.value ?? ''),
+                }))
+            : [];
 
           items.push({
             id: generateSecureId('imported'),
@@ -299,10 +325,12 @@ export function importExternalPasswordFile(
             createdAt: now,
             updatedAt: now,
             payload,
+            ...(customFields.length > 0 ? { customFields } : {}),
           });
         }
       }
     } catch (err) {
+      if (err instanceof ValidationError) throw err;
       throw new ValidationError('Failed to parse Bitwarden JSON export', err);
     }
   } else {
@@ -379,9 +407,35 @@ export function importExternalPasswordFile(
     // Map discovered folders
     const folderMap = new Map<string, string>();
 
+    const aegisTypeIdx = isAegisCsv ? headers.findIndex((h) => h.trim().toLowerCase() === 'type') : -1;
+    const loginLikeTypes = new Set(['login', 'email', 'application', 'bank_login']);
+
     for (let r = 1; r < rows.length; r++) {
       const row = rows[r];
       if (!row || row.length === 0) continue;
+
+      // Cards, accounts and IDs in an AegisVault CSV come back as notes that keep every column
+      const aegisType = aegisTypeIdx !== -1 ? (row[aegisTypeIdx] ?? '').trim() : '';
+      if (aegisType && !loginLikeTypes.has(aegisType)) {
+        items.push({
+          id: generateSecureId('csv'),
+          type: 'secure_note',
+          title: (row[0] ?? '').trim() || 'Imported record',
+          favorite: false,
+          archived: false,
+          tags: ['imported', 'aegisvault', aegisType],
+          createdAt: now,
+          updatedAt: now,
+          payload: {
+            content: headers
+              .map((h, c) => [h.replace(/^\uFEFF/, '').trim(), row[c] ?? ''] as const)
+              .filter(([, value]) => value !== '')
+              .map(([label, value]) => `${label}: ${value}`)
+              .join('\n'),
+          },
+        });
+        continue;
+      }
 
       const rawTitle = titleIdx !== -1 ? (row[titleIdx] ?? '').trim() : '';
       const rawUserCandidate = userIdx !== -1 ? (row[userIdx] ?? '').trim() : '';
@@ -409,6 +463,8 @@ export function importExternalPasswordFile(
       const rawTotp = totpIdx !== -1 ? (row[totpIdx] ?? '').trim() : '';
       const rawFolder = folderIdx !== -1 ? (row[folderIdx] ?? '').trim() : '';
       const rawFav = favIdx !== -1 ? (row[favIdx] ?? '').trim() : '';
+
+      const rowUrls = isAegisCsv ? rawUrl.split(' ; ').map((u) => u.trim()).filter(Boolean) : rawUrl ? [rawUrl] : [];
 
       // Skip completely empty rows
       if (!rawTitle && !finalUser && !rawPass && !rawUrl) continue;
@@ -449,8 +505,8 @@ export function importExternalPasswordFile(
           username: finalUser,
           ...(rawEmailCandidate && rawEmailCandidate !== finalUser ? { email: rawEmailCandidate } : {}),
           password: rawPass,
-          url: rawUrl,
-          urls: rawUrl ? [rawUrl] : [],
+          url: rowUrls[0] ?? '',
+          urls: rowUrls,
           notes: rawNotes,
           ...(rawTotp ? { totp: rawTotp, totpSecret: rawTotp } : {}),
         },

@@ -879,7 +879,10 @@ export class AppVaultService implements VaultService {
     logger.info(`Vault item saved (${item.type})`, { component: 'AppVaultService', itemId: item.id });
   }
 
-  async saveItemsBulk(items: readonly VaultItemEnvelope[]): Promise<number> {
+  async saveItemsBulk(
+    items: readonly VaultItemEnvelope[],
+    newFolders: readonly VaultFolder[] = []
+  ): Promise<number> {
     if (items.length === 0) return 0;
     const { domain } = this.ensureUnlocked();
     const now = new Date().toISOString();
@@ -909,6 +912,10 @@ export class AppVaultService implements VaultService {
         updatedAt: now,
       },
       items: Array.from(itemMap.values()),
+      folders: [
+        ...domain.folders,
+        ...newFolders.filter((f) => !domain.folders.some((existing) => existing.id === f.id)),
+      ],
       auditEvents: [auditEvent, ...domain.auditEvents],
     };
 
