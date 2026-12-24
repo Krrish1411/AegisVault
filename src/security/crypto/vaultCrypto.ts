@@ -1,4 +1,5 @@
 import { SodiumCryptoProvider, cryptoProvider } from './SodiumCryptoProvider';
+import { VaultLockedError } from '@/lib/errors/VaultError';
 import { deriveKeyInWorker } from './workerKdfClient';
 import type { EncryptedVaultContainer, KdfParams } from './types';
 import type { DecryptedVaultDomain } from '@/domain/vault/types';
@@ -528,6 +529,9 @@ export async function reencryptVaultPayload(
   currentContainer: EncryptedVaultContainer,
   crypto: SodiumCryptoProvider = cryptoProvider
 ): Promise<EncryptedVaultContainer> {
+  if (!vaultKey || vaultKey.length !== 32 || vaultKey.every((b) => b === 0)) {
+    throw new VaultLockedError('Refusing to encrypt vault with an invalid or zeroed session key.');
+  }
   await crypto.init();
 
   const payloadKey = deriveVaultPayloadKey(vaultKey, crypto);

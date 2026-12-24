@@ -15,7 +15,8 @@ export type VaultErrorCode =
   | 'RECOVERY_VERIFICATION_FAILED'
   | 'NETWORK_RESTRICTED'
   | 'INVALID_INPUT'
-  | 'UNAUTHORIZED';
+  | 'UNAUTHORIZED'
+  | 'VAULT_LOCKED';
 
 export interface VaultErrorDetails {
   readonly code: VaultErrorCode;
@@ -178,6 +179,17 @@ export class ValidationError extends BaseVaultError {
   constructor(message: string, cause?: unknown) {
     super({
       code: 'INVALID_INPUT',
+      message,
+      userMessage: message,
+      cause,
+    });
+  }
+}
+
+export class VaultLockedError extends BaseVaultError {
+  constructor(message = 'Vault is locked', cause?: unknown) {
+    super({
+      code: 'VAULT_LOCKED',
       message,
       userMessage: message,
       cause,

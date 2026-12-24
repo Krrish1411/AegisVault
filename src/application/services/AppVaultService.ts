@@ -69,6 +69,7 @@ import {
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import {
   VaultNotFoundError,
+  VaultLockedError,
   AuthenticationFailedError,
   VaultItemNotFoundError,
   VaultCorruptedError,
@@ -87,6 +88,17 @@ export class AppVaultService implements VaultService {
   private listeners = new Set<() => void>();
   private syncChannel: BroadcastChannel | null = null;
   private demoMode = false;
+  private persistQueue: Promise<void> = Promise.resolve();
+  private isLocking = false;
+
+  private enqueuePersist<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.persistQueue.then(fn, fn);
+    this.persistQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
 
   constructor(
     repository: VaultRepository = createDefaultVaultRepository(),
@@ -416,19 +428,30 @@ export class AppVaultService implements VaultService {
   }
 
   async lockVault(broadcast = true): Promise<void> {
-    if (!this.demoMode && this.inMemoryDomain) {
-      try {
-        await flushPendingAutoBackup('lock');
-      } catch (err) {
-        logger.warn('Auto-backup on lock failed (non-fatal)', { component: 'AppVaultService', error: err });
-      }
+    this.isLocking = true;
+    try {
+      await this.persistQueue;
+    } catch {
+      // Wait for any in-flight write to complete before wiping key material
     }
 
-    this.demoMode = false;
-    // Purge key material and decrypted domain from memory
-    if (this.inMemoryVaultKey) {
-      this.cryptoProvider.memzero(this.inMemoryVaultKey);
-      this.inMemoryVaultKey = null;
+    try {
+      if (!this.demoMode && this.inMemoryDomain) {
+        try {
+          await flushPendingAutoBackup('lock');
+        } catch (err) {
+          logger.warn('Auto-backup on lock failed (non-fatal)', { component: 'AppVaultService', error: err });
+        }
+      }
+
+      this.demoMode = false;
+      // Purge key material and decrypted domain from memory
+      if (this.inMemoryVaultKey) {
+        this.cryptoProvider.memzero(this.inMemoryVaultKey);
+        this.inMemoryVaultKey = null;
+      }
+    } finally {
+      this.isLocking = false;
     }
     this.inMemoryDomain = null;
     inMemorySearchIndex.clear();
@@ -743,24 +766,38 @@ export class AppVaultService implements VaultService {
   }
 
   private async persistDomain(nextDomain: DecryptedVaultDomain): Promise<void> {
-    const { vaultKey } = this.ensureUnlocked();
-    if (!this.demoMode) {
-      const currentContainer = await this.repository.read();
-      if (!currentContainer) {
-        throw new VaultNotFoundError();
+    return this.enqueuePersist(async () => {
+      if (this.isLocking) {
+        throw new VaultLockedError('Vault is locking; write aborted safely.');
       }
-      const nextContainer = await reencryptVaultPayload(nextDomain, vaultKey, currentContainer);
-      await this.repository.replaceAtomically(nextContainer);
-      stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
-      this.scheduleAutoBackupFlush();
-    }
-    this.inMemoryDomain = nextDomain;
-    inMemorySearchIndex.buildIndex(nextDomain);
-    useUiStore.getState().incrementVaultRevision();
-    this.notify();
-    if (!this.demoMode) {
-      void this.syncNativeAutofillIndex(nextDomain);
-    }
+      const { vaultKey } = this.ensureUnlocked();
+      const keyCopy = new Uint8Array(vaultKey);
+      if (keyCopy.length !== 32 || keyCopy.every((b) => b === 0)) {
+        this.cryptoProvider.memzero(keyCopy);
+        throw new VaultLockedError('Vault session key is unavailable; write aborted safely.');
+      }
+      try {
+        if (!this.demoMode) {
+          const currentContainer = await this.repository.read();
+          if (!currentContainer) {
+            throw new VaultNotFoundError();
+          }
+          const nextContainer = await reencryptVaultPayload(nextDomain, keyCopy, currentContainer);
+          await this.repository.replaceAtomically(nextContainer);
+          stageEncryptedAutoBackup(JSON.stringify(nextContainer, null, 2));
+          this.scheduleAutoBackupFlush();
+        }
+        this.inMemoryDomain = nextDomain;
+        inMemorySearchIndex.buildIndex(nextDomain);
+        useUiStore.getState().incrementVaultRevision();
+        this.notify();
+        if (!this.demoMode) {
+          void this.syncNativeAutofillIndex(nextDomain);
+        }
+      } finally {
+        this.cryptoProvider.memzero(keyCopy);
+      }
+    });
   }
 
   async resyncNativeAutofill(): Promise<number> {
@@ -832,9 +869,49 @@ export class AppVaultService implements VaultService {
     };
 
     await this.persistDomain(nextDomain);
-    await this.syncNativeAutofillIndex(nextDomain);
 
     logger.info(`Vault item saved (${item.type})`, { component: 'AppVaultService', itemId: item.id });
+  }
+
+  async saveItemsBulk(items: readonly VaultItemEnvelope[]): Promise<number> {
+    if (items.length === 0) return 0;
+    const { domain } = this.ensureUnlocked();
+    const now = new Date().toISOString();
+
+    const itemMap = new Map<string, VaultItemEnvelope>();
+    for (const existing of domain.items) {
+      itemMap.set(existing.id, existing);
+    }
+    for (const item of items) {
+      itemMap.set(item.id, { ...item, updatedAt: now });
+    }
+
+    const auditEvent: AuditEvent = {
+      id: `audit-${Date.now()}-bulk-${items.length}`,
+      action: 'item_created',
+      timestamp: now,
+      details: {
+        itemType: 'bulk_import',
+        count: items.length,
+      },
+    };
+
+    const nextDomain: DecryptedVaultDomain = {
+      ...domain,
+      metadata: {
+        ...domain.metadata,
+        updatedAt: now,
+      },
+      items: Array.from(itemMap.values()),
+      auditEvents: [auditEvent, ...domain.auditEvents],
+    };
+
+    await this.persistDomain(nextDomain);
+    logger.info(`Bulk saved ${items.length} vault items in 1 atomic write`, {
+      component: 'AppVaultService',
+      count: items.length,
+    });
+    return items.length;
   }
 
   async deleteItem(itemId: string): Promise<void> {
@@ -1723,6 +1800,7 @@ export class AppVaultService implements VaultService {
   }
 
   async purgeEntireVault(): Promise<void> {
+    await this.persistQueue.catch(() => {});
     if (this.inMemoryVaultKey) {
       this.cryptoProvider.memzero(this.inMemoryVaultKey);
       this.inMemoryVaultKey = null;
