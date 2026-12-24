@@ -25,6 +25,7 @@ const DOMAIN_HASH_INDEX_KEY = 'aegis_ext_domain_hashes_v1';
 const DOMAIN_SALT_KEY = 'aegis_ext_domain_salt_v1';
 const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
 const PIN_ATTEMPTS_KEY = 'aegis_ext_pin_attempts_v1';
+const SESSION_KEY = 'aegis_ext_unlocked_session_v1';
 const MAX_PIN_ATTEMPTS = 5;
 const PIN_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
 
@@ -134,24 +135,92 @@ async function sessionRemove(keys: string[]): Promise<void> {
   for (const k of keys) ramSessionFallback.delete(k);
 }
 
-// Strictly in-memory session state (NEVER persisted to chrome.storage or localStorage)
+interface UnlockedSession {
+  readonly keyB64: string;
+  readonly lockAt: number;
+}
+
+// The decrypted vault lives only in these variables. Chrome stops an idle worker after about
+// 30 seconds and wipes them, so the vault key alone is also kept in storage.session: that area is
+// RAM-only, closed to content scripts, and emptied when the browser closes. Never use storage.local.
 let inMemoryVaultKey: Uint8Array | null = null;
 let inMemoryDomain: DecryptedVaultDomain | null = null;
+let savedLockAt = 0;
+let lockGeneration = 0;
+let restoring: Promise<void> | null = null;
 
-function lockVault(): void {
+function autoLockMs(): number {
+  return (currentLockMode === '5m' ? 5 : DEFAULT_AUTO_LOCK_MINUTES) * 60_000;
+}
+
+async function lockVault(): Promise<void> {
+  lockGeneration++;
   if (inMemoryVaultKey) {
     cryptoProvider.memzero(inMemoryVaultKey);
     inMemoryVaultKey = null;
   }
   inMemoryDomain = null;
+  savedLockAt = 0;
   void browser.alarms.clear(AUTO_LOCK_ALARM);
+  await sessionRemove([SESSION_KEY]);
 }
 
-function resetAutoLockAlarm(): void {
-  const minutes = currentLockMode === '5m' ? 5 : DEFAULT_AUTO_LOCK_MINUTES;
-  void browser.alarms.clear(AUTO_LOCK_ALARM).then(() => {
-    browser.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: minutes });
+async function openSession(vaultKey: Uint8Array, domain: DecryptedVaultDomain): Promise<void> {
+  await lockVault();
+  inMemoryVaultKey = vaultKey;
+  inMemoryDomain = domain;
+  await resetAutoLockAlarm();
+}
+
+/** Moves the auto-lock time forward. The popup asks every second, so small moves are skipped. */
+async function resetAutoLockAlarm(force = false): Promise<void> {
+  if (!inMemoryVaultKey) return;
+  const lockAt = Date.now() + autoLockMs();
+  if (!force && savedLockAt !== 0 && Math.abs(lockAt - savedLockAt) < 15_000) return;
+  savedLockAt = lockAt;
+  await sessionSet(SESSION_KEY, {
+    keyB64: cryptoProvider.toBase64(inMemoryVaultKey),
+    lockAt,
+  } satisfies UnlockedSession);
+  browser.alarms.create(AUTO_LOCK_ALARM, { when: lockAt });
+}
+
+/** After a worker restart: reopen the vault if its auto-lock time hasn't passed. */
+async function restoreSession(): Promise<void> {
+  if (inMemoryVaultKey && inMemoryDomain) {
+    if (savedLockAt !== 0 && Date.now() >= savedLockAt) await lockVault();
+    return;
+  }
+  restoring ??= (async () => {
+    const generation = lockGeneration;
+    const session = await sessionGet<UnlockedSession>(SESSION_KEY);
+    if (!session) return;
+    if (Date.now() >= session.lockAt) {
+      await lockVault();
+      return;
+    }
+    await cryptoProvider.init();
+    const vaultKey = cryptoProvider.fromBase64(session.keyB64);
+    try {
+      const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
+      const container = stored[VAULT_STORAGE_KEY] as EncryptedVaultContainer | undefined;
+      if (!container) throw new Error('No vault');
+      const domain = await decryptVaultPayloadWithKey(container, vaultKey, cryptoProvider);
+      if (generation !== lockGeneration) {
+        cryptoProvider.memzero(vaultKey); // it was locked while this was opening
+        return;
+      }
+      inMemoryVaultKey = vaultKey;
+      inMemoryDomain = domain;
+      savedLockAt = session.lockAt;
+    } catch {
+      cryptoProvider.memzero(vaultKey);
+      await lockVault();
+    }
+  })().finally(() => {
+    restoring = null;
   });
+  await restoring;
 }
 
 export interface ExtensionLoginSummary {
@@ -188,16 +257,21 @@ export default defineBackground(() => {
     }
   });
   browser.idle.setDetectionInterval(DEFAULT_AUTO_LOCK_MINUTES * 60);
+  void (
+    browser.storage as unknown as {
+      session?: { setAccessLevel?: (o: { accessLevel: 'TRUSTED_CONTEXTS' }) => Promise<void> };
+    }
+  ).session?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === AUTO_LOCK_ALARM) {
-      lockVault();
+      void lockVault();
     }
   });
 
   browser.idle.onStateChanged.addListener((state) => {
     if (state === 'locked') {
-      lockVault();
+      void lockVault();
     }
   });
 
@@ -227,6 +301,7 @@ async function handleMessage(
     if (extOnlyTypes.has(msg.type) && !isExtSender) {
       return { ok: false, error: 'Unauthorized sender' };
     }
+    await restoreSession();
 
     switch (msg.type) {
       case 'GET_STATUS': {
@@ -238,7 +313,7 @@ async function handleMessage(
         const hasVault = Boolean(stored[VAULT_STORAGE_KEY]);
         const isUnlocked = Boolean(inMemoryVaultKey && inMemoryDomain);
         const hasPin = Boolean(await sessionGet(PIN_SESSION_KEY));
-        if (isUnlocked) resetAutoLockAlarm();
+        if (isUnlocked) await resetAutoLockAlarm();
         return {
           ok: true,
           hasVault,
@@ -259,7 +334,7 @@ async function handleMessage(
         await browser.storage.local.set({ [LOCK_MODE_STORAGE_KEY]: currentLockMode });
         const idleMinutes = currentLockMode === '5m' ? 5 : DEFAULT_AUTO_LOCK_MINUTES;
         browser.idle.setDetectionInterval(idleMinutes * 60);
-        if (inMemoryVaultKey) resetAutoLockAlarm();
+        await resetAutoLockAlarm(true);
         return { ok: true, lockMode: currentLockMode };
       }
 
@@ -272,11 +347,10 @@ async function handleMessage(
         } = imported;
         const { container, vaultKey } = await createEncryptedVault(msg.backupPassword, cleanDomain);
         await browser.storage.local.set({ [VAULT_STORAGE_KEY]: container });
-        lockVault();
-        inMemoryVaultKey = vaultKey;
-        inMemoryDomain = cleanDomain;
+        // The PIN wraps the old vault's key, so it can't open the new one
+        await sessionRemove([PIN_SESSION_KEY, PIN_ATTEMPTS_KEY]);
+        await openSession(vaultKey, cleanDomain);
         void rebuildDomainHashIndex(cleanDomain);
-        resetAutoLockAlarm();
         return { ok: true, vaultName: cleanDomain.metadata.name };
       }
 
@@ -287,11 +361,8 @@ async function handleMessage(
           return { ok: false, error: 'No vault imported yet. Import a .aegisvault backup first.' };
         }
         const { domain, vaultKey } = await unlockEncryptedVault(msg.masterPassword, container);
-        lockVault();
-        inMemoryVaultKey = vaultKey;
-        inMemoryDomain = domain;
+        await openSession(vaultKey, domain);
         void rebuildDomainHashIndex(domain);
-        resetAutoLockAlarm();
         return { ok: true, vaultName: domain.metadata.name };
       }
 
@@ -374,10 +445,7 @@ async function handleMessage(
         const domain = await decryptVaultPayloadWithKey(container as EncryptedVaultContainer, recoveredKey, cryptoProvider);
         await sessionSet(PIN_ATTEMPTS_KEY, 0);
         pinLockoutUntil = 0;
-        lockVault();
-        inMemoryVaultKey = recoveredKey;
-        inMemoryDomain = domain;
-        resetAutoLockAlarm();
+        await openSession(recoveredKey, domain);
         return { ok: true, vaultName: domain.metadata.name };
       }
 
@@ -455,13 +523,13 @@ async function handleMessage(
           { frameId: 0 }
         );
         if (currentLockMode === 'every_fill') {
-          lockVault();
+          await lockVault();
         }
         return { ok: true };
       }
 
       case 'LOCK': {
-        lockVault();
+        await lockVault();
         return { ok: true };
       }
 
@@ -471,7 +539,7 @@ async function handleMessage(
         if (!effectiveOrigin || !isAllowedAutofillOrigin(effectiveOrigin)) {
           return { ok: true, matches: [], insecureOrigin: true };
         }
-        resetAutoLockAlarm();
+        await resetAutoLockAlarm();
         const matches: ExtensionLoginSummary[] = [];
         for (const item of inMemoryDomain.items) {
           if (item.archived) continue;
@@ -495,7 +563,7 @@ async function handleMessage(
 
       case 'SEARCH_LOGINS': {
         if (!inMemoryDomain) return { ok: false, locked: true, results: [] };
-        resetAutoLockAlarm();
+        await resetAutoLockAlarm();
         const q = msg.query.trim().toLowerCase();
         const results: ExtensionLoginSummary[] = [];
         let totalCount = 0;
@@ -551,21 +619,21 @@ async function handleMessage(
           }
         }
 
-        resetAutoLockAlarm();
+        await resetAutoLockAlarm();
         const out = {
           ok: true,
           username: payload.username ?? '',
           password: payload.password ?? '',
         };
         if (!isExtSender && currentLockMode === 'every_fill') {
-          lockVault();
+          await lockVault();
         }
         return out;
       }
 
       case 'GET_TOTP': {
         if (!inMemoryDomain) return { ok: false, locked: true };
-        resetAutoLockAlarm();
+        await resetAutoLockAlarm();
         const item = inMemoryDomain.items.find((i) => i.id === msg.id && !i.archived);
         if (!item) return { ok: false, error: 'Item not found' };
         if (!isExtSender) {
@@ -582,7 +650,7 @@ async function handleMessage(
       }
 
       case 'GENERATE_PASSWORD': {
-        const pwd = generatePassword({
+        const generated = generatePassword({
           length: msg.length ?? 20,
           uppercase: true,
           lowercase: true,
@@ -590,7 +658,7 @@ async function handleMessage(
           symbols: true,
           excludeAmbiguous: true,
         });
-        return { ok: true, password: pwd };
+        return { ok: true, password: generated.secret };
       }
     }
   } catch (err) {
