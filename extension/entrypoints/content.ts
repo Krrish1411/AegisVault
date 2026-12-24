@@ -11,6 +11,37 @@ function setNativeInputValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+function isLoginUsernameInput(el: HTMLInputElement): boolean {
+  if (el.disabled || el.readOnly) return false;
+  const type = (el.type || '').toLowerCase();
+  if (type === 'search' || type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'password') {
+    return false;
+  }
+  if (type === 'email') return true;
+  const ac = (el.autocomplete || '').toLowerCase();
+  if (ac.includes('username') || ac.includes('email')) return true;
+  if (type === 'text' || type === '') {
+    const meta = [
+      el.name || '',
+      el.id || '',
+      el.placeholder || '',
+      el.getAttribute('aria-label') || '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return /email|user|login|signin|account|identifier/.test(meta);
+  }
+  return false;
+}
+
+function findPasswordInput(fromInput: HTMLInputElement): HTMLInputElement | null {
+  const scope: ParentNode = fromInput.form ?? document;
+  const candidates = Array.from(
+    scope.querySelectorAll<HTMLInputElement>('input[type="password"]')
+  ).filter((el) => el.offsetParent !== null && !el.disabled && !el.readOnly);
+  return candidates[0] ?? null;
+}
+
 function findUsernameInput(passwordInput: HTMLInputElement): HTMLInputElement | null {
   const form = passwordInput.form;
   const scope: ParentNode = form ?? document;
@@ -21,7 +52,6 @@ function findUsernameInput(passwordInput: HTMLInputElement): HTMLInputElement | 
   ).filter((el) => el !== passwordInput && el.offsetParent !== null && !el.disabled && !el.readOnly);
 
   if (candidates.length === 0) return null;
-  // Prefer the input immediately preceding the password field in DOM order
   let best: HTMLInputElement | null = null;
   for (const el of candidates) {
     if (el.compareDocumentPosition(passwordInput) & Node.DOCUMENT_POSITION_FOLLOWING) {
@@ -36,6 +66,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   main() {
     let activeHost: HTMLElement | null = null;
+    let lastFocusedLoginInput: HTMLInputElement | null = null;
 
     const removeBadge = () => {
       if (activeHost) {
@@ -44,10 +75,10 @@ export default defineContentScript({
       }
     };
 
-    const attachBadge = (passwordInput: HTMLInputElement) => {
+    const attachBadge = (targetInput: HTMLInputElement, isUnlocked: boolean) => {
       removeBadge();
 
-      const rect = passwordInput.getBoundingClientRect();
+      const rect = targetInput.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
 
       const host = document.createElement('div');
@@ -108,6 +139,12 @@ export default defineContentScript({
         e.preventDefault();
         e.stopPropagation();
 
+        if (!isUnlocked) {
+          await browser.runtime.sendMessage({ type: 'OPEN_UNLOCK_POPUP' });
+          removeBadge();
+          return;
+        }
+
         if (menu.classList.contains('open')) {
           menu.classList.remove('open');
           return;
@@ -118,13 +155,13 @@ export default defineContentScript({
           origin: window.location.origin,
         })) as { ok: boolean; locked?: boolean; matches?: ExtensionLoginSummary[] };
 
-        menu.innerHTML = `<div class="hdr">AegisVault · ${window.location.hostname}</div>`;
-
         if (res.locked) {
-          menu.innerHTML += `<div class="empty">Vault locked. Click the AegisVault toolbar icon to unlock.</div>`;
-          menu.classList.add('open');
+          await browser.runtime.sendMessage({ type: 'OPEN_UNLOCK_POPUP' });
+          removeBadge();
           return;
         }
+
+        menu.innerHTML = `<div class="hdr">AegisVault · ${window.location.hostname}</div>`;
 
         const matches = res.matches ?? [];
         if (matches.length === 0) {
@@ -152,14 +189,21 @@ export default defineContentScript({
               origin: window.location.origin,
             })) as { ok: boolean; username?: string; password?: string };
             if (creds.ok) {
-              const userInput = findUsernameInput(passwordInput);
+              const pwdInput = targetInput.type === 'password' ? targetInput : findPasswordInput(targetInput);
+              const userInput =
+                targetInput.type !== 'password' && isLoginUsernameInput(targetInput)
+                  ? targetInput
+                  : pwdInput
+                    ? findUsernameInput(pwdInput)
+                    : null;
               if (userInput && creds.username) {
                 setNativeInputValue(userInput, creds.username);
               }
-              if (creds.password) {
-                setNativeInputValue(passwordInput, creds.password);
+              if (pwdInput && creds.password) {
+                setNativeInputValue(pwdInput, creds.password);
               }
               menu.classList.remove('open');
+              removeBadge();
             }
           });
 
@@ -195,19 +239,62 @@ export default defineContentScript({
       activeHost = host;
     };
 
+    browser.runtime.onMessage.addListener(
+      (msg: { type?: string; username?: string; password?: string }) => {
+        if (msg.type !== 'APPLY_FILL') return;
+        const target =
+          lastFocusedLoginInput ??
+          (document.activeElement instanceof HTMLInputElement ? document.activeElement : null);
+        const pwdInput =
+          target?.type === 'password'
+            ? target
+            : target
+              ? findPasswordInput(target)
+              : document.querySelector<HTMLInputElement>('input[type="password"]');
+        const userInput =
+          target && target.type !== 'password' && isLoginUsernameInput(target)
+            ? target
+            : pwdInput
+              ? findUsernameInput(pwdInput)
+              : null;
+        if (userInput && msg.username) setNativeInputValue(userInput, msg.username);
+        if (pwdInput && msg.password) setNativeInputValue(pwdInput, msg.password);
+        removeBadge();
+      }
+    );
+
     document.addEventListener('focusin', (e) => {
       const target = e.target;
-      if (target instanceof HTMLInputElement && target.type === 'password') {
-        attachBadge(target);
-      }
+      if (!(target instanceof HTMLInputElement)) return;
+      if (target.type !== 'password' && !isLoginUsernameInput(target)) return;
+
+      lastFocusedLoginInput = target;
+      void (async () => {
+        try {
+          const res = (await browser.runtime.sendMessage({
+            type: 'HAS_MATCH_FOR_ORIGIN',
+          })) as { ok?: boolean; hasMatch?: boolean; isUnlocked?: boolean };
+          if (!res?.ok || !res.hasMatch) {
+            removeBadge();
+            return;
+          }
+          attachBadge(target, Boolean(res.isUnlocked));
+        } catch {
+          removeBadge();
+        }
+      })();
     });
 
     document.addEventListener('click', (e) => {
-      if (activeHost && e.target !== activeHost && !(e.target instanceof HTMLInputElement && e.target.type === 'password')) {
-        // Keep badge if clicking inside shadow host
-        const path = e.composedPath();
-        if (!path.includes(activeHost)) {
-          removeBadge();
+      if (activeHost && e.target !== activeHost) {
+        const isLoginField =
+          e.target instanceof HTMLInputElement &&
+          (e.target.type === 'password' || isLoginUsernameInput(e.target));
+        if (!isLoginField) {
+          const path = e.composedPath();
+          if (!path.includes(activeHost)) {
+            removeBadge();
+          }
         }
       }
     });

@@ -5,6 +5,7 @@
 ## [1.0.13] — 2026-12-24
 - **Zero-Leak Android Autofill Privacy Gate (`AegisBiometricPlugin.java`, `AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Added `autofill_privacy_mask` (default `true`) so keyboards only see `"Unlock AegisVault"` before biometric verification, auto-filling directly on 1 match or prioritizing `★ ` exact matches at the top of the `FLAG_SECURE` picker.
 - **Android Privacy Mode Toggle (`biometrics.ts`, `SettingsScreen.tsx`)**: Added `"Hide Account & Email Until Unlocked"` `<SquashSwitch>` toggle inside Settings → System-Wide Android Autofill.
+- **Extension Salted Domain Hash, 6-Digit PIN & Isolated Autofill Popup (`background.ts`, `content.ts`, `popup/App.tsx`, `wxt.config.ts`)**: Added salted SHA-256 domain hash index, Argon2id RAM-only 6-digit session PIN with 5-strike wipe + progressive delays, anti-phishing `sender.url` / iframe checks, email+password badge injection only on matching sites, isolated PIN unlock popup with password peek & 30s clipboard auto-clear, and auto-lock mode selector (`5m` / `10m` / `every_fill`).
 
 ## [1.0.12] — 2026-12-24
 - **Zero-Key Corruption Fix (`vaultCrypto.ts`, `AppVaultService.ts`)**: Added `VaultLockedError` zero-key guard in `reencryptVaultPayload()`, serialized writes with `enqueuePersist` + lock barrier (`isLocking`) + temporary `keyCopy` zeroed in `finally`, and removed duplicate `syncNativeAutofillIndex()` in `saveItem()`.

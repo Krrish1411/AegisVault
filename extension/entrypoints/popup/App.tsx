@@ -1,6 +1,8 @@
 import * as React from 'react';
-import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw } from 'lucide-react';
+import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw, Eye, EyeOff, KeyRound } from 'lucide-react';
 import type { ExtensionLoginSummary } from '../background';
+
+type LockMode = '5m' | '10m' | 'every_fill';
 
 interface StatusResponse {
   ok: boolean;
@@ -8,15 +10,26 @@ interface StatusResponse {
   isUnlocked: boolean;
   vaultName: string;
   itemCount: number;
+  hasPin?: boolean;
+  lockMode?: LockMode;
 }
 
+const CLIPBOARD_CLEAR_MS = 30_000;
+
 export function App() {
+  const params = React.useMemo(() => new URLSearchParams(window.location.search), []);
+  const isAutofillMode = params.get('mode') === 'autofill';
+  const paramTabId = Number(params.get('tabId') || '0');
+  const paramOrigin = params.get('origin') || '';
+
   const [status, setStatus] = React.useState<StatusResponse | null>(null);
   const [tabOrigin, setTabOrigin] = React.useState<string>('');
   const [matches, setMatches] = React.useState<ExtensionLoginSummary[]>([]);
   const [searchResults, setSearchResults] = React.useState<ExtensionLoginSummary[]>([]);
   const [query, setQuery] = React.useState('');
   const [password, setPassword] = React.useState('');
+  const [pin, setPin] = React.useState('');
+  const [unlockMethod, setUnlockMethod] = React.useState<'pin' | 'password'>('password');
   const [backupJson, setBackupJson] = React.useState('');
   const [backupPassword, setBackupPassword] = React.useState('');
   const [generatedPassword, setGeneratedPassword] = React.useState('');
@@ -24,18 +37,41 @@ export function App() {
   const [error, setError] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+  const [pinPanelOpen, setPinPanelOpen] = React.useState(false);
+  const [newPin, setNewPin] = React.useState('');
+  const [pinMessage, setPinMessage] = React.useState('');
+
+  const scheduleClipboardClear = React.useCallback((expectedValue: string) => {
+    setTimeout(() => {
+      void (async () => {
+        try {
+          const current = await navigator.clipboard.readText();
+          if (current === expectedValue) {
+            await navigator.clipboard.writeText('');
+          }
+        } catch {
+          // Ignore clipboard read permission issues on background timers
+        }
+      })();
+    }, CLIPBOARD_CLEAR_MS);
+  }, []);
 
   const loadState = React.useCallback(async () => {
     const s = (await browser.runtime.sendMessage({ type: 'GET_STATUS' })) as StatusResponse;
     setStatus(s);
+    if (!s.isUnlocked) {
+      setUnlockMethod(s.hasPin ? 'pin' : 'password');
+    }
 
-    const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-    const urlStr = tabs[0]?.url ?? '';
-    let origin = '';
-    try {
-      origin = new URL(urlStr).origin;
-    } catch {
-      origin = '';
+    let origin = paramOrigin;
+    if (!origin) {
+      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+      const urlStr = tabs[0]?.url ?? '';
+      try {
+        origin = new URL(urlStr).origin;
+      } catch {
+        origin = '';
+      }
     }
     setTabOrigin(origin);
 
@@ -47,13 +83,15 @@ export function App() {
         };
         setMatches(m.matches ?? []);
       }
-      const sr = (await browser.runtime.sendMessage({ type: 'SEARCH_LOGINS', query: '' })) as {
-        ok: boolean;
-        results?: ExtensionLoginSummary[];
-      };
-      setSearchResults(sr.results ?? []);
+      if (!isAutofillMode) {
+        const sr = (await browser.runtime.sendMessage({ type: 'SEARCH_LOGINS', query: '' })) as {
+          ok: boolean;
+          results?: ExtensionLoginSummary[];
+        };
+        setSearchResults(sr.results ?? []);
+      }
     }
-  }, []);
+  }, [isAutofillMode, paramOrigin]);
 
   React.useEffect(() => {
     void loadState();
@@ -73,6 +111,67 @@ export function App() {
       return;
     }
     setPassword('');
+    await loadState();
+  };
+
+  const handlePinUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(pin)) {
+      setError('Enter your 6-digit PIN');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const res = (await browser.runtime.sendMessage({
+      type: 'UNLOCK_WITH_PIN',
+      pin,
+    })) as { ok: boolean; error?: string; attemptsRemaining?: number; pinWiped?: boolean };
+    setLoading(false);
+    if (!res.ok) {
+      setPin('');
+      if (res.pinWiped) {
+        setUnlockMethod('password');
+      }
+      const suffix =
+        typeof res.attemptsRemaining === 'number'
+          ? ` (${res.attemptsRemaining} left)`
+          : '';
+      setError(`${res.error ?? 'Incorrect PIN'}${suffix}`);
+      await loadState();
+      return;
+    }
+    setPin('');
+    await loadState();
+  };
+
+  const handleSetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinMessage('');
+    if (!/^\d{6}$/.test(newPin)) {
+      setPinMessage('PIN must be exactly 6 digits.');
+      return;
+    }
+    const res = (await browser.runtime.sendMessage({
+      type: 'SET_PIN',
+      pin: newPin,
+    })) as { ok: boolean; error?: string };
+    if (res.ok) {
+      setNewPin('');
+      setPinMessage('Session PIN saved in RAM.');
+      await loadState();
+    } else {
+      setPinMessage(res.error ?? 'Could not save PIN.');
+    }
+  };
+
+  const handleClearPin = async () => {
+    await browser.runtime.sendMessage({ type: 'CLEAR_PIN' });
+    setPinMessage('Session PIN removed.');
+    await loadState();
+  };
+
+  const handleLockModeChange = async (mode: LockMode) => {
+    await browser.runtime.sendMessage({ type: 'SET_PREFS', lockMode: mode });
     await loadState();
   };
 
@@ -124,6 +223,7 @@ export function App() {
       };
       if (res.ok && res.code) {
         await navigator.clipboard.writeText(res.code);
+        scheduleClipboardClear(res.code);
         setCopiedKey(`${id}-totp`);
         setTimeout(() => setCopiedKey(null), 1500);
       }
@@ -139,10 +239,21 @@ export function App() {
       const val = kind === 'user' ? res.username : res.password;
       if (val) {
         await navigator.clipboard.writeText(val);
+        if (kind === 'pass') scheduleClipboardClear(val);
         setCopiedKey(`${id}-${kind}`);
         setTimeout(() => setCopiedKey(null), 1500);
       }
     }
+  };
+
+  const handleAutofillTab = async (id: string) => {
+    if (!paramTabId) return;
+    await browser.runtime.sendMessage({
+      type: 'FILL_TAB_CREDENTIAL',
+      tabId: paramTabId,
+      id,
+    });
+    window.close();
   };
 
   const handleGenerate = async () => {
@@ -159,6 +270,14 @@ export function App() {
     await browser.runtime.sendMessage({ type: 'LOCK' });
     await loadState();
   };
+
+  const hostLabel = React.useMemo(() => {
+    try {
+      return new URL(tabOrigin).hostname;
+    } catch {
+      return tabOrigin.replace(/^https?:\/\//, '');
+    }
+  }, [tabOrigin]);
 
   return (
     <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -187,17 +306,19 @@ export function App() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => {
-              void browser.tabs.create({ url: browser.runtime.getURL('/vault.html') });
-            }}
-            aria-label="Open Full Vault in New Tab"
-            title="Open Full Vault in New Tab"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--bg)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
-          >
-            <span>Full Tab</span>
-          </button>
+          {!isAutofillMode && (
+            <button
+              type="button"
+              onClick={() => {
+                void browser.tabs.create({ url: browser.runtime.getURL('/vault.html') });
+              }}
+              aria-label="Open Full Vault in New Tab"
+              title="Open Full Vault in New Tab"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--bg)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+            >
+              <span>Full Tab</span>
+            </button>
+          )}
           {status?.isUnlocked && (
             <button
               type="button"
@@ -241,27 +362,100 @@ export function App() {
           </button>
         </form>
       ) : !status.isUnlocked ? (
-        <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            Enter your Master Password to decrypt your local vault in memory.
+        unlockMethod === 'pin' && status.hasPin ? (
+          <form onSubmit={handlePinUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              Enter your 6-digit Session PIN{hostLabel ? ` for ${hostLabel}` : ''}.
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="••••••"
+              autoFocus
+              className="mono"
+              style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px', fontSize: 18, letterSpacing: '0.35em', textAlign: 'center' }}
+            />
+            {error && <div style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
+            <button
+              type="submit"
+              disabled={loading || pin.length !== 6}
+              style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
+            >
+              {loading ? 'Verifying PIN…' : 'Unlock with PIN'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setUnlockMethod('password');
+              }}
+              style={{ background: 'transparent', border: 'none', color: 'var(--accent-hover)', fontSize: 12, cursor: 'pointer', textAlign: 'center', padding: 4 }}
+            >
+              Use Master Password
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              Enter your Master Password to decrypt your local vault in memory.
+            </div>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Master Password…"
+              autoFocus
+              style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '9px 10px', fontSize: 13 }}
+            />
+            {error && <div style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
+            <button
+              type="submit"
+              disabled={loading}
+              style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
+            >
+              {loading ? 'Deriving Key…' : 'Unlock Vault'}
+            </button>
+            {status.hasPin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setUnlockMethod('pin');
+                }}
+                style={{ background: 'transparent', border: 'none', color: 'var(--accent-hover)', fontSize: 12, cursor: 'pointer', textAlign: 'center', padding: 4 }}
+              >
+                Use 6-Digit PIN
+              </button>
+            )}
+          </form>
+        )
+      ) : isAutofillMode ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--accent)', fontWeight: 700 }}>
+            Filling for {hostLabel || 'this site'}
           </div>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Master Password…"
-            autoFocus
-            style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '9px 10px', fontSize: 13 }}
-          />
-          {error && <div style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
-          <button
-            type="submit"
-            disabled={loading}
-            style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
-          >
-            {loading ? 'Deriving Key…' : 'Unlock Vault'}
-          </button>
-        </form>
+          {matches.length === 0 ? (
+            <div style={{ fontSize: 12, color: 'var(--muted)', padding: 16, textAlign: 'center', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10 }}>
+              No matching logins for this origin.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 340, overflowY: 'auto' }}>
+              {matches.map((m) => (
+                <LoginRow
+                  key={m.id}
+                  item={m}
+                  copiedKey={copiedKey}
+                  onCopy={handleCopy}
+                  autofillMode
+                  onAutofill={() => void handleAutofillTab(m.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <>
           {/* Tabs */}
@@ -301,7 +495,7 @@ export function App() {
               {!query && matches.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--accent)', fontWeight: 700 }}>
-                    Matches for {tabOrigin.replace(/^https?:\/\//, '')}
+                    Matches for {hostLabel}
                   </div>
                   {matches.map((m) => (
                     <LoginRow key={m.id} item={m} copiedKey={copiedKey} onCopy={handleCopy} />
@@ -309,13 +503,89 @@ export function App() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--muted)', fontWeight: 700 }}>
                   {query ? 'Search Results' : 'All Logins'}
                 </div>
                 {searchResults.map((item) => (
                   <LoginRow key={item.id} item={item} copiedKey={copiedKey} onCopy={handleCopy} />
                 ))}
+              </div>
+
+              {/* Quick Autofill PIN & Security Panel */}
+              <div className="milled-glass" style={{ borderRadius: 10, padding: '8px 10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setPinPanelOpen((v) => !v)}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'transparent', border: 'none', color: 'var(--ink)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <KeyRound size={13} color="var(--accent-hover)" />
+                    Autofill PIN & Security
+                  </span>
+                  <span style={{ fontSize: 10, color: status.hasPin ? 'var(--success)' : 'var(--muted)' }}>
+                    {status.hasPin ? 'PIN Active' : 'Setup'}
+                  </span>
+                </button>
+                {pinPanelOpen && (
+                  <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.4 }}>
+                      Stored in RAM only; auto-clears on browser close or 5 wrong tries.
+                    </div>
+                    <form onSubmit={handleSetPin} style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={newPin}
+                        onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit PIN"
+                        className="mono"
+                        style={{ flex: 1, minWidth: 0, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', fontSize: 12 }}
+                      />
+                      <button
+                        type="submit"
+                        style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 6, padding: '6px 10px', fontSize: 11, cursor: 'pointer' }}
+                      >
+                        {status.hasPin ? 'Change' : 'Set'}
+                      </button>
+                      {status.hasPin && (
+                        <button
+                          type="button"
+                          onClick={() => void handleClearPin()}
+                          style={{ background: 'var(--bg)', color: 'var(--danger)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', fontSize: 11, cursor: 'pointer' }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </form>
+                    {pinMessage && <div style={{ fontSize: 11, color: 'var(--accent-hover)' }}>{pinMessage}</div>}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>Auto-Lock</span>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {(['5m', '10m', 'every_fill'] as LockMode[]).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => void handleLockModeChange(mode)}
+                            style={{
+                              padding: '3px 7px',
+                              borderRadius: 5,
+                              border: '1px solid var(--border)',
+                              background: (status.lockMode ?? '5m') === mode ? 'rgba(14,165,233,0.18)' : 'var(--bg)',
+                              color: (status.lockMode ?? '5m') === mode ? 'var(--accent-hover)' : 'var(--muted)',
+                              fontSize: 10,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {mode === '5m' ? '5 min' : mode === '10m' ? '10 min' : 'Every Fill'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -337,6 +607,7 @@ export function App() {
                   type="button"
                   onClick={async () => {
                     await navigator.clipboard.writeText(generatedPassword);
+                    scheduleClipboardClear(generatedPassword);
                     setCopiedKey('gen');
                     setTimeout(() => setCopiedKey(null), 1500);
                   }}
@@ -372,14 +643,19 @@ function LoginRow({
   item,
   copiedKey,
   onCopy,
+  autofillMode,
+  onAutofill,
 }: {
   item: ExtensionLoginSummary;
   copiedKey: string | null;
   onCopy: (id: string, kind: 'user' | 'pass' | 'totp') => Promise<void>;
+  autofillMode?: boolean;
+  onAutofill?: () => void;
 }) {
   const letter = (item.title.trim()[0] || '?').toUpperCase();
   const tone = getMonogramTone(item.title);
   const [liveTotp, setLiveTotp] = React.useState<{ code: string; secondsRemaining: number } | null>(null);
+  const [peekedPassword, setPeekedPassword] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!item.hasTotp) return;
@@ -408,110 +684,162 @@ function LoginRow({
       clearInterval(timer);
     };
   }, [item.id, item.hasTotp]);
+
+  const handleTogglePeek = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (peekedPassword !== null) {
+      setPeekedPassword(null);
+      return;
+    }
+    const res = (await browser.runtime.sendMessage({ type: 'GET_CREDENTIALS', id: item.id })) as {
+      ok: boolean;
+      password?: string;
+    };
+    if (res.ok && res.password) {
+      setPeekedPassword(res.password);
+    }
+  };
+
   return (
     <div
       className="milled-glass"
-      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 10, padding: '9px 10px' }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 6, borderRadius: 10, padding: '9px 10px' }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <div
-          aria-hidden="true"
-          style={{
-            width: 30,
-            height: 30,
-            borderRadius: 8,
-            flexShrink: 0,
-            background: tone.bg,
-            color: tone.fg,
-            border: `1px solid ${tone.border}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 700,
-            fontSize: 13,
-          }}
+          onClick={autofillMode ? onAutofill : undefined}
+          role={autofillMode ? 'button' : undefined}
+          tabIndex={autofillMode ? 0 : undefined}
+          onKeyDown={
+            autofillMode
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onAutofill?.();
+                  }
+                }
+              : undefined
+          }
+          style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1, cursor: autofillMode ? 'pointer' : 'default' }}
         >
-          {letter}
-        </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--ink)' }}>
-            {item.title}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {item.username || 'No username'}
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-        <button
-          type="button"
-          onClick={() => void onCopy(item.id, 'user')}
-          title="Copy username"
-          aria-label={`Copy username for ${item.title}`}
-          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
-        >
-          {copiedKey === `${item.id}-user` ? '✓' : 'User'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void onCopy(item.id, 'pass')}
-          title="Copy password"
-          aria-label={`Copy password for ${item.title}`}
-          style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
-        >
-          {copiedKey === `${item.id}-pass` ? '✓' : 'Pass'}
-        </button>
-        {item.hasTotp && (
-          <button
-            type="button"
-            onClick={() => void onCopy(item.id, 'totp')}
-            title="Copy live 2FA code"
-            aria-label={`Copy 2FA code for ${item.title}`}
-            className="tabular-nums"
+          <div
+            aria-hidden="true"
             style={{
-              background:
-                liveTotp && liveTotp.secondsRemaining <= 5
-                  ? 'rgba(244,63,94,0.16)'
-                  : liveTotp && liveTotp.secondsRemaining <= 10
-                    ? 'rgba(245,158,11,0.16)'
-                    : 'rgba(14,165,233,0.14)',
-              color:
-                liveTotp && liveTotp.secondsRemaining <= 5
-                  ? '#fb7185'
-                  : liveTotp && liveTotp.secondsRemaining <= 10
-                    ? '#fbbf24'
-                    : 'var(--accent-hover)',
-              border:
-                liveTotp && liveTotp.secondsRemaining <= 5
-                  ? '1px solid rgba(244,63,94,0.35)'
-                  : liveTotp && liveTotp.secondsRemaining <= 10
-                    ? '1px solid rgba(245,158,11,0.35)'
-                    : '1px solid rgba(56,189,248,0.28)',
-              borderRadius: 6,
-              padding: '5px 7px',
-              fontSize: 11,
-              fontWeight: 600,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              cursor: 'pointer',
-              display: 'inline-flex',
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              flexShrink: 0,
+              background: tone.bg,
+              color: tone.fg,
+              border: `1px solid ${tone.border}`,
+              display: 'flex',
               alignItems: 'center',
-              gap: 4,
+              justifyContent: 'center',
+              fontWeight: 700,
+              fontSize: 13,
             }}
           >
-            {copiedKey === `${item.id}-totp` ? (
-              '✓'
-            ) : liveTotp ? (
-              <>
-                <span>{liveTotp.code.slice(0, 3)} {liveTotp.code.slice(3)}</span>
-                <span style={{ opacity: 0.75, fontSize: 10 }}>{liveTotp.secondsRemaining}s</span>
-              </>
-            ) : (
-              '2FA'
-            )}
-          </button>
-        )}
+            {letter}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--ink)' }}>
+              {item.title}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {item.username || 'No username'}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          {autofillMode ? (
+            <button
+              type="button"
+              onClick={handleTogglePeek}
+              title={peekedPassword !== null ? 'Hide password' : 'Peek password'}
+              aria-label={peekedPassword !== null ? `Hide password for ${item.title}` : `Peek password for ${item.title}`}
+              style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 6px', display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}
+            >
+              {peekedPassword !== null ? <EyeOff size={13} /> : <Eye size={13} />}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void onCopy(item.id, 'user')}
+                title="Copy username"
+                aria-label={`Copy username for ${item.title}`}
+                style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
+              >
+                {copiedKey === `${item.id}-user` ? '✓' : 'User'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void onCopy(item.id, 'pass')}
+                title="Copy password"
+                aria-label={`Copy password for ${item.title}`}
+                style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 7px', fontSize: 11, fontWeight: 500, cursor: 'pointer' }}
+              >
+                {copiedKey === `${item.id}-pass` ? '✓' : 'Pass'}
+              </button>
+            </>
+          )}
+          {item.hasTotp && (
+            <button
+              type="button"
+              onClick={() => void onCopy(item.id, 'totp')}
+              title="Copy live 2FA code"
+              aria-label={`Copy 2FA code for ${item.title}`}
+              className="tabular-nums"
+              style={{
+                background:
+                  liveTotp && liveTotp.secondsRemaining <= 5
+                    ? 'rgba(244,63,94,0.16)'
+                    : liveTotp && liveTotp.secondsRemaining <= 10
+                      ? 'rgba(245,158,11,0.16)'
+                      : 'rgba(14,165,233,0.14)',
+                color:
+                  liveTotp && liveTotp.secondsRemaining <= 5
+                    ? '#fb7185'
+                    : liveTotp && liveTotp.secondsRemaining <= 10
+                      ? '#fbbf24'
+                      : 'var(--accent-hover)',
+                border:
+                  liveTotp && liveTotp.secondsRemaining <= 5
+                    ? '1px solid rgba(244,63,94,0.35)'
+                    : liveTotp && liveTotp.secondsRemaining <= 10
+                      ? '1px solid rgba(245,158,11,0.35)'
+                      : '1px solid rgba(56,189,248,0.28)',
+                borderRadius: 6,
+                padding: '5px 7px',
+                fontSize: 11,
+                fontWeight: 600,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              {copiedKey === `${item.id}-totp` ? (
+                '✓'
+              ) : liveTotp ? (
+                <>
+                  <span>{liveTotp.code.slice(0, 3)} {liveTotp.code.slice(3)}</span>
+                  <span style={{ opacity: 0.75, fontSize: 10 }}>{liveTotp.secondsRemaining}s</span>
+                </>
+              ) : (
+                '2FA'
+              )}
+            </button>
+          )}
+        </div>
       </div>
+      {peekedPassword !== null && (
+        <div className="mono" style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', fontSize: 11, wordBreak: 'break-all', color: 'var(--ink)' }}>
+          {peekedPassword}
+        </div>
+      )}
     </div>
   );
 }

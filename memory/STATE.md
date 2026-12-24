@@ -2,7 +2,10 @@
 
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.0.13` / `versionCode 14`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 63/63 files | `build` passes | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 63/63 files | `build` passes | `extension` typecheck & build pass | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
+- **v1.0.13 Completed (Phases 1–4)**:
+  - **Android Zero-Leak Privacy Gate & Settings Toggle**: `autofill_privacy_mask` (default `true`) shows only `"Unlock AegisVault"` until biometric unlock; single match auto-fills, 2+ matches open `FLAG_SECURE` picker with `★ ` exact matches first.
+  - **Browser Extension Zero-Leak Autofill & 6-Digit PIN**: Salted SHA-256 domain hash index (`storage.local`), Argon2id 6-digit session PIN (`storage.session` RAM-only, 5-strike wipe), anti-phishing `sender.url` + cross-origin iframe checks, email+password badge only on matching sites, isolated `chrome-extension://` PIN unlock popup, password peek, 30s clipboard auto-clear, and `5m`/`10m`/`every_fill` auto-lock controls.
 - **Pre-Release Polish, Demo Vault, Bank Hub & Developer Notice Completed**:
   - **Offline Purity & Passwordless Demo Vault**: Removed Online Breach Check UI (`api.pwnedpasswords.com`) from `SecurityCenterScreen`; added RAM-only passwordless `Explore Demo Vault (No Password)` on `WelcomeScreen` (`AppVaultService.enterDemoVault()`); removed `Load 150 Demo Records` from user-created vault Settings.
   - **Visible Optional Fields, Dashboard `+ Add Item` & Bank Hub**: Promoted 2FA TOTP, Expiry/CVV, and IFSC to main forms of `AddEditPasswordModal`/`AddEditItemModal`; upgraded Dashboard `+ Add Login` to comprehensive `+ Add Item` (excluding `secure_note`); added Bank Account Hub quick-add sub-record buttons (`+ NetBanking`, `+ Card`, `+ UPI`, `+ ATM PIN`) and upgraded `BankingScreen`, `CardsScreen`, and `IdentityScreen` to two-pane Obsidian Master-Detail (`ObsidianItemInspector`).
