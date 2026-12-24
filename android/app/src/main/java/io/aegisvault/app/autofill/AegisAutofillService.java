@@ -4,6 +4,7 @@ import android.app.PendingIntent;
 import android.app.assist.AssistStructure;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.service.autofill.AutofillService;
@@ -36,6 +37,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import io.aegisvault.app.MainActivity;
 import io.aegisvault.app.R;
@@ -50,6 +53,8 @@ import io.aegisvault.app.storage.AegisSqliteHelper;
 public class AegisAutofillService extends AutofillService {
 
     private static final String TAG = "AegisAutofillService";
+    private static final AtomicInteger REQUEST_CODE_SEQ = new AtomicInteger(10000);
+    private static final Pattern MATCH_ALL_PATTERN = Pattern.compile(".*", Pattern.DOTALL);
 
     private static final String PWD_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final String PWD_LOWER = "abcdefghijkmnopqrstuvwxyz";
@@ -63,15 +68,22 @@ public class AegisAutofillService extends AutofillService {
             "com.chrome.dev",
             "com.chrome.canary",
             "com.brave.browser",
+            "com.brave.browser_beta",
+            "com.brave.browser_nightly",
+            "org.cromite.cromite",
+            "app.vanadium.browser",
             "org.mozilla.firefox",
             "org.mozilla.fenix",
             "com.microsoft.emmx",
             "com.opera.browser",
+            "com.opera.gx",
             "com.opera.mini.native",
             "com.vivaldi.browser",
             "com.sec.android.app.sbrowser",
             "com.duckduckgo.mobile.android",
             "com.kiwibrowser.browser",
+            "com.mi.globalbrowser",
+            "com.heytap.browser",
             "com.android.browser"
     ));
 
@@ -93,6 +105,8 @@ public class AegisAutofillService extends AutofillService {
     private static class ParseResult {
         String webDomain;
         String packageName;
+        AutofillId focusedEditableId;
+        boolean focusedEditableLooksLikePassword;
         final List<FieldNode> fields = new ArrayList<>();
     }
 
@@ -138,6 +152,22 @@ public class AegisAutofillService extends AutofillService {
             traverseNode(rootNode, parseResult);
         }
 
+        // Fallback: on 2-step logins, recover webDomain from earlier FillContexts if missing on Step 2
+        if ((parseResult.webDomain == null || parseResult.webDomain.isEmpty()) && contexts.size() > 1) {
+            for (int c = contexts.size() - 2; c >= 0; c--) {
+                AssistStructure prevStruct = contexts.get(c).getStructure();
+                if (prevStruct == null) continue;
+                for (int i = 0; i < prevStruct.getWindowNodeCount(); i++) {
+                    String found = extractWebDomain(prevStruct.getWindowNodeAt(i).getRootViewNode());
+                    if (found != null && !found.isEmpty()) {
+                        parseResult.webDomain = AegisSqliteHelper.normalizeHost(found);
+                        break;
+                    }
+                }
+                if (parseResult.webDomain != null && !parseResult.webDomain.isEmpty()) break;
+            }
+        }
+
         if (getPackageName().equalsIgnoreCase(parseResult.packageName)) {
             callback.onSuccess(null);
             return;
@@ -153,6 +183,17 @@ public class AegisAutofillService extends AutofillService {
         for (FieldNode fn : parseResult.fields) {
             if (fn.isUsername && usernameId == null) usernameId = fn.autofillId;
             if (fn.isPassword && passwordId == null) passwordId = fn.autofillId;
+        }
+
+        boolean isManualRequest = (request.getFlags() & FillRequest.FLAG_MANUAL_REQUEST) != 0;
+        if (usernameId == null && passwordId == null && parseResult.focusedEditableId != null) {
+            if (parseResult.focusedEditableLooksLikePassword || (isManualRequest && contexts.size() > 1)) {
+                passwordId = parseResult.focusedEditableId;
+            } else if (isManualRequest) {
+                usernameId = parseResult.focusedEditableId;
+            }
+        } else if (passwordId == null && parseResult.focusedEditableId != null && parseResult.focusedEditableLooksLikePassword) {
+            passwordId = parseResult.focusedEditableId;
         }
 
         if (usernameId == null && passwordId == null) {
@@ -262,30 +303,30 @@ public class AegisAutofillService extends AutofillService {
                     if (usernameId != null) authIntent.putExtra(AutofillAuthActivity.EXTRA_USERNAME_ID, usernameId);
                     if (passwordId != null) authIntent.putExtra(AutofillAuthActivity.EXTRA_PASSWORD_ID, passwordId);
 
-                    PendingIntent pi = PendingIntent.getActivity(this, 77777, authIntent, getAutofillAuthPendingIntentFlags());
+                    PendingIntent pi = PendingIntent.getActivity(this, REQUEST_CODE_SEQ.incrementAndGet(), authIntent, getAutofillAuthPendingIntentFlags());
                     InlinePresentation inlinePresentation = null;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                             && inlineSpecs != null
                             && !inlineSpecs.isEmpty()
                             && inlineDatasetCount < maxInlineCount) {
                         InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                        inlinePresentation = buildInlinePresentation(pi, spec, "Unlock AegisVault", "Biometric required");
+                        inlinePresentation = buildInlinePresentation(spec, "Unlock AegisVault", "Biometric required");
                         if (inlinePresentation != null) inlineDatasetCount++;
                     }
                     Dataset.Builder dsBuilder = new Dataset.Builder();
                     dsBuilder.setAuthentication(pi.getIntentSender());
                     if (usernameId != null) {
                         if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            dsBuilder.setValue(usernameId, null, unlockViews, inlinePresentation);
+                            dsBuilder.setValue(usernameId, null, MATCH_ALL_PATTERN, unlockViews, inlinePresentation);
                         } else {
-                            dsBuilder.setValue(usernameId, null, unlockViews);
+                            dsBuilder.setValue(usernameId, null, MATCH_ALL_PATTERN, unlockViews);
                         }
                     }
                     if (passwordId != null) {
                         if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            dsBuilder.setValue(passwordId, null, unlockViews, inlinePresentation);
+                            dsBuilder.setValue(passwordId, null, MATCH_ALL_PATTERN, unlockViews, inlinePresentation);
                         } else {
-                            dsBuilder.setValue(passwordId, null, unlockViews);
+                            dsBuilder.setValue(passwordId, null, MATCH_ALL_PATTERN, unlockViews);
                         }
                     }
                     responseBuilder.addDataset(dsBuilder.build());
@@ -339,7 +380,7 @@ public class AegisAutofillService extends AutofillService {
                                 && inlineDatasetCount < maxInlineCount) {
                             String sub = (username != null && !username.isEmpty()) ? username : "AegisVault";
                             InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                            inlinePresentation = buildInlinePresentation(pi, spec, title, sub);
+                            inlinePresentation = buildInlinePresentation(spec, title, sub);
                             if (inlinePresentation != null) inlineDatasetCount++;
                         }
 
@@ -397,7 +438,7 @@ public class AegisAutofillService extends AutofillService {
 
                 PendingIntent pickerPi = PendingIntent.getActivity(
                         this,
-                        88888,
+                        REQUEST_CODE_SEQ.incrementAndGet(),
                         pickerIntent,
                         getAutofillAuthPendingIntentFlags()
                 );
@@ -408,7 +449,7 @@ public class AegisAutofillService extends AutofillService {
                         && !inlineSpecs.isEmpty()
                         && inlineDatasetCount < maxInlineCount) {
                     InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                    pickerInline = buildInlinePresentation(pickerPi, spec, "Choose from AegisVault", "Search vault");
+                    pickerInline = buildInlinePresentation(spec, "Choose from AegisVault", "Search vault");
                     if (pickerInline != null) inlineDatasetCount++;
                 }
 
@@ -416,16 +457,16 @@ public class AegisAutofillService extends AutofillService {
                 pickerBuilder.setAuthentication(pickerPi.getIntentSender());
                 if (usernameId != null) {
                     if (pickerInline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        pickerBuilder.setValue(usernameId, null, pickerViews, pickerInline);
+                        pickerBuilder.setValue(usernameId, null, MATCH_ALL_PATTERN, pickerViews, pickerInline);
                     } else {
-                        pickerBuilder.setValue(usernameId, null, pickerViews);
+                        pickerBuilder.setValue(usernameId, null, MATCH_ALL_PATTERN, pickerViews);
                     }
                 }
                 if (passwordId != null) {
                     if (pickerInline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        pickerBuilder.setValue(passwordId, null, pickerViews, pickerInline);
+                        pickerBuilder.setValue(passwordId, null, MATCH_ALL_PATTERN, pickerViews, pickerInline);
                     } else {
-                        pickerBuilder.setValue(passwordId, null, pickerViews);
+                        pickerBuilder.setValue(passwordId, null, MATCH_ALL_PATTERN, pickerViews);
                     }
                 }
                 responseBuilder.addDataset(pickerBuilder.build());
@@ -465,7 +506,7 @@ public class AegisAutofillService extends AutofillService {
                             getAutofillAuthPendingIntentFlags()
                     );
                     InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                    genInline = buildInlinePresentation(appPi, spec, "Generate Password", "AegisVault " + genLength + " chars");
+                    genInline = buildInlinePresentation(spec, "Generate Password", "AegisVault " + genLength + " chars");
                     if (genInline != null) inlineDatasetCount++;
                 }
 
@@ -493,22 +534,45 @@ public class AegisAutofillService extends AutofillService {
         return domain != null ? domain : "";
     }
 
+    private PendingIntent createInlineAttributionIntent() {
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        Intent intent = new Intent(this, MainActivity.class);
+        return PendingIntent.getActivity(this, REQUEST_CODE_SEQ.incrementAndGet(), intent, flags);
+    }
+
+    @Nullable
+    private String extractWebDomain(@Nullable AssistStructure.ViewNode node) {
+        if (node == null) return null;
+        String domain = node.getWebDomain();
+        if (domain != null && !domain.isEmpty()) return domain;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            String found = extractWebDomain(node.getChildAt(i));
+            if (found != null && !found.isEmpty()) return found;
+        }
+        return null;
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.R)
     @Nullable
     private InlinePresentation buildInlinePresentation(
-            PendingIntent attributionIntent,
             InlinePresentationSpec spec,
             String title,
             String subtitle
     ) {
         try {
-            InlineSuggestionUi.Content content = InlineSuggestionUi.newContentBuilder(attributionIntent)
+            Icon icon = Icon.createWithResource(this, R.drawable.ic_shield_blue);
+            InlineSuggestionUi.Content content = InlineSuggestionUi.newContentBuilder(createInlineAttributionIntent())
+                    .setStartIcon(icon)
                     .setTitle(title)
                     .setSubtitle(subtitle)
+                    .setContentDescription(title + " — " + subtitle)
                     .build();
             return new InlinePresentation(content.getSlice(), spec, false);
         } catch (Exception e) {
-            Log.w(TAG, "Failed to build InlinePresentation");
+            Log.w(TAG, "Failed to build InlinePresentation", e);
             return null;
         }
     }
@@ -570,8 +634,14 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
+        if ((node.getVisibility() == View.GONE || node.getVisibility() == View.INVISIBLE) && !node.isFocused()) {
+            return;
+        }
+
+        android.view.ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+        boolean isHtmlInput = htmlInfo != null && ("input".equalsIgnoreCase(htmlInfo.getTag()) || "textarea".equalsIgnoreCase(htmlInfo.getTag()));
         AutofillId id = node.getAutofillId();
-        if (id != null && node.getAutofillType() != View.AUTOFILL_TYPE_NONE) {
+        if (id != null && (node.getAutofillType() != View.AUTOFILL_TYPE_NONE || isHtmlInput)) {
             String[] hints = node.getAutofillHints();
             int inputType = node.getInputType();
             String idEntry = node.getIdEntry();
@@ -601,23 +671,24 @@ public class AegisAutofillService extends AutofillService {
                 }
             }
 
-            android.view.ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
+            String htmlType = "";
+            String htmlAuto = "";
+            String htmlName = "";
+            boolean excludedHtmlType = false;
             if (htmlInfo != null && "input".equalsIgnoreCase(htmlInfo.getTag())) {
                 List<android.util.Pair<String, String>> attrs = htmlInfo.getAttributes();
                 if (attrs != null) {
-                    String htmlType = "";
-                    String htmlAuto = "";
-                    String htmlName = "";
                     for (android.util.Pair<String, String> pair : attrs) {
                         if (pair.first == null || pair.second == null) continue;
                         String k = pair.first.toLowerCase(java.util.Locale.ROOT);
                         String v = pair.second.toLowerCase(java.util.Locale.ROOT);
                         if ("type".equals(k)) htmlType = v;
                         else if ("autocomplete".equals(k)) htmlAuto = v;
-                        else if ("name".equals(k) || "id".equals(k) || "placeholder".equals(k)) htmlName += " " + v;
+                        else if ("name".equals(k) || "id".equals(k) || "placeholder".equals(k) || "aria-label".equals(k) || "title".equals(k)) htmlName += " " + v;
                     }
                     if ("hidden".equals(htmlType) || "submit".equals(htmlType) || "button".equals(htmlType)
                             || "checkbox".equals(htmlType) || "radio".equals(htmlType) || "search".equals(htmlType)) {
+                        excludedHtmlType = true;
                         isPassword = false;
                         isUsername = false;
                     } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
@@ -651,6 +722,13 @@ public class AegisAutofillService extends AutofillService {
                 } else if (combinedMeta.contains("email") || combinedMeta.contains("user") || combinedMeta.contains("login") || combinedMeta.contains("account")
                         || combinedMeta.contains("identifier") || combinedMeta.contains("signin") || combinedMeta.contains("userid") || combinedMeta.contains("uname") || combinedMeta.contains("login_field")) {
                     isUsername = true;
+                }
+            }
+
+            if (node.isFocused() && !excludedHtmlType) {
+                result.focusedEditableId = id;
+                if (isPassword || "password".equals(htmlType) || combinedMeta.contains("pass") || htmlName.contains("pass")) {
+                    result.focusedEditableLooksLikePassword = true;
                 }
             }
 
