@@ -1,44 +1,77 @@
-let activeDialogCount = 0;
+let dialogActive = false;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+let returnGraceTimer: ReturnType<typeof setTimeout> | null = null;
+let cleanupReturnListeners: (() => void) | null = null;
 let globalInstalled = false;
 
-function clearSafetyTimer() {
+function clearTimers(): void {
   if (safetyTimer) {
     clearTimeout(safetyTimer);
     safetyTimer = null;
   }
+  if (returnGraceTimer) {
+    clearTimeout(returnGraceTimer);
+    returnGraceTimer = null;
+  }
 }
 
-export function beginSystemDialog(timeoutMs = 120_000): void {
-  activeDialogCount += 1;
-  clearSafetyTimer();
-  // Safety net: never leave auto-lock permanently paused if OS swallows focus/cancel
-  safetyTimer = setTimeout(() => {
-    activeDialogCount = 0;
-    safetyTimer = null;
-  }, timeoutMs);
+function resetSystemDialog(): void {
+  dialogActive = false;
+  clearTimers();
+  if (cleanupReturnListeners) {
+    cleanupReturnListeners();
+    cleanupReturnListeners = null;
+  }
+}
 
-  if (typeof window !== 'undefined') {
-    const onWindowFocus = () => {
-      // Wait 600ms after focus returns so <input type="file"> onChange runs while unlocked
-      setTimeout(() => {
-        endSystemDialog();
-      }, 600);
-      window.removeEventListener('focus', onWindowFocus);
+export function beginSystemDialog(timeoutMs = 30_000): void {
+  const effectiveTimeout = Math.min(Math.max(timeoutMs, 5_000), 45_000);
+  dialogActive = true;
+  clearTimers();
+  if (cleanupReturnListeners) {
+    cleanupReturnListeners();
+    cleanupReturnListeners = null;
+  }
+
+  // Safety net: never leave auto-lock paused longer than the bounded timeout
+  safetyTimer = setTimeout(() => {
+    resetSystemDialog();
+  }, effectiveTimeout);
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const onReturn = () => {
+      if (cleanupReturnListeners) {
+        cleanupReturnListeners();
+        cleanupReturnListeners = null;
+      }
+      if (returnGraceTimer) clearTimeout(returnGraceTimer);
+      // 800ms grace so <input type="file"> onChange runs while unlocked, then re-arm auto-lock
+      returnGraceTimer = setTimeout(() => {
+        resetSystemDialog();
+      }, 800);
     };
-    window.addEventListener('focus', onWindowFocus, { once: true });
+
+    const onVisibilityReturn = () => {
+      if (document.visibilityState === 'visible') {
+        onReturn();
+      }
+    };
+
+    window.addEventListener('focus', onReturn, { once: true });
+    document.addEventListener('visibilitychange', onVisibilityReturn);
+    cleanupReturnListeners = () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onVisibilityReturn);
+    };
   }
 }
 
 export function endSystemDialog(): void {
-  activeDialogCount = Math.max(0, activeDialogCount - 1);
-  if (activeDialogCount === 0) {
-    clearSafetyTimer();
-  }
+  resetSystemDialog();
 }
 
 export function isSystemDialogActive(): boolean {
-  return activeDialogCount > 0;
+  return dialogActive;
 }
 
 /**

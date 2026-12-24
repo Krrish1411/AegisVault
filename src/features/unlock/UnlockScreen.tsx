@@ -52,8 +52,13 @@ export function UnlockScreen() {
   const [hasVault, setHasVault] = React.useState<boolean | null>(null);
 
   const vaultName = useSessionStore((state) => state.vaultName) ?? 'Personal Vault';
+  const biometricInFlightRef = React.useRef(false);
+  const biometricDismissedRef = React.useRef(false);
 
-  const triggerBiometricUnlock = React.useCallback(async () => {
+  const triggerBiometricUnlock = React.useCallback(async (isManual = false) => {
+    if (biometricInFlightRef.current) return;
+    if (isManual) biometricDismissedRef.current = false;
+    biometricInFlightRef.current = true;
     setIsUnlocking(true);
     setError(undefined);
     try {
@@ -66,10 +71,14 @@ export function UnlockScreen() {
       navigate('/dashboard');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.toLowerCase().includes('cancel') && !msg.toLowerCase().includes('password')) {
+      const lower = msg.toLowerCase();
+      if (lower.includes('cancel') || lower.includes('password') || lower.includes('negative') || lower.includes('user')) {
+        biometricDismissedRef.current = true;
+      } else {
         setError(msg);
       }
     } finally {
+      biometricInFlightRef.current = false;
       setIsUnlocking(false);
     }
   }, [navigate]);
@@ -101,6 +110,65 @@ export function UnlockScreen() {
       }
     });
   }, [triggerBiometricUnlock]);
+
+  // Auto-prompt biometrics again when switching back to AegisVault on Android
+  React.useEffect(() => {
+    if (!hasVault || !hasBiometric || status === 'unlocked') return;
+
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleAutoPrompt = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (biometricInFlightRef.current || biometricDismissedRef.current) return;
+      if (showResetModal || showRecoveryModal || showEmergencyUnlockModal || showRestoreModal || showCreateModal) {
+        return;
+      }
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        if (
+          document.visibilityState === 'visible' &&
+          !biometricInFlightRef.current &&
+          !biometricDismissedRef.current &&
+          useSessionStore.getState().status !== 'unlocked'
+        ) {
+          void triggerBiometricUnlock(false);
+        }
+      }, 250);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        biometricDismissedRef.current = false;
+        if (resumeTimer) {
+          clearTimeout(resumeTimer);
+          resumeTimer = null;
+        }
+      } else {
+        scheduleAutoPrompt();
+      }
+    };
+
+    const onWindowFocus = () => {
+      scheduleAutoPrompt();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
+    return () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [
+    hasVault,
+    hasBiometric,
+    status,
+    showResetModal,
+    showRecoveryModal,
+    showEmergencyUnlockModal,
+    showRestoreModal,
+    showCreateModal,
+    triggerBiometricUnlock,
+  ]);
 
   const handlePasswordUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,7 +286,7 @@ export function UnlockScreen() {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={triggerBiometricUnlock}
+                        onClick={() => void triggerBiometricUnlock(true)}
                         disabled={isUnlocking}
                         className="w-full min-h-[48px] gap-2 border-accent/40 text-accent hover:bg-accent/10 text-sm font-semibold"
                       >
