@@ -45,6 +45,8 @@ public class AegisBiometricPlugin extends Plugin {
     public static final String AUTOFILL_PREFS_NAME = "aegis_autofill_prefs";
     public static final String KEY_AUTOFILL_GEN_LENGTH = "autofill_gen_length";
     public static final int DEFAULT_AUTOFILL_GEN_LENGTH = 20;
+    public static final String KEY_AUTOFILL_PRIVACY_MASK = "autofill_privacy_mask";
+    public static final boolean DEFAULT_AUTOFILL_PRIVACY_MASK = true;
 
     private BiometricPrompt activePrompt;
     private PluginCall pendingBiometricCall;
@@ -505,6 +507,29 @@ public class AegisBiometricPlugin extends Plugin {
         prefs.edit().putInt(KEY_AUTOFILL_GEN_LENGTH, length).apply();
         JSObject ret = new JSObject();
         ret.put("length", length);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getAutofillPrivacyMask(PluginCall call) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(AUTOFILL_PREFS_NAME, Context.MODE_PRIVATE);
+        boolean enabled = prefs.getBoolean(KEY_AUTOFILL_PRIVACY_MASK, DEFAULT_AUTOFILL_PRIVACY_MASK);
+        JSObject ret = new JSObject();
+        ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setAutofillPrivacyMask(PluginCall call) {
+        Boolean enabled = call.getBoolean("enabled");
+        if (enabled == null) {
+            call.reject("enabled boolean is required");
+            return;
+        }
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences(AUTOFILL_PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_AUTOFILL_PRIVACY_MASK, enabled).apply();
+        JSObject ret = new JSObject();
+        ret.put("enabled", enabled);
         call.resolve(ret);
     }
 }

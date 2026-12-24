@@ -41,6 +41,7 @@ public class AutofillAuthActivity extends FragmentActivity {
     public static final String EXTRA_PASSWORD_ID = "aegis_autofill_password_id";
     public static final String EXTRA_PICKER_MODE = "aegis_autofill_picker_mode";
     public static final String EXTRA_SEARCH_HINT = "aegis_autofill_search_hint";
+    public static final String EXTRA_MATCHED_IDS = "aegis_autofill_matched_ids";
 
     private byte[] unwrappedDataKey = null;
 
@@ -63,6 +64,7 @@ public class AutofillAuthActivity extends FragmentActivity {
 
         boolean pickerMode = getIntent().getBooleanExtra(EXTRA_PICKER_MODE, false);
         String searchHint = getIntent().getStringExtra(EXTRA_SEARCH_HINT);
+        java.util.ArrayList<String> matchedIds = getIntent().getStringArrayListExtra(EXTRA_MATCHED_IDS);
         String recordId = getIntent().getStringExtra(EXTRA_RECORD_ID);
         AutofillId usernameId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ? getIntent().getParcelableExtra(EXTRA_USERNAME_ID, AutofillId.class)
@@ -136,7 +138,7 @@ public class AutofillAuthActivity extends FragmentActivity {
                     }
                 }
                 if (pickerMode) {
-                    showVaultPicker(searchHint, usernameId, passwordId);
+                    showVaultPicker(searchHint, matchedIds, usernameId, passwordId);
                 } else {
                     releaseDecryptedDataset(recordId, usernameId, passwordId);
                 }
@@ -159,9 +161,13 @@ public class AutofillAuthActivity extends FragmentActivity {
 
     private void showVaultPicker(
             String searchHint,
+            java.util.ArrayList<String> matchedIds,
             AutofillId usernameId,
             AutofillId passwordId
     ) {
+        java.util.Set<String> matchedSet = matchedIds != null
+                ? new java.util.HashSet<>(matchedIds)
+                : java.util.Collections.emptySet();
         java.util.List<String> ids = new java.util.ArrayList<>();
         java.util.List<String> labels = new java.util.ArrayList<>();
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);

@@ -218,7 +218,83 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        if (cursor != null) {
+        android.content.SharedPreferences privacyPrefs = getSharedPreferences(
+                io.aegisvault.app.biometric.AegisBiometricPlugin.AUTOFILL_PREFS_NAME,
+                MODE_PRIVATE
+        );
+        boolean privacyMask = privacyPrefs.getBoolean(
+                io.aegisvault.app.biometric.AegisBiometricPlugin.KEY_AUTOFILL_PRIVACY_MASK,
+                io.aegisvault.app.biometric.AegisBiometricPlugin.DEFAULT_AUTOFILL_PRIVACY_MASK
+        );
+
+        if (privacyMask) {
+            ArrayList<String> matchedIds = new ArrayList<>();
+            if (cursor != null) {
+                try {
+                    if (cursor.moveToFirst()) {
+                        do {
+                            String recordId = cursor.getString(cursor.getColumnIndexOrThrow(AegisSqliteHelper.COL_AUTO_ID));
+                            if (recordId != null && !recordId.isEmpty()) matchedIds.add(recordId);
+                        } while (cursor.moveToNext());
+                    }
+                } finally {
+                    cursor.close();
+                }
+            }
+            if ((usernameId != null || passwordId != null) && (!matchedIds.isEmpty() || db.getAutofillIndexCount() > 0)) {
+                try {
+                    String sub = !matchedIds.isEmpty()
+                            ? (matchedIds.size() + (matchedIds.size() == 1 ? " match • Verify to fill" : " matches • Verify to fill"))
+                            : "Verify to search vault";
+                    RemoteViews unlockViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
+                    unlockViews.setTextViewText(R.id.autofill_title, "Unlock AegisVault");
+                    unlockViews.setTextViewText(R.id.autofill_subtitle, sub);
+
+                    Intent authIntent = new Intent(this, AutofillAuthActivity.class);
+                    if (matchedIds.size() == 1) {
+                        authIntent.putExtra(AutofillAuthActivity.EXTRA_RECORD_ID, matchedIds.get(0));
+                        authIntent.putExtra(AutofillAuthActivity.EXTRA_PICKER_MODE, false);
+                    } else {
+                        authIntent.putExtra(AutofillAuthActivity.EXTRA_PICKER_MODE, true);
+                        authIntent.putStringArrayListExtra(AutofillAuthActivity.EXTRA_MATCHED_IDS, matchedIds);
+                        authIntent.putExtra(AutofillAuthActivity.EXTRA_SEARCH_HINT, !searchDomain.isEmpty() ? searchDomain : "");
+                    }
+                    if (usernameId != null) authIntent.putExtra(AutofillAuthActivity.EXTRA_USERNAME_ID, usernameId);
+                    if (passwordId != null) authIntent.putExtra(AutofillAuthActivity.EXTRA_PASSWORD_ID, passwordId);
+
+                    PendingIntent pi = PendingIntent.getActivity(this, 77777, authIntent, getAutofillAuthPendingIntentFlags());
+                    InlinePresentation inlinePresentation = null;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            && inlineSpecs != null
+                            && !inlineSpecs.isEmpty()
+                            && inlineDatasetCount < maxInlineCount) {
+                        InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
+                        inlinePresentation = buildInlinePresentation(pi, spec, "Unlock AegisVault", "Biometric required");
+                        if (inlinePresentation != null) inlineDatasetCount++;
+                    }
+                    Dataset.Builder dsBuilder = new Dataset.Builder();
+                    dsBuilder.setAuthentication(pi.getIntentSender());
+                    if (usernameId != null) {
+                        if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            dsBuilder.setValue(usernameId, null, unlockViews, inlinePresentation);
+                        } else {
+                            dsBuilder.setValue(usernameId, null, unlockViews);
+                        }
+                    }
+                    if (passwordId != null) {
+                        if (inlinePresentation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            dsBuilder.setValue(passwordId, null, unlockViews, inlinePresentation);
+                        } else {
+                            dsBuilder.setValue(passwordId, null, unlockViews);
+                        }
+                    }
+                    responseBuilder.addDataset(dsBuilder.build());
+                    datasetCount++;
+                } catch (Exception e) {
+                    Log.e(TAG, "Error generating privacy-masked unlock dataset");
+                }
+            }
+        } else if (cursor != null) {
             try {
                 if (cursor.moveToFirst()) {
                     do {
@@ -299,8 +375,8 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        // 2b. Biometric-gated "Choose from AegisVault" searchable picker fallback
-        if ((usernameId != null || passwordId != null) && db.getAutofillIndexCount() > 0) {
+        // 2b. Biometric-gated "Choose from AegisVault" searchable picker fallback (only when privacyMask is off)
+        if (!privacyMask && (usernameId != null || passwordId != null) && db.getAutofillIndexCount() > 0) {
             try {
                 RemoteViews pickerViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                 pickerViews.setTextViewText(R.id.autofill_title, "Choose from AegisVault");
