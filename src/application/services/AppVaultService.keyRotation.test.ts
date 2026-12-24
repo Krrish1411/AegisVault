@@ -53,7 +53,9 @@ describe('changeMasterPasswordAndVaultKey', () => {
 
     const attId = after.domain.attachments[0]!.id;
     expect([...repo.blobs.keys()]).toEqual([attId]);
-    const data = await decryptAttachmentBlob(repo.blobs.get(attId)!, after.vaultKey, new SodiumCryptoProvider());
+    const checkProvider = new SodiumCryptoProvider();
+    await checkProvider.init();
+    const data = await decryptAttachmentBlob(repo.blobs.get(attId)!, after.vaultKey, checkProvider);
     expect(new TextDecoder().decode(data)).toBe('hello');
   });
 
