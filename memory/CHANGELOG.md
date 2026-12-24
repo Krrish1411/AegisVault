@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.12] — 2026-12-24
+- **Zero-Key Corruption Fix (`vaultCrypto.ts`, `AppVaultService.ts`)**: Added `VaultLockedError` zero-key guard in `reencryptVaultPayload()`, serialized writes with `enqueuePersist` + lock barrier (`isLocking`) + temporary `keyCopy` zeroed in `finally`, and removed duplicate `syncNativeAutofillIndex()` in `saveItem()`.
+- **Instant 1-Write Bulk Import & Unlock Reset (`saveItemsBulk`, `ImportExternalModal`, `ImportShareModal`, `NotesScreen`, `UnlockScreen`)**: Added atomic `saveItemsBulk()` so 200+ CSV/share imports execute in 1 SQLite write instead of 200+, and added 2-step **Delete / Reset Vault on This Device** dialog requiring `DELETE` on `UnlockScreen`.
+
 ## [1.0.11] — 2026-12-23
 - **Android Autofill Overhaul (`AegisAutofillService.java`, `AutofillAuthActivity.java`, `AegisBiometricPlugin.java`)**: Prioritized focused username/password fields, fixed 2-step logins with `FLAG_DELAY_SAVE` + multi-context `onSaveRequest` (`HtmlInfo` + Toast), fixed `Choose from AegisVault` AppCompat picker (`320dp` list + immediate `unwrappedDataKey` unwrap), and added configurable generator length (`SharedPreferences`, `12/16/20/24/32`).
 - **Settings, Captured Banner & Android File Picker (`biometrics.ts`, `SettingsScreen.tsx`, `CapturedCredentialsBanner.tsx`, `ImportExternalModal.tsx`, `DocumentsScreen.tsx`)**: Added Autofill Password Generator Length selector in Settings, instant `focus`/`visibilitychange` refresh on `CapturedCredentialsBanner`, Android `accept="*/*"` fix on `ImportExternalModal`, and touch-friendly `"Tap to Select"` copy on Android native.
