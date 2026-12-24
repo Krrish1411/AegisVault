@@ -7,6 +7,7 @@ import { MasterPasswordMeter } from '@/ui/primitives/MasterPasswordMeter';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { validateMasterPassword } from '@/security/crypto/passwordPolicy';
 import { useUiStore } from '@/state/uiStore';
+import { RecoverySetupModal } from './RecoverySetupModal';
 
 export interface ChangePasswordModalProps {
   open: boolean;
@@ -21,12 +22,15 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [isChanging, setIsChanging] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
+  const [replaceKey, setReplaceKey] = React.useState(false);
+  const [newRecoveryPhrase, setNewRecoveryPhrase] = React.useState('');
 
   React.useEffect(() => {
     if (open) {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setReplaceKey(false);
       setError(undefined);
     }
   }, [open]);
@@ -54,11 +58,21 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
     setError(undefined);
 
     try {
-      await appVaultService.changeMasterPassword(newPassword, currentPassword);
+      if (replaceKey) {
+        const { recoveryPhrase } = await appVaultService.changeMasterPasswordAndVaultKey(
+          newPassword,
+          currentPassword
+        );
+        setNewRecoveryPhrase(recoveryPhrase);
+      } else {
+        await appVaultService.changeMasterPassword(newPassword, currentPassword);
+      }
 
       addToast({
-        title: 'Master Password Updated',
-        description: 'Your Vault Encryption Key has been re-wrapped with your new password.',
+        title: 'Master password changed',
+        description: replaceKey
+          ? 'Your old recovery words no longer work. Write down the new ones, then delete old backups.'
+          : 'Use the new password from now on. Your recovery words stay the same.',
         variant: 'success',
       });
 
@@ -71,11 +85,12 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="Change Master Password"
-      description="Verify your current password and choose a strong new Master Password to re-wrap your Vault Encryption Key."
+      description="Enter your current password, then choose a new one."
     >
       <form onSubmit={handleChange} className="space-y-4 pt-2">
         <div className="space-y-1.5">
@@ -135,6 +150,23 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
           />
         </div>
 
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background/70 p-3.5">
+          <input
+            type="checkbox"
+            checked={replaceKey}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReplaceKey(e.target.checked)}
+            disabled={isChanging}
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+          />
+          <span className="space-y-0.5 text-[13px] leading-relaxed">
+            <span className="block font-semibold text-ink">Someone may know my old password</span>
+            <span className="block text-text-secondary">
+              Also makes a new vault key and new recovery words. Backups you made before still open with the old
+              password, so delete them afterwards.
+            </span>
+          </span>
+        </label>
+
         {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
@@ -161,5 +193,14 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
         </div>
       </form>
     </Dialog>
+    <RecoverySetupModal
+      open={newRecoveryPhrase.length > 0}
+      onOpenChange={(next) => {
+        if (!next) setNewRecoveryPhrase('');
+      }}
+      recoveryPhrase={newRecoveryPhrase}
+      onConfirmed={() => setNewRecoveryPhrase('')}
+    />
+    </>
   );
 }

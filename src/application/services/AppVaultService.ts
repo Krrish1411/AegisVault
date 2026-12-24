@@ -38,6 +38,7 @@ import {
   reencryptVaultPayload,
   decryptVaultPayloadWithKey,
 } from '@/security/crypto/vaultCrypto';
+import { remapAttachmentIds } from '@/security/crypto/vaultKeyRotation';
 import { SodiumCryptoProvider } from '@/security/crypto/SodiumCryptoProvider';
 import { generateRecoveryPhrase } from '@/security/crypto/bip39';
 import {
@@ -554,6 +555,93 @@ export class AppVaultService implements VaultService {
     logger.info('Master password changed successfully (Vault Key re-wrapped)', {
       component: 'AppVaultService',
       vaultId: domain.metadata.id,
+    });
+  }
+
+  /**
+   * Changes the master password and also makes a new vault key, new recovery words and new
+   * attachment copies, so an old backup plus the old password can't open newer copies.
+   * Crash-safe: nothing the old vault needs is touched before the new container is written.
+   */
+  async changeMasterPasswordAndVaultKey(
+    newMasterPassword: string,
+    currentMasterPassword: string
+  ): Promise<{ recoveryPhrase: string }> {
+    return this.enqueuePersist(async () => {
+      const { domain, vaultKey: oldKey } = this.ensureUnlocked();
+      if (this.demoMode) {
+        throw new ValidationError('The demo vault has no master password.');
+      }
+      const currentContainer = await this.repository.read();
+      if (!currentContainer) {
+        throw new VaultNotFoundError();
+      }
+      const verified = await unlockEncryptedVault(currentMasterPassword, currentContainer);
+      this.cryptoProvider.memzero(verified.vaultKey);
+
+      const now = new Date().toISOString();
+      const idMap = new Map(domain.attachments.map((a) => [a.id, generateSecureId('att')]));
+      const nextDomain: DecryptedVaultDomain = {
+        ...remapAttachmentIds(domain, idMap),
+        metadata: { ...domain.metadata, updatedAt: now },
+        auditEvents: [
+          { id: `audit-${Date.now()}-key-change`, action: 'master_password_changed', timestamp: now },
+          ...domain.auditEvents,
+        ],
+      };
+
+      const { container, vaultKey: newKey, recoveryPhrase } = await createEncryptedVault(
+        newMasterPassword,
+        nextDomain
+      );
+
+      const written: string[] = [];
+      try {
+        for (const att of domain.attachments) {
+          const record = await this.repository.readAttachment?.(att.id);
+          if (!record || !this.repository.saveAttachment) {
+            throw new VaultCorruptedError(`The file "${att.filename}" can't be read, so the key was not changed.`);
+          }
+          const data = await decryptAttachmentBlob(record, oldKey, this.cryptoProvider);
+          try {
+            const blob = await encryptAttachmentBlob(data, newKey, this.cryptoProvider);
+            const newId = idMap.get(att.id)!;
+            await this.repository.saveAttachment({
+              id: newId,
+              nonce: blob.nonce,
+              ciphertext: blob.ciphertext,
+              sizeBytes: data.byteLength,
+              checksumSha256: blob.checksumSha256,
+              updatedAt: Date.now(),
+            });
+            written.push(newId);
+          } finally {
+            this.cryptoProvider.memzero(data);
+          }
+        }
+        await this.repository.replaceAtomically(container);
+      } catch (err) {
+        for (const id of written) {
+          await this.repository.deleteAttachment?.(id).catch(() => undefined);
+        }
+        this.cryptoProvider.memzero(newKey);
+        throw err;
+      }
+
+      // From here the new container is the vault. Old copies are only cleaned up.
+      this.cryptoProvider.memzero(oldKey);
+      this.inMemoryVaultKey = newKey;
+      this.inMemoryDomain = nextDomain;
+      inMemorySearchIndex.buildIndex(nextDomain);
+      for (const oldId of idMap.keys()) {
+        await this.repository.deleteAttachment?.(oldId).catch(() => undefined);
+      }
+      if (hasBiometricUnlock()) clearBiometricUnlock();
+      stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
+      useUiStore.getState().incrementVaultRevision();
+      this.notify();
+      logger.info('Master password and vault key changed', { component: 'AppVaultService' });
+      return { recoveryPhrase };
     });
   }
 
