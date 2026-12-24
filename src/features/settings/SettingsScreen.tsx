@@ -153,6 +153,7 @@ export function SettingsScreen() {
   const [autofillSupported, setAutofillSupported] = React.useState(false);
   const [autofillSyncedCount, setAutofillSyncedCount] = React.useState(0);
   const [autofillGenLength, setAutofillGenLength] = React.useState<number>(20);
+  const [autofillPrivacyMask, setAutofillPrivacyMask] = React.useState<boolean>(true);
   const [isResyncingAutofill, setIsResyncingAutofill] = React.useState(false);
 
   const refreshAutofillStatus = React.useCallback(() => {
@@ -163,6 +164,9 @@ export function SettingsScreen() {
     });
     aegisBiometricClient.getAutofillGeneratorLength().then((res) => {
       if (res?.length) setAutofillGenLength(res.length);
+    }).catch(() => {});
+    aegisBiometricClient.getAutofillPrivacyMask().then((res) => {
+      if (typeof res?.enabled === 'boolean') setAutofillPrivacyMask(res.enabled);
     }).catch(() => {});
   }, []);
 
@@ -542,6 +546,32 @@ export function SettingsScreen() {
                           {len}
                         </button>
                       ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-3 pt-2 mt-1 border-t border-border/50">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-medium text-text-primary">
+                          Hide Account &amp; Email Until Unlocked
+                        </p>
+                        <p className="text-[11px] text-text-secondary">
+                          Shows only &ldquo;Unlock AegisVault&rdquo; on your keyboard until Fingerprint/Face verification succeeds.
+                        </p>
+                      </div>
+                      <SquashSwitch
+                        size="sm"
+                        checked={autofillPrivacyMask}
+                        label="Hide Account and Email Until Unlocked"
+                        onChange={async (next) => {
+                          setAutofillPrivacyMask(next);
+                          await aegisBiometricClient.setAutofillPrivacyMask({ enabled: next });
+                          addToast({
+                            title: next ? 'Privacy Mode Enabled' : 'Privacy Mode Disabled',
+                            description: next
+                              ? 'Keyboard chips will only show "Unlock AegisVault" until verified.'
+                              : 'Account titles may appear on keyboard chips before verification.',
+                            variant: 'success',
+                          });
+                        }}
+                      />
                     </div>
                   </div>
                 </div>

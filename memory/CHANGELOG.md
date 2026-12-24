@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.13] — 2026-12-24
+- **Zero-Leak Android Autofill Privacy Gate (`AegisBiometricPlugin.java`, `AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Added `autofill_privacy_mask` (default `true`) so keyboards only see `"Unlock AegisVault"` before biometric verification, auto-filling directly on 1 match or prioritizing `★ ` exact matches at the top of the `FLAG_SECURE` picker.
+- **Android Privacy Mode Toggle (`biometrics.ts`, `SettingsScreen.tsx`)**: Added `"Hide Account & Email Until Unlocked"` `<SquashSwitch>` toggle inside Settings → System-Wide Android Autofill.
+
 ## [1.0.12] — 2026-12-24
 - **Zero-Key Corruption Fix (`vaultCrypto.ts`, `AppVaultService.ts`)**: Added `VaultLockedError` zero-key guard in `reencryptVaultPayload()`, serialized writes with `enqueuePersist` + lock barrier (`isLocking`) + temporary `keyCopy` zeroed in `finally`, and removed duplicate `syncNativeAutofillIndex()` in `saveItem()`.
 - **Instant 1-Write Bulk Import & Unlock Reset (`saveItemsBulk`, `ImportExternalModal`, `ImportShareModal`, `NotesScreen`, `UnlockScreen`)**: Added atomic `saveItemsBulk()` so 200+ CSV/share imports execute in 1 SQLite write instead of 200+, and added 2-step **Delete / Reset Vault on This Device** dialog requiring `DELETE` on `UnlockScreen`.

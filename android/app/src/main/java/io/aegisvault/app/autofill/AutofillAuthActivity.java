@@ -180,8 +180,14 @@ public class AutofillAuthActivity extends FragmentActivity {
                     String domain = c.getString(3) != null ? c.getString(3) : "";
                     String line2 = !user.isEmpty() ? user : domain;
                     if (!user.isEmpty() && !domain.isEmpty()) line2 = user + " (" + domain + ")";
-                    ids.add(id);
-                    labels.add(line2.isEmpty() ? title : title + "\n" + line2);
+                    String baseLabel = line2.isEmpty() ? title : title + "\n" + line2;
+                    if (matchedSet.contains(id)) {
+                        ids.add(0, id);
+                        labels.add(0, "★ " + baseLabel);
+                    } else {
+                        ids.add(id);
+                        labels.add(baseLabel);
+                    }
                 } while (c.moveToNext());
             }
         }

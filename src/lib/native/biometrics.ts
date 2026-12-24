@@ -46,6 +46,8 @@ export interface AegisBiometricPluginInterface {
   bindAutofillAuthKey(): Promise<{ success: boolean; error?: string }>;
   getAutofillGeneratorLength(): Promise<{ length: number }>;
   setAutofillGeneratorLength(options: { length: number }): Promise<{ length: number }>;
+  getAutofillPrivacyMask(): Promise<{ enabled: boolean }>;
+  setAutofillPrivacyMask(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
 }
 
 export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('AegisBiometric', {
@@ -91,6 +93,12 @@ export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('Aeg
     async setAutofillGeneratorLength(options: { length: number }) {
       return { length: options.length };
     },
+    async getAutofillPrivacyMask() {
+      return { enabled: true };
+    },
+    async setAutofillPrivacyMask(options: { enabled: boolean }) {
+      return { enabled: options.enabled };
+    },
   },
 });
 
@@ -133,6 +141,12 @@ export const aegisBiometricClient = {
   },
   setAutofillGeneratorLength: async (options: { length: number }): Promise<{ length: number }> => {
     return await AegisBiometric.setAutofillGeneratorLength(options);
+  },
+  getAutofillPrivacyMask: async (): Promise<{ enabled: boolean }> => {
+    return await AegisBiometric.getAutofillPrivacyMask();
+  },
+  setAutofillPrivacyMask: async (options: { enabled: boolean }): Promise<{ enabled: boolean }> => {
+    return await AegisBiometric.setAutofillPrivacyMask(options);
   },
 };
 
