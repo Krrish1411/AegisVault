@@ -19,23 +19,39 @@ export type ExternalFormat =
   | 'generic_csv'
   | 'unknown';
 
-function unescapeCsvFormulaCell(value: string): string {
-  return /^'[=+\-@]/.test(value) ? value.slice(1) : value;
+/**
+ * True only for files written by buildVaultCsv() in src/security/export/csvExport.ts.
+ */
+export function isAegisVaultCsvHeader(headers: readonly string[]): boolean {
+  const clean = headers.map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+  return clean.includes('username / id') && clean.includes('password / secret');
+}
+
+/**
+ * Undoes the one leading apostrophe that buildVaultCsv() adds.
+ * Never call this on another app's file: there, a leading apostrophe is part of the password.
+ */
+function unescapeAegisCsvCell(value: string): string {
+  return /^'['=+\-@\t\r]/.test(value) ? value.slice(1) : value;
 }
 
 /**
  * Parses CSV text strictly following RFC 4180.
  * Handles multiline quoted fields, escaped quotes (""), commas, and mixed CRLF/LF line endings.
+ * Returns every cell exactly as written. Throws if a quoted value never ends.
  */
 export function parseCsvRows(csvText: string): string[][] {
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentCell = '';
   let inQuotes = false;
+  let line = 1;
+  let quoteOpenedOnLine = 1;
   const len = csvText.length;
 
   for (let i = 0; i < len; i++) {
     const char = csvText[i];
+    if (char === '\n' || (char === '\r' && csvText[i + 1] !== '\n')) line++;
 
     if (char === '"') {
       if (inQuotes) {
@@ -50,17 +66,18 @@ export function parseCsvRows(csvText: string): string[][] {
       } else {
         // Opening quote
         inQuotes = true;
+        quoteOpenedOnLine = line;
       }
     } else if (char === ',' && !inQuotes) {
       // Cell delimiter
-      currentRow.push(unescapeCsvFormulaCell(currentCell));
+      currentRow.push(currentCell);
       currentCell = '';
     } else if ((char === '\r' || char === '\n') && !inQuotes) {
       // Row delimiter
       if (char === '\r' && i + 1 < len && csvText[i + 1] === '\n') {
         i++; // Consume \n in \r\n
       }
-      currentRow.push(unescapeCsvFormulaCell(currentCell));
+      currentRow.push(currentCell);
       currentCell = '';
       if (currentRow.some((cell) => cell.trim().length > 0)) {
         rows.push(currentRow);
@@ -72,9 +89,15 @@ export function parseCsvRows(csvText: string): string[][] {
     }
   }
 
+  if (inQuotes) {
+    throw new ValidationError(
+      `A quoted value that starts on line ${quoteOpenedOnLine} never ends, so the rows after it can't be read safely. Nothing was imported. Export the file again, or add the missing quote on that line.`
+    );
+  }
+
   // Flush remaining cell and row
   if (currentCell.length > 0 || currentRow.length > 0) {
-    currentRow.push(unescapeCsvFormulaCell(currentCell));
+    currentRow.push(currentCell);
     if (currentRow.some((cell) => cell.trim().length > 0)) {
       rows.push(currentRow);
     }
@@ -83,12 +106,16 @@ export function parseCsvRows(csvText: string): string[][] {
   return rows;
 }
 
+const SUBSTRING_UNSAFE_CANDIDATES = new Set(['name', 'account', 'entry', 'item name']);
+
 /**
  * Matches a column index against an ordered priority list of candidate header names.
  * Tests exact case-insensitive match first to avoid false positives (e.g. "name" vs "login name").
  */
 function getColumnIndex(headers: string[], candidates: string[]): number {
-  const cleanHeaders = headers.map((h) => h.toLowerCase().trim().replace(/^["']|["']$/g, ''));
+  const cleanHeaders = headers.map((h) =>
+    h.replace(/^\uFEFF/, '').toLowerCase().trim().replace(/^["']|["']$/g, '')
+  );
   const normalizedHeaders = cleanHeaders.map((h) => h.replace(/[-_]/g, ' ').replace(/\s+/g, ' '));
 
   // 1. Exact match pass (with separator normalization)
@@ -99,9 +126,17 @@ function getColumnIndex(headers: string[], candidates: string[]): number {
     if (idx !== -1) return idx;
   }
 
-  // 2. Contains match pass (for compound headers like "login username" or "web site")
+  // 2. Whole-word pass, so "name" matches "item name" but never "username"
+  for (const candidate of candidates) {
+    const targetNorm = candidate.toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ');
+    const idx = normalizedHeaders.findIndex((h) => ` ${h} `.includes(` ${targetNorm} `));
+    if (idx !== -1) return idx;
+  }
+
+  // 3. Contains pass for joined headers like "otpsecret". Short title words are left out.
   for (const candidate of candidates) {
     const target = candidate.toLowerCase();
+    if (SUBSTRING_UNSAFE_CANDIDATES.has(target)) continue;
     const targetNorm = target.replace(/[-_]/g, ' ').replace(/\s+/g, ' ');
     const idx = cleanHeaders.findIndex((h, i) => h.includes(target) || normalizedHeaders[i]!.includes(targetNorm));
     if (idx !== -1) return idx;
@@ -272,12 +307,16 @@ export function importExternalPasswordFile(
     }
   } else {
     // RFC 4180 CSV Engine for all CSV-based password managers
-    const rows = parseCsvRows(content);
+    let rows = parseCsvRows(content);
     if (rows.length <= 1) {
       throw new ValidationError('CSV file has no data rows');
     }
 
     const headers = rows[0]!;
+    const isAegisCsv = isAegisVaultCsvHeader(headers);
+    if (isAegisCsv) {
+      rows = rows.map((row) => row.map(unescapeAegisCsvCell));
+    }
 
     // Exhaustive candidate lists covering Bitwarden, 1Password, LastPass, Dashlane, KeePass, Safari, Chrome, Firefox, Proton, RoboForm
     const titleIdx = getColumnIndex(headers, ['title', 'name', 'account', 'entry', 'service', 'item name']);

@@ -2,8 +2,9 @@ import type { VaultItemEnvelope } from '@/domain/vault/types';
 
 function escapeCsvCell(value: unknown): string {
   let str = value === null || value === undefined ? '' : String(value);
-  // Prevent CSV/spreadsheet formula injection (OWASP CWE-1236)
-  if (/^[=+\-@\t\r]/.test(str)) {
+  // Prevent CSV/spreadsheet formula injection (OWASP CWE-1236).
+  // A real leading apostrophe is escaped too, so the importer can always undo exactly one.
+  if (/^['=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
   if (/[",\r\n]/.test(str)) {
