@@ -64,7 +64,13 @@ export function Dialog({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center w-full max-w-full overflow-hidden px-3 sm:px-6"
+      style={{
+        paddingTop: 'max(0.75rem, var(--safe-top, env(safe-area-inset-top, 0px)))',
+        paddingBottom: 'max(0.75rem, var(--safe-bottom, env(safe-area-inset-bottom, 0px)))',
+      }}
+    >
       {/* Backdrop with unconditional dismiss */}
       <div
         className="fixed inset-0 bg-slate-950/55 dark:bg-[#04070D]/75 backdrop-blur-md anim-backdrop"
@@ -81,15 +87,15 @@ export function Dialog({
         aria-describedby={description ? 'dialog-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'vault-panel relative z-50 w-full rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-modal text-ink transition-opacity duration-150 anim-pop max-h-[96%] sm:max-h-[90%] flex flex-col focus:outline-none',
+          'vault-panel relative z-50 w-full max-w-[calc(100vw-1.5rem)] overflow-x-hidden rounded-2xl border border-border bg-surface p-4 sm:p-6 shadow-modal text-ink transition-opacity duration-150 anim-pop max-h-[94%] sm:max-h-[90%] flex flex-col focus:outline-none',
           maxWidthClasses[size],
           className
         )}
       >
-        <div className="flex items-start justify-between gap-4 mb-4 shrink-0 pb-3.5 border-b border-border">
+        <div className="flex items-start justify-between gap-2.5 sm:gap-4 mb-4 shrink-0 pb-3.5 border-b border-border">
           <div className="min-w-0">
             {title && (
-              <h2 id="dialog-title" className="text-xl font-display font-bold leading-tight text-ink">
+              <h2 id="dialog-title" className="text-lg sm:text-xl font-display font-bold leading-tight text-ink break-words">
                 {title}
               </h2>
             )}
@@ -103,14 +109,14 @@ export function Dialog({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close dialog"
-            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-xl text-text-secondary hover:text-ink hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95 shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] -mr-1 sm:mr-0 flex items-center justify-center rounded-xl text-text-secondary hover:text-ink hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer active:scale-95 shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div
-          className="overflow-y-auto overscroll-contain min-h-0 flex-1 pr-1 custom-scrollbar"
+          className="overflow-y-auto overflow-x-hidden overscroll-contain min-h-0 flex-1 pr-1 custom-scrollbar"
           onFocus={(e) => {
             const target = e.target as HTMLElement | null;
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {

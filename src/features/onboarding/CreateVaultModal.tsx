@@ -103,12 +103,12 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
           </div>
 
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <label htmlFor="create-master-password" className="text-[13px] font-semibold text-ink">
                 Master Password
               </label>
-              <span className="text-[13px] font-mono font-semibold text-accent tabular-nums">
-                {validation.score === 5 ? 'Institutional Grade (5/5)' : `${validation.score}/5 criteria met`}
+              <span className="text-xs font-mono font-semibold text-accent tabular-nums shrink-0">
+                {validation.score === 5 ? 'Strong (5/5)' : `${validation.score}/5 criteria met`}
               </span>
             </div>
 
@@ -191,7 +191,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
             <Button
               type="button"
               variant="ghost"

@@ -262,7 +262,7 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex h-screen w-full flex-col page-bg text-ink overflow-hidden">
       {/* Executive Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 sm:px-6 z-20 backdrop-blur-md">
+      <header className="flex min-h-14 safe-area-top shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 sm:px-6 z-20 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <button
             type="button"

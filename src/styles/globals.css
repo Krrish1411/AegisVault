@@ -6,16 +6,22 @@
 
 @layer base {
   :root {
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-left: env(safe-area-inset-left, 0px);
-    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
     --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   * {
     @apply border-border;
+  }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
   }
 
   html {
@@ -41,11 +47,11 @@
   }
 
   .safe-area-top {
-    padding-top: max(0px, env(safe-area-inset-top));
+    padding-top: var(--safe-top);
   }
 
   .safe-area-bottom {
-    padding-bottom: max(0px, env(safe-area-inset-bottom));
+    padding-bottom: var(--safe-bottom);
   }
 
   *:focus-visible {

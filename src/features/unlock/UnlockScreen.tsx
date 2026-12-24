@@ -129,7 +129,7 @@ export function UnlockScreen() {
 
   return (
     <>
-      <div className="flex min-h-screen flex-col items-center justify-center page-bg px-4 py-10 text-ink select-none">
+      <div className="flex min-h-screen w-full overflow-x-hidden safe-area-top safe-area-bottom flex-col items-center justify-center page-bg px-4 py-10 text-ink select-none">
         {/* Gateway Canvas */}
         <div className="w-full max-w-[420px] mx-auto space-y-6 anim-fade-up">
           {/* Brand Shield Header */}

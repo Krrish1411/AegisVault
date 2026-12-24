@@ -114,21 +114,21 @@ export function WelcomeScreen() {
   const totpDashOffset = 88 - (88 * previewSec) / 30;
 
   return (
-    <div id="top" className="min-h-screen page-bg text-ink flex flex-col selection:bg-accent/20">
+    <div id="top" className="min-h-screen w-full max-w-full overflow-x-hidden page-bg text-ink flex flex-col selection:bg-accent/20">
       <ScrollProgressBar />
 
-      {/* 1. Sticky Frosted Header (64px) */}
-      <header className="sticky top-[2px] z-40 h-16 border-b border-border bg-background/85 backdrop-blur-md">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+      {/* 1. Sticky Frosted Header (64px + safe-area top) */}
+      <header className="sticky top-[2px] z-40 safe-area-top border-b border-border bg-background/85 backdrop-blur-md">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => smoothScrollToElement('top')}
-            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
+            className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink cursor-pointer"
           >
-            <div className="vault-panel flex h-10 w-10 items-center justify-center rounded-xl text-accent border-accent/40">
+            <div className="vault-panel flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-accent border-accent/40">
               <Shield className="h-5 w-5" />
             </div>
-            <span className="font-display text-lg font-bold tracking-tight text-ink">
+            <span className="font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">
               AegisVault
             </span>
           </button>
@@ -157,12 +157,12 @@ export function WelcomeScreen() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               aria-label="Toggle theme"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-border bg-surface text-text-secondary hover:text-ink hover:border-border-subtle transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl border border-border bg-surface text-text-secondary hover:text-ink hover:border-border-subtle transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -190,18 +190,19 @@ export function WelcomeScreen() {
             {hasVault ? (
               <Button
                 onClick={() => navigate('/unlock')}
-                className="min-h-[44px] px-4 gap-1.5 text-sm font-semibold"
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap"
               >
-                <Lock className="h-4 w-4" />
+                <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                 <span>Unlock Vault</span>
               </Button>
             ) : (
               <Button
                 onClick={() => setShowCreateModal(true)}
-                className="min-h-[44px] px-4 gap-1.5 text-sm font-semibold"
+                className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap"
               >
-                <span>Create Free Vault</span>
-                <ArrowRight className="h-4 w-4" />
+                <span className="sm:hidden">Create Vault</span>
+                <span className="hidden sm:inline">Create Free Vault</span>
+                <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               </Button>
             )}
           </div>
@@ -247,7 +248,7 @@ export function WelcomeScreen() {
                 {hasVault ? (
                   <Button
                     onClick={() => navigate('/unlock')}
-                    className="h-12 px-6 gap-2 text-sm font-semibold"
+                    className="h-12 w-full sm:w-auto justify-center px-6 gap-2 text-sm font-semibold"
                   >
                     <Lock className="h-4 w-4" />
                     <span>Unlock My Vault</span>
@@ -256,7 +257,7 @@ export function WelcomeScreen() {
                 ) : (
                   <Button
                     onClick={() => setShowCreateModal(true)}
-                    className="h-12 px-6 gap-2 text-sm font-semibold"
+                    className="h-12 w-full sm:w-auto justify-center px-6 gap-2 text-sm font-semibold"
                   >
                     <span>Create My Local Vault</span>
                     <ArrowRight className="h-4 w-4" />
@@ -267,7 +268,7 @@ export function WelcomeScreen() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowRestoreModal(true)}
-                  className="vault-panel h-12 px-5 gap-2 text-sm font-semibold"
+                  className="vault-panel h-12 w-full sm:w-auto justify-center px-5 gap-2 text-sm font-semibold"
                 >
                   <Upload className="h-4 w-4 text-accent" />
                   <span>Restore .aegisvault Backup</span>
@@ -278,7 +279,7 @@ export function WelcomeScreen() {
                   variant="ghost"
                   onClick={handleExploreDemo}
                   isLoading={isLaunchingDemo}
-                  className="h-12 px-5 gap-2 text-sm font-semibold text-accent hover:bg-accent/10 border border-accent/30"
+                  className="h-12 w-full sm:w-auto justify-center px-5 gap-2 text-sm font-semibold text-accent hover:bg-accent/10 border border-accent/30"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>Explore Demo Vault (No Password)</span>
