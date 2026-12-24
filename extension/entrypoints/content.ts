@@ -20,7 +20,7 @@ function isLoginUsernameInput(el: HTMLInputElement): boolean {
   if (type === 'email') return true;
   const ac = (el.autocomplete || '').toLowerCase();
   if (ac.includes('username') || ac.includes('email')) return true;
-  if (type === 'text' || type === '') {
+  if (type === 'text' || type === 'tel' || type === '') {
     const meta = [
       el.name || '',
       el.id || '',
@@ -29,7 +29,8 @@ function isLoginUsernameInput(el: HTMLInputElement): boolean {
     ]
       .join(' ')
       .toLowerCase();
-    return /email|user|login|signin|account|identifier/.test(meta);
+    if (/\bsearch\b|query|\bq\b/.test(meta)) return false;
+    return /email|user|login|signin|account|identifier|phone|mobile/.test(meta);
   }
   return false;
 }
@@ -47,9 +48,15 @@ function findUsernameInput(passwordInput: HTMLInputElement): HTMLInputElement | 
   const scope: ParentNode = form ?? document;
   const candidates = Array.from(
     scope.querySelectorAll<HTMLInputElement>(
-      'input[type="email"], input[type="text"], input:not([type]), input[autocomplete="username"]'
+      'input[type="email"], input[type="tel"], input[type="text"], input:not([type]), input[autocomplete="username"]'
     )
-  ).filter((el) => el !== passwordInput && el.offsetParent !== null && !el.disabled && !el.readOnly);
+  ).filter((el) => {
+    if (el === passwordInput || el.offsetParent === null || el.disabled || el.readOnly) return false;
+    if (el.type === 'search' || el.getAttribute('role') === 'searchbox') return false;
+    const meta = `${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+    if (/\bsearch\b|query|\bq\b/.test(meta)) return false;
+    return true;
+  });
 
   if (candidates.length === 0) return null;
   let best: HTMLInputElement | null = null;
@@ -67,8 +74,13 @@ export default defineContentScript({
   main() {
     let activeHost: HTMLElement | null = null;
     let lastFocusedLoginInput: HTMLInputElement | null = null;
+    let cleanupPositionListeners: (() => void) | null = null;
 
     const removeBadge = () => {
+      if (cleanupPositionListeners) {
+        cleanupPositionListeners();
+        cleanupPositionListeners = null;
+      }
       if (activeHost) {
         activeHost.remove();
         activeHost = null;
@@ -87,6 +99,26 @@ export default defineContentScript({
       host.style.zIndex = '2147483647';
       host.style.top = `${Math.max(4, rect.top + (rect.height - 26) / 2)}px`;
       host.style.left = `${Math.max(4, rect.right - 32)}px`;
+
+      const reposition = () => {
+        if (!targetInput.isConnected) {
+          removeBadge();
+          return;
+        }
+        const r = targetInput.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) {
+          removeBadge();
+          return;
+        }
+        host.style.top = `${Math.max(4, r.top + (r.height - 26) / 2)}px`;
+        host.style.left = `${Math.max(4, r.right - 32)}px`;
+      };
+      window.addEventListener('scroll', reposition, true);
+      window.addEventListener('resize', reposition);
+      cleanupPositionListeners = () => {
+        window.removeEventListener('scroll', reposition, true);
+        window.removeEventListener('resize', reposition);
+      };
 
       const shadow = host.attachShadow({ mode: 'closed' });
       shadow.innerHTML = `
@@ -298,5 +330,23 @@ export default defineContentScript({
         }
       }
     });
+
+    // Check pre-focused input on page load (e.g. autofocus login forms)
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLInputElement && (activeEl.type === 'password' || isLoginUsernameInput(activeEl))) {
+      lastFocusedLoginInput = activeEl;
+      void (async () => {
+        try {
+          const res = (await browser.runtime.sendMessage({
+            type: 'HAS_MATCH_FOR_ORIGIN',
+          })) as { ok?: boolean; hasMatch?: boolean; isUnlocked?: boolean };
+          if (res?.ok && res.hasMatch) {
+            attachBadge(activeEl, Boolean(res.isUnlocked));
+          }
+        } catch {
+          removeBadge();
+        }
+      })();
+    }
   },
 });

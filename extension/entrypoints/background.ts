@@ -4,13 +4,16 @@ import { importEncryptedVault } from '@aegis/security/export/vaultExport';
 import { generateTotp } from '@aegis/domain/totp/totpEngine';
 import { generatePassword } from '@aegis/domain/generator/secretGenerator';
 import type { DecryptedVaultDomain, LoginPayload } from '@aegis/domain/vault/types';
-import { doesUrlMatchOrigin, isAllowedAutofillOrigin } from '../lib/domainMatch';
+import { doesUrlMatchOrigin, getRegistrableDomain, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
 import { createEncryptedVault, decryptVaultPayloadWithKey, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
-const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 65536, timeCost: 3, parallelism: 1 };
+const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 67108864, timeCost: 3, parallelism: 1 };
 const VAULT_STORAGE_KEY = 'aegis_ext_encrypted_vault_v1';
 const AUTO_LOCK_ALARM = 'aegis_ext_auto_lock';
-const AUTO_LOCK_MINUTES = 10;
+const LOCK_MODE_STORAGE_KEY = 'aegis_ext_lock_mode_v1';
+type LockMode = '5min' | '10min' | 'every_fill';
+let currentLockMode: LockMode = '10min';
+const DEFAULT_AUTO_LOCK_MINUTES = 10;
 const DOMAIN_HASH_INDEX_KEY = 'aegis_ext_domain_hashes_v1';
 const DOMAIN_SALT_KEY = 'aegis_ext_domain_salt_v1';
 const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
@@ -21,9 +24,33 @@ const PIN_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
 const ramSessionFallback = new Map<string, unknown>();
 let pinLockoutUntil = 0;
 
+function isExtensionPageSender(sender?: { url?: string }): boolean {
+  const extBase = browser.runtime.getURL('');
+  return Boolean(sender?.url && sender.url.startsWith(extBase));
+}
+
+function getEffectiveContentOrigin(
+  sender?: { url?: string; frameId?: number; tab?: { url?: string } }
+): string | null {
+  if (!sender?.url) return null;
+  try {
+    const senderOrigin = new URL(sender.url).origin;
+    if (sender.frameId && sender.tab?.url) {
+      const tabOrigin = new URL(sender.tab.url).origin;
+      if (senderOrigin !== tabOrigin) return null;
+    }
+    return isAllowedAutofillOrigin(senderOrigin) ? senderOrigin : null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeDomainHost(urlOrOrigin: string): string | null {
   try {
-    const u = new URL(urlOrOrigin);
+    const trimmed = urlOrOrigin.trim();
+    if (!trimmed) return null;
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const u = new URL(withScheme);
     if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
       return null;
     }
@@ -64,9 +91,9 @@ async function rebuildDomainHashIndex(domain: DecryptedVaultDomain): Promise<voi
       const host = normalizeDomainHost(rawUrl);
       if (!host) continue;
       hashes.add(await hashDomain(salt, host));
-      const parts = host.split('.');
-      if (parts.length > 2) {
-        hashes.add(await hashDomain(salt, parts.slice(-2).join('.')));
+      const rootDomain = getRegistrableDomain(host);
+      if (rootDomain && rootDomain !== host) {
+        hashes.add(await hashDomain(salt, rootDomain));
       }
     }
   }
@@ -114,8 +141,9 @@ function lockVault(): void {
 }
 
 function resetAutoLockAlarm(): void {
+  const minutes = currentLockMode === '5min' ? 5 : DEFAULT_AUTO_LOCK_MINUTES;
   void browser.alarms.clear(AUTO_LOCK_ALARM).then(() => {
-    browser.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: AUTO_LOCK_MINUTES });
+    browser.alarms.create(AUTO_LOCK_ALARM, { delayInMinutes: minutes });
   });
 }
 
@@ -134,6 +162,7 @@ export type ExtensionMessage =
   | { type: 'LOCK' }
   | { type: 'SET_PIN'; pin: string }
   | { type: 'CLEAR_PIN' }
+  | { type: 'SET_PREFS'; lockMode: LockMode }
   | { type: 'UNLOCK_WITH_PIN'; pin: string }
   | { type: 'HAS_MATCH_FOR_ORIGIN' }
   | { type: 'OPEN_UNLOCK_POPUP' }
@@ -145,7 +174,13 @@ export type ExtensionMessage =
   | { type: 'GENERATE_PASSWORD'; length?: number };
 
 export default defineBackground(() => {
-  browser.idle.setDetectionInterval(AUTO_LOCK_MINUTES * 60);
+  void browser.storage.local.get(LOCK_MODE_STORAGE_KEY).then((res) => {
+    const mode = res[LOCK_MODE_STORAGE_KEY];
+    if (mode === '5min' || mode === '10min' || mode === 'every_fill') {
+      currentLockMode = mode;
+    }
+  });
+  browser.idle.setDetectionInterval(DEFAULT_AUTO_LOCK_MINUTES * 60);
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === AUTO_LOCK_ALARM) {
@@ -170,9 +205,29 @@ async function handleMessage(
   sender?: { url?: string; frameId?: number; tab?: { id?: number; url?: string } }
 ): Promise<unknown> {
   try {
+    const isExtSender = isExtensionPageSender(sender);
+    const extOnlyTypes = new Set([
+      'IMPORT_BACKUP',
+      'UNLOCK',
+      'LOCK',
+      'SET_PIN',
+      'CLEAR_PIN',
+      'SET_PREFS',
+      'UNLOCK_WITH_PIN',
+      'FILL_TAB_CREDENTIAL',
+      'SEARCH_LOGINS',
+    ]);
+    if (extOnlyTypes.has(msg.type) && !isExtSender) {
+      return { ok: false, error: 'Unauthorized sender' };
+    }
+
     switch (msg.type) {
       case 'GET_STATUS': {
-        const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
+        const stored = await browser.storage.local.get([VAULT_STORAGE_KEY, LOCK_MODE_STORAGE_KEY]);
+        const mode = stored[LOCK_MODE_STORAGE_KEY];
+        if (mode === '5min' || mode === '10min' || mode === 'every_fill') {
+          currentLockMode = mode;
+        }
         const hasVault = Boolean(stored[VAULT_STORAGE_KEY]);
         const isUnlocked = Boolean(inMemoryVaultKey && inMemoryDomain);
         const hasPin = Boolean(await sessionGet(PIN_SESSION_KEY));
@@ -182,9 +237,20 @@ async function handleMessage(
           hasVault,
           isUnlocked,
           hasPin,
+          lockMode: currentLockMode,
           vaultName: inMemoryDomain?.metadata.name ?? 'AegisVault',
           itemCount: inMemoryDomain?.items.filter((i) => !i.archived).length ?? 0,
         };
+      }
+
+      case 'SET_PREFS': {
+        if (msg.lockMode !== '5min' && msg.lockMode !== '10min' && msg.lockMode !== 'every_fill') {
+          return { ok: false, error: 'Invalid lockMode' };
+        }
+        currentLockMode = msg.lockMode;
+        await browser.storage.local.set({ [LOCK_MODE_STORAGE_KEY]: currentLockMode });
+        if (inMemoryVaultKey) resetAutoLockAlarm();
+        return { ok: true, lockMode: currentLockMode };
       }
 
       case 'IMPORT_BACKUP': {
@@ -340,8 +406,8 @@ async function handleMessage(
           return { ok: true, hasMatch: false, isUnlocked: false, hasPin };
         }
         const h = await hashDomain(salt, host);
-        const parts = host.split('.');
-        const rootH = parts.length > 2 ? await hashDomain(salt, parts.slice(-2).join('.')) : null;
+        const rootDomain = getRegistrableDomain(host);
+        const rootH = rootDomain && rootDomain !== host ? await hashDomain(salt, rootDomain) : null;
         const hasMatch = hashes.includes(h) || (rootH !== null && hashes.includes(rootH));
         return { ok: true, hasMatch, isUnlocked: false, hasPin };
       }
@@ -378,6 +444,9 @@ async function handleMessage(
           { type: 'APPLY_FILL', username: payload.username ?? '', password: payload.password ?? '' },
           { frameId: 0 }
         );
+        if (currentLockMode === 'every_fill') {
+          lockVault();
+        }
         return { ok: true };
       }
 
@@ -388,7 +457,8 @@ async function handleMessage(
 
       case 'GET_MATCHES': {
         if (!inMemoryDomain) return { ok: false, locked: true, matches: [] };
-        if (!isAllowedAutofillOrigin(msg.origin)) {
+        const effectiveOrigin = isExtSender ? msg.origin : getEffectiveContentOrigin(sender);
+        if (!effectiveOrigin || !isAllowedAutofillOrigin(effectiveOrigin)) {
           return { ok: true, matches: [], insecureOrigin: true };
         }
         resetAutoLockAlarm();
@@ -400,7 +470,7 @@ async function handleMessage(
           }
           const payload = (item.payload ?? {}) as Partial<LoginPayload>;
           const urls = payload.urls ?? [];
-          if (urls.some((u) => doesUrlMatchOrigin(u, msg.origin))) {
+          if (urls.some((u) => doesUrlMatchOrigin(u, effectiveOrigin))) {
             matches.push({
               id: item.id,
               title: item.title,
@@ -418,11 +488,13 @@ async function handleMessage(
         resetAutoLockAlarm();
         const q = msg.query.trim().toLowerCase();
         const results: ExtensionLoginSummary[] = [];
+        let totalCount = 0;
         for (const item of inMemoryDomain.items) {
           if (item.archived) continue;
           if (item.type !== 'login' && item.type !== 'email' && item.type !== 'application' && item.type !== 'bank_login') {
             continue;
           }
+          totalCount++;
           const payload = (item.payload ?? {}) as Partial<LoginPayload>;
           const username = payload.username ?? '';
           const urls = payload.urls ?? [];
@@ -432,43 +504,57 @@ async function handleMessage(
             username.toLowerCase().includes(q) ||
             urls.some((u) => u.toLowerCase().includes(q))
           ) {
-            results.push({
-              id: item.id,
-              title: item.title,
-              username,
-              hasTotp: Boolean(payload.totpSecret),
-              urls,
-            });
+            if (results.length < 25) {
+              results.push({
+                id: item.id,
+                title: item.title,
+                username,
+                hasTotp: Boolean(payload.totpSecret),
+                urls,
+              });
+            }
           }
-          if (results.length >= 25) break;
         }
-        return { ok: true, results };
+        return { ok: true, results, totalCount };
       }
 
       case 'GET_CREDENTIALS': {
         if (!inMemoryDomain) return { ok: false, locked: true };
-        if (msg.origin && !isAllowedAutofillOrigin(msg.origin)) {
+        const effectiveOrigin = isExtSender ? msg.origin : getEffectiveContentOrigin(sender);
+        if (!effectiveOrigin || !isAllowedAutofillOrigin(effectiveOrigin)) {
           return { ok: false, error: 'Refused: insecure or untrusted origin' };
         }
         resetAutoLockAlarm();
         const item = inMemoryDomain.items.find((i) => i.id === msg.id && !i.archived);
         if (!item) return { ok: false, error: 'Item not found' };
         const payload = (item.payload ?? {}) as Partial<LoginPayload>;
-        if (msg.origin && !(payload.urls ?? []).some((u) => doesUrlMatchOrigin(u, msg.origin!))) {
+        if (!(payload.urls ?? []).some((u) => doesUrlMatchOrigin(u, effectiveOrigin))) {
           return { ok: false, error: 'Origin mismatch' };
         }
-        return {
+        const out = {
           ok: true,
           username: payload.username ?? '',
           password: payload.password ?? '',
         };
+        if (currentLockMode === 'every_fill') {
+          lockVault();
+        }
+        return out;
       }
 
       case 'GET_TOTP': {
         if (!inMemoryDomain) return { ok: false, locked: true };
         resetAutoLockAlarm();
         const item = inMemoryDomain.items.find((i) => i.id === msg.id && !i.archived);
-        const secret = (item?.payload as Partial<LoginPayload> | undefined)?.totpSecret;
+        if (!item) return { ok: false, error: 'Item not found' };
+        if (!isExtSender) {
+          const effectiveOrigin = getEffectiveContentOrigin(sender);
+          const urls = ((item.payload ?? {}) as Partial<LoginPayload>).urls ?? [];
+          if (!effectiveOrigin || !urls.some((u) => doesUrlMatchOrigin(u, effectiveOrigin))) {
+            return { ok: false, error: 'Origin mismatch' };
+          }
+        }
+        const secret = (item.payload as Partial<LoginPayload> | undefined)?.totpSecret;
         if (!secret) return { ok: false, error: 'No 2FA secret configured' };
         const res = await generateTotp(secret);
         return { ok: true, code: res.code, secondsRemaining: res.secondsRemaining };
