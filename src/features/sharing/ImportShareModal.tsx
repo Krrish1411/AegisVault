@@ -94,18 +94,19 @@ export function ImportShareModal({
       }
 
       // Generate fresh local item IDs so external packages never overwrite existing vault entries
-      for (const item of decryptedPackage.items) {
+      const mappedItems: VaultItemEnvelope[] = decryptedPackage.items.map((item) => {
         const freshId =
           typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? `shared-${crypto.randomUUID()}`
             : generateSecureId('shared');
         const mappedFolderId = item.folderId ? folderIdMap.get(item.folderId) : undefined;
-        await appVaultService.saveItem({
+        return {
           ...item,
           id: freshId,
           folderId: mappedFolderId,
-        });
-      }
+        };
+      });
+      await appVaultService.saveItemsBulk(mappedItems);
 
       addToast({
         title: 'Items Imported Successfully',

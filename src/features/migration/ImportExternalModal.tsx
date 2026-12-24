@@ -84,9 +84,7 @@ export function ImportExternalModal({
     setError(null);
 
     try {
-      for (const item of parsedData.items) {
-        await appVaultService.saveItem(item);
-      }
+      await appVaultService.saveItemsBulk(parsedData.items);
 
       addToast({
         title: 'Credentials Migrated',

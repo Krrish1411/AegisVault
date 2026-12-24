@@ -353,8 +353,8 @@ export function NotesScreen() {
         payload: payload as unknown as Record<string, unknown>,
       };
 
-      // 1. Save the note item itself
-      await appVaultService.saveItem(noteItem);
+      // 1. Collect note item + all updated 2-way linked items into 1 atomic bulk write
+      const itemsToSave: VaultItemEnvelope[] = [noteItem];
 
       // 2. Perform 2-Way Linking Sync:
       // For each newly linked item, ensure noteId is in its linkedItemIds
@@ -365,7 +365,7 @@ export function NotesScreen() {
           if (targetItem) {
             const currentLinks = targetItem.linkedItemIds ?? [];
             if (!currentLinks.includes(noteId)) {
-              await appVaultService.saveItem({
+              itemsToSave.push({
                 ...targetItem,
                 linkedItemIds: [...currentLinks, noteId],
               });
@@ -379,7 +379,7 @@ export function NotesScreen() {
           if (!noteLinkedItemIds.includes(oldLinkedId)) {
             const targetItem = domain.items.find((i) => i.id === oldLinkedId);
             if (targetItem && targetItem.linkedItemIds?.includes(noteId)) {
-              await appVaultService.saveItem({
+              itemsToSave.push({
                 ...targetItem,
                 linkedItemIds: targetItem.linkedItemIds.filter((id) => id !== noteId),
               });
@@ -387,6 +387,8 @@ export function NotesScreen() {
           }
         }
       }
+
+      await appVaultService.saveItemsBulk(itemsToSave);
 
       addToast({
         title: editingNote ? 'Note Updated' : 'Note Encrypted & Saved',

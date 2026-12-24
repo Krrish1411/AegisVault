@@ -10,8 +10,11 @@ import {
   Fingerprint,
   Upload,
   ArrowLeft,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
+import { Dialog } from '@/ui/primitives/Dialog';
+import { useUiStore } from '@/state/uiStore';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/ui/primitives/Card';
 import { StatusIndicator } from '@/ui/primitives/StatusIndicator';
@@ -26,8 +29,12 @@ import { AuthenticationFailedError, VaultNotFoundError } from '@/lib/errors/Vaul
 
 export function UnlockScreen() {
   const navigate = useNavigate();
+  const addToast = useUiStore((s) => s.addToast);
   const [password, setPassword] = React.useState('');
   const [hasBiometric, setHasBiometric] = React.useState(false);
+  const [showResetModal, setShowResetModal] = React.useState(false);
+  const [resetConfirmText, setResetConfirmText] = React.useState('');
+  const [isResettingVault, setIsResettingVault] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
   const [isUnlocking, setIsUnlocking] = React.useState(false);
   const [showRecoveryModal, setShowRecoveryModal] = React.useState(false);
@@ -290,6 +297,17 @@ export function UnlockScreen() {
                 <ArrowLeft className="h-4 w-4 text-accent" />
                 <span>Back to Welcome &amp; Downloads</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetConfirmText('');
+                  setShowResetModal(true);
+                }}
+                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-danger/90 hover:text-danger transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Delete / Reset Vault on This Device</span>
+              </button>
             </div>
           )}
         </div>
@@ -324,6 +342,69 @@ export function UnlockScreen() {
         freshDeviceMode
         onImported={() => navigate('/dashboard')}
       />
+
+      {/* Delete / Reset Corrupted Vault Confirmation Dialog */}
+      <Dialog
+        open={showResetModal}
+        onOpenChange={(open) => {
+          if (!isResettingVault) setShowResetModal(open);
+        }}
+        title="Delete Vault on This Device?"
+        description="This permanently wipes the local encrypted vault database so you can create a new vault or restore a .aegisvault backup. Your exported backup files are NOT affected."
+      >
+        <div className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <label htmlFor="reset-confirm-input" className="text-xs font-medium text-text-secondary">
+              Type <span className="font-mono font-bold text-danger">DELETE</span> to confirm
+            </label>
+            <input
+              id="reset-confirm-input"
+              type="text"
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              placeholder="DELETE"
+              disabled={isResettingVault}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-danger/40"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isResettingVault}
+              onClick={() => setShowResetModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              isLoading={isResettingVault}
+              disabled={resetConfirmText.trim().toUpperCase() !== 'DELETE'}
+              onClick={async () => {
+                setIsResettingVault(true);
+                try {
+                  await appVaultService.purgeEntireVault();
+                  setShowResetModal(false);
+                  setHasVault(false);
+                  addToast({
+                    title: 'Local Vault Deleted',
+                    description: 'You can now create a fresh vault or restore from a backup.',
+                    variant: 'success',
+                  });
+                  navigate('/welcome');
+                } finally {
+                  setIsResettingVault(false);
+                }
+              }}
+            >
+              Delete Local Vault
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </>
   );
 }
