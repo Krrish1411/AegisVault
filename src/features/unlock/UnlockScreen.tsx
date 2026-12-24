@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   Shield,
   ArrowRight,
@@ -11,9 +12,11 @@ import {
   Upload,
   ArrowLeft,
   Trash2,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { Dialog } from '@/ui/primitives/Dialog';
+import { HoldToConfirmButton } from '@/ui/primitives/HoldToConfirmButton';
 import { useUiStore } from '@/state/uiStore';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/ui/primitives/Card';
@@ -23,6 +26,7 @@ import { CreateVaultModal } from '@/features/onboarding/CreateVaultModal';
 import { EmergencyUnlockModal } from '@/features/emergency/EmergencyUnlockModal';
 import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
+import { aegisBiometricClient } from '@/lib/native/biometrics';
 import { useSessionStore } from '@/state/sessionStore';
 import { preloadVaultScreens } from '@/app/router';
 import { AuthenticationFailedError, VaultNotFoundError } from '@/lib/errors/VaultError';
@@ -33,7 +37,11 @@ export function UnlockScreen() {
   const [password, setPassword] = React.useState('');
   const [hasBiometric, setHasBiometric] = React.useState(false);
   const [showResetModal, setShowResetModal] = React.useState(false);
+  const [showDangerZone, setShowDangerZone] = React.useState(false);
   const [resetConfirmText, setResetConfirmText] = React.useState('');
+  const [resetPassword, setResetPassword] = React.useState('');
+  const [resetAuthError, setResetAuthError] = React.useState<string | null>(null);
+  const [resetEmergencyMode, setResetEmergencyMode] = React.useState(false);
   const [isResettingVault, setIsResettingVault] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
   const [isUnlocking, setIsUnlocking] = React.useState(false);
@@ -295,19 +303,34 @@ export function UnlockScreen() {
                 className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer mt-1"
               >
                 <ArrowLeft className="h-4 w-4 text-accent" />
-                <span>Back to Welcome &amp; Downloads</span>
+                <span>{Capacitor.isNativePlatform() ? 'Back to Welcome' : 'Back to Welcome & Downloads'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setResetConfirmText('');
-                  setShowResetModal(true);
-                }}
-                className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-danger/90 hover:text-danger transition-colors cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>Delete / Reset Vault on This Device</span>
-              </button>
+              <div className="pt-2 w-full flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={() => setShowDangerZone((v) => !v)}
+                  className="inline-flex items-center justify-center min-h-[36px] px-3 gap-1.5 text-xs font-medium text-text-muted hover:text-ink transition-colors cursor-pointer"
+                >
+                  <span>Trouble unlocking or corrupted vault?</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showDangerZone ? 'rotate-180' : ''}`} />
+                </button>
+                {showDangerZone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetConfirmText('');
+                      setResetPassword('');
+                      setResetAuthError(null);
+                      setResetEmergencyMode(false);
+                      setShowResetModal(true);
+                    }}
+                    className="mt-1 inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-danger/90 hover:text-danger transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span>Delete / Reset Vault on This Device</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -352,58 +375,177 @@ export function UnlockScreen() {
         title="Delete Vault on This Device?"
         description="This permanently wipes the local encrypted vault database so you can create a new vault or restore a .aegisvault backup. Your exported backup files are NOT affected."
       >
-        <div className="space-y-4 pt-2">
-          <div className="space-y-1.5">
-            <label htmlFor="reset-confirm-input" className="text-xs font-medium text-text-secondary">
-              Type <span className="font-mono font-bold text-danger">DELETE</span> to confirm
-            </label>
-            <input
-              id="reset-confirm-input"
-              type="text"
-              value={resetConfirmText}
-              onChange={(e) => setResetConfirmText(e.target.value)}
-              placeholder="DELETE"
-              disabled={isResettingVault}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-danger/40"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isResettingVault}
-              onClick={() => setShowResetModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              isLoading={isResettingVault}
-              disabled={resetConfirmText.trim().toUpperCase() !== 'DELETE'}
-              onClick={async () => {
-                setIsResettingVault(true);
-                try {
-                  await appVaultService.purgeEntireVault();
-                  setShowResetModal(false);
-                  setHasVault(false);
-                  addToast({
-                    title: 'Local Vault Deleted',
-                    description: 'You can now create a fresh vault or restore from a backup.',
-                    variant: 'success',
-                  });
-                  navigate('/welcome');
-                } finally {
-                  setIsResettingVault(false);
-                }
-              }}
-            >
-              Delete Local Vault
-            </Button>
-          </div>
-        </div>
+        {(() => {
+          const executePurge = async () => {
+            setIsResettingVault(true);
+            try {
+              await appVaultService.purgeEntireVault();
+              setShowResetModal(false);
+              setHasVault(false);
+              addToast({
+                title: 'Local Vault Deleted',
+                description: 'You can now create a fresh vault or restore from a backup.',
+                variant: 'success',
+              });
+              navigate('/welcome');
+            } finally {
+              setIsResettingVault(false);
+            }
+          };
+
+          if (!resetEmergencyMode) {
+            return (
+              <div className="space-y-4 pt-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="reset-password-input" className="text-xs font-medium text-text-secondary">
+                    Enter Master Password to authorize wipe
+                  </label>
+                  <SecretInput
+                    id="reset-password-input"
+                    value={resetPassword}
+                    onChange={(e) => {
+                      setResetPassword(e.target.value);
+                      if (resetAuthError) setResetAuthError(null);
+                    }}
+                    placeholder="Master Password…"
+                    disabled={isResettingVault}
+                    allowCopy={false}
+                  />
+                </div>
+
+                {resetAuthError && (
+                  <p className="text-xs font-medium text-danger" role="alert">
+                    {resetAuthError}
+                  </p>
+                )}
+
+                {hasBiometric && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isResettingVault}
+                    className="w-full gap-2 border-danger/30 text-danger hover:bg-danger/10"
+                    onClick={async () => {
+                      setResetAuthError(null);
+                      try {
+                        const res = await aegisBiometricClient.unwrapSecretWithBiometric({
+                          title: 'Authorize Vault Deletion',
+                          subtitle: 'Verify fingerprint or face to permanently delete local vault',
+                          negativeButtonText: 'Cancel',
+                        });
+                        if (res.success) {
+                          await executePurge();
+                        } else {
+                          setResetAuthError(res.error || 'Biometric verification failed. Vault was NOT deleted.');
+                        }
+                      } catch {
+                        setResetAuthError('Biometric verification cancelled. Vault was NOT deleted.');
+                      }
+                    }}
+                  >
+                    <Fingerprint className="h-4 w-4" />
+                    <span>Verify with Fingerprint / Face to Delete</span>
+                  </Button>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isResettingVault}
+                    onClick={() => setShowResetModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    isLoading={isResettingVault}
+                    disabled={!resetPassword || isResettingVault}
+                    onClick={async () => {
+                      setResetAuthError(null);
+                      setIsResettingVault(true);
+                      try {
+                        const ok = await appVaultService.verifyMasterPassword(resetPassword);
+                        if (!ok) {
+                          setResetAuthError('Incorrect master password. Vault was NOT deleted.');
+                          return;
+                        }
+                        await executePurge();
+                      } finally {
+                        setIsResettingVault(false);
+                      }
+                    }}
+                  >
+                    Verify &amp; Delete Vault
+                  </Button>
+                </div>
+
+                <div className="pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetAuthError(null);
+                      setResetConfirmText('');
+                      setResetEmergencyMode(true);
+                    }}
+                    className="text-xs font-medium text-text-muted hover:text-danger underline-offset-2 hover:underline cursor-pointer"
+                  >
+                    Forgot master password or vault is corrupted?
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-4 pt-2">
+              <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger leading-relaxed">
+                Emergency wipe permanently erases all local encrypted items on this device without password verification. Exported <code className="font-mono">.aegisvault</code> backups are safe.
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="reset-confirm-input" className="text-xs font-medium text-text-secondary">
+                  Type <span className="font-mono font-bold text-danger">DELETE MY VAULT</span> to unlock wipe
+                </label>
+                <input
+                  id="reset-confirm-input"
+                  type="text"
+                  value={resetConfirmText}
+                  onChange={(e) => setResetConfirmText(e.target.value)}
+                  placeholder="DELETE MY VAULT"
+                  disabled={isResettingVault}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-danger/40"
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-2 border-t border-border">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isResettingVault}
+                  onClick={() => setResetEmergencyMode(false)}
+                >
+                  Back to Password Verification
+                </Button>
+                <HoldToConfirmButton
+                  durationMs={3000}
+                  disabled={resetConfirmText.trim().toUpperCase() !== 'DELETE MY VAULT' || isResettingVault}
+                  onConfirm={() => {
+                    void executePurge();
+                  }}
+                  label="Hold 3s to Permanently Wipe"
+                  holdingLabel="Keep holding to wipe…"
+                  className="bg-danger text-white hover:bg-danger/90"
+                />
+              </div>
+            </div>
+          );
+        })()}
       </Dialog>
     </>
   );

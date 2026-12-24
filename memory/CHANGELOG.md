@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.16] — 2026-12-24
+- **Welcome Grid Overflow & Portal-Scroll Detail Sheets (`WelcomeScreen.tsx`, `Sheet.tsx`, `PasswordDetailSheet.tsx`, `ItemDetailSheet.tsx`)**: Fixed `grid-cols-1 lg:grid-cols-12` (eliminating 352px mobile gap overflow), unwrapped preview status text, wrapped `Sheet` in `createPortal(..., document.body)` with `h-[100dvh]` + `touch-pan-y` scrolling, and added `flex-wrap` to detail sheet action bars.
+- **Sidebar Edge Padding & Security Center Badge (`AppShell.tsx`, `SecurityCenterScreen.tsx`)**: Added `px-1.5 pb-4` to `SidebarNav` and stacked/wrapped the Security Center hero score card so `CRITICAL` never overflows 360px.
+- **Protected Vault Reset & Version Bump (`UnlockScreen.tsx`, 6 manifests)**: Gated `"Delete / Reset Vault"` behind a collapsible disclosure + Master Password / Biometric verification (with a 3s `HoldToConfirmButton` emergency wipe fallback for forgotten/corrupted vaults), and synced all 6 manifests to `1.0.16` (`versionCode 17`).
+
 ## [1.0.15] — 2026-12-24
 - **Welcome Screen & Native Android Polish (`VaultMotion.tsx`, `WelcomeScreen.tsx`)**: Added `min-w-0` on hero grid tracks & `RevealBlock`, wrapped preview rows to eliminate 360px right-edge clipping, fixed `sticky top-0`, improved Light-mode badge contrast, hid the desktop Download Hub on native Android, and updated branding to `"Chromium-based browsers"`.
 - **Inline Fingerprint Opt-In & Auto-Lock Race Fix (`CreateVaultModal.tsx`, `RecoverySetupModal.tsx`, `App.tsx`, `biometricAuth.ts`, `SettingsScreen.tsx`)**: Added inline Fingerprint `SquashSwitch` in Create Vault, synced `isRecoverySetupOpen` in `RecoverySetupModal`, and wrapped biometric/autofill prompts in `beginSystemDialog()` / `endSystemDialog()`.
