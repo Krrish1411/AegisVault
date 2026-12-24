@@ -350,6 +350,7 @@ export function AppShell({ children }: AppShellProps) {
               variant="outline"
               size="sm"
               onClick={handleLock}
+              aria-label="Lock Vault"
               className="gap-1.5 text-xs text-ink border-line hover:bg-moss h-8 font-medium"
             >
               <Lock className="h-3.5 w-3.5 text-ink/50" />
@@ -390,6 +391,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Desktop Sidebar Navigation / Full-Height Solid Mobile Drawer */}
         <aside
           aria-label="Primary Navigation"
+          aria-hidden={!mobileMenuOpen && typeof window !== 'undefined' && window.innerWidth < 1024 ? true : undefined}
           className={cn(
             'fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col justify-between border-r border-line bg-card p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-card/90',
             mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
