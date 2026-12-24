@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.14] — 2026-12-24
+- **Notch Safe-Area & 360px Mobile Overflow Fixes (`globals.css`, `WelcomeScreen.tsx`, `AppShell.tsx`, `UnlockScreen.tsx`, `Dialog.tsx`, `CreateVaultModal.tsx`)**: Applied unified `--safe-top`/`--safe-bottom` (`env()` + Capacitor 8 `--safe-area-inset-*`), added `overflow-x-hidden` viewport clamping, responsive mobile header CTA, and wrap-safe dialog/criteria rows to eliminate clipping on 360px phones.
+- **Android Biometric Onboarding Step (`CreateVaultModal.tsx`)**: Added an optional Fingerprint / Face (`BIOMETRIC_STRONG`) setup dialog after `RecoverySetupModal` on native platforms that awaits `appVaultService.setupBiometricUnlock()` before navigating to `/dashboard`.
+- **Version Bump**: Synced all 6 manifests to `1.0.14` (Android `versionCode 15`, `versionName "1.0.14"`).
+
 ## [1.0.13] — 2026-12-24
 - **Zero-Leak Android Autofill Privacy Gate (`AegisBiometricPlugin.java`, `AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Added `autofill_privacy_mask` (default `true`) so keyboards only see `"Unlock AegisVault"` before biometric verification, auto-filling directly on 1 match or prioritizing `★ ` exact matches at the top of the `FLAG_SECURE` picker.
 - **Android Privacy Mode Toggle (`biometrics.ts`, `SettingsScreen.tsx`)**: Added `"Hide Account & Email Until Unlocked"` `<SquashSwitch>` toggle inside Settings → System-Wide Android Autofill.
