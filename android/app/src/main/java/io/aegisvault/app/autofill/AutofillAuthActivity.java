@@ -39,6 +39,8 @@ public class AutofillAuthActivity extends FragmentActivity {
     public static final String EXTRA_RECORD_ID = "aegis_autofill_record_id";
     public static final String EXTRA_USERNAME_ID = "aegis_autofill_username_id";
     public static final String EXTRA_PASSWORD_ID = "aegis_autofill_password_id";
+    public static final String EXTRA_USERNAME_IDS = "aegis_autofill_username_ids";
+    public static final String EXTRA_PASSWORD_IDS = "aegis_autofill_password_ids";
     public static final String EXTRA_PICKER_MODE = "aegis_autofill_picker_mode";
     public static final String EXTRA_SEARCH_HINT = "aegis_autofill_search_hint";
     public static final String EXTRA_MATCHED_IDS = "aegis_autofill_matched_ids";
@@ -72,6 +74,15 @@ public class AutofillAuthActivity extends FragmentActivity {
         AutofillId passwordId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ? getIntent().getParcelableExtra(EXTRA_PASSWORD_ID, AutofillId.class)
                 : getIntent().getParcelableExtra(EXTRA_PASSWORD_ID);
+        java.util.ArrayList<AutofillId> usernameIds = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS, AutofillId.class)
+                : getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS);
+        java.util.ArrayList<AutofillId> passwordIds = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS, AutofillId.class)
+                : getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS);
+
+        if (usernameId == null && usernameIds != null && !usernameIds.isEmpty()) usernameId = usernameIds.get(0);
+        if (passwordId == null && passwordIds != null && !passwordIds.isEmpty()) passwordId = passwordIds.get(0);
 
         if ((!pickerMode && recordId == null) || (usernameId == null && passwordId == null)) {
             setResult(Activity.RESULT_CANCELED);

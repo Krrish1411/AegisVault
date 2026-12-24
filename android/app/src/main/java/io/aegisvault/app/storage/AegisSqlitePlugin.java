@@ -215,14 +215,21 @@ public class AegisSqlitePlugin extends Plugin {
                 String rawSecret = obj.optString("secret", obj.optString("encryptedSecret", ""));
                 String encryptedSecret = AegisKeystoreCrypto.encryptAutofillSecret(rawSecret);
 
+                String domainVal = AegisSqliteHelper.normalizeHost(obj.isNull("domain") ? "" : obj.optString("domain", ""));
+                String pkgVal = obj.isNull("packageId") ? "" : obj.optString("packageId", "");
+                String userVal = obj.isNull("username") ? "" : obj.optString("username", "");
+                String hashScope = !domainVal.isEmpty() ? domainVal : pkgVal;
+                String credHash = dbHelper.computeCredentialHash(getContext(), hashScope, userVal, rawSecret);
+
                 ContentValues cv = new ContentValues();
                 cv.put(AegisSqliteHelper.COL_AUTO_ID, obj.optString("id"));
-                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, AegisSqliteHelper.normalizeHost(obj.isNull("domain") ? "" : obj.optString("domain", "")));
-                cv.put(AegisSqliteHelper.COL_AUTO_PACKAGE, obj.isNull("packageId") ? "" : obj.optString("packageId", ""));
+                cv.put(AegisSqliteHelper.COL_AUTO_DOMAIN, domainVal);
+                cv.put(AegisSqliteHelper.COL_AUTO_PACKAGE, pkgVal);
                 cv.put(AegisSqliteHelper.COL_AUTO_TITLE, obj.isNull("title") ? "" : obj.optString("title", ""));
-                cv.put(AegisSqliteHelper.COL_AUTO_USERNAME, obj.isNull("username") ? "" : obj.optString("username", ""));
+                cv.put(AegisSqliteHelper.COL_AUTO_USERNAME, userVal);
                 cv.put(AegisSqliteHelper.COL_AUTO_ENCRYPTED_SECRET, encryptedSecret);
                 cv.put(AegisSqliteHelper.COL_AUTO_UPDATED_AT, obj.optLong("updatedAt", System.currentTimeMillis()));
+                cv.put(AegisSqliteHelper.COL_AUTO_CRED_HASH, credHash);
                 valuesList.add(cv);
             }
             dbHelper.clearAndSyncAutofillIndex(valuesList);

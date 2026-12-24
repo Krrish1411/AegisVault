@@ -54,6 +54,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_AUTO_UPDATED_AT = "updated_at";
     public static final String COL_AUTO_LAST_USED_AT = "last_autofilled_at";
     public static final String COL_AUTO_PREV_USED_AT = "prev_autofilled_at";
+    public static final String COL_AUTO_CRED_HASH = "credential_hash";
 
     // Table: captured_credentials (passwords AES-GCM encrypted via AndroidKeyStore)
     public static final String TABLE_CAPTURED = "captured_credentials";
@@ -65,7 +66,9 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_CAP_PASSWORD = "password";
     public static final String COL_CAP_CREATED_AT = "created_at";
 
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
+    private static final String HASH_PREFS_NAME = "aegis_autofill_hash_prefs";
+    private static final String KEY_HASH_PEPPER = "pepper_b64";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Set<String> PUBLIC_MULTI_TLDS = new HashSet<>(Arrays.asList(
             "co.uk", "org.uk", "ac.uk", "gov.uk",
@@ -117,7 +120,8 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
                 COL_AUTO_ENCRYPTED_SECRET + " TEXT NOT NULL, " +
                 COL_AUTO_UPDATED_AT + " INTEGER NOT NULL, " +
                 COL_AUTO_LAST_USED_AT + " INTEGER DEFAULT 0, " +
-                COL_AUTO_PREV_USED_AT + " INTEGER DEFAULT 0" +
+                COL_AUTO_PREV_USED_AT + " INTEGER DEFAULT 0, " +
+                COL_AUTO_CRED_HASH + " TEXT" +
                 ");");
 
         db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CAPTURED + " (" +
@@ -143,6 +147,11 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
             } catch (Exception ignored) {}
             try {
                 db.execSQL("ALTER TABLE " + TABLE_AUTOFILL + " ADD COLUMN " + COL_AUTO_PREV_USED_AT + " INTEGER DEFAULT 0;");
+            } catch (Exception ignored) {}
+        }
+        if (oldVersion < 5) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE_AUTOFILL + " ADD COLUMN " + COL_AUTO_CRED_HASH + " TEXT;");
             } catch (Exception ignored) {}
         }
         if (oldVersion < 2) {
@@ -330,6 +339,88 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
             }
         }
         return result;
+    }
+
+    private static byte[] getOrCreateHashPepper(Context ctx) {
+        android.content.SharedPreferences prefs = ctx.getApplicationContext()
+                .getSharedPreferences(HASH_PREFS_NAME, Context.MODE_PRIVATE);
+        String existing = prefs.getString(KEY_HASH_PEPPER, null);
+        if (existing != null && !existing.isEmpty()) {
+            try {
+                return android.util.Base64.decode(existing, android.util.Base64.NO_WRAP);
+            } catch (Exception ignored) {}
+        }
+        byte[] pepper = new byte[32];
+        SECURE_RANDOM.nextBytes(pepper);
+        prefs.edit().putString(KEY_HASH_PEPPER, android.util.Base64.encodeToString(pepper, android.util.Base64.NO_WRAP)).apply();
+        return pepper;
+    }
+
+    public String computeCredentialHash(Context ctx, String domainOrPkg, String username, String password) {
+        if (password == null || password.isEmpty()) return "";
+        try {
+            byte[] pepper = getOrCreateHashPepper(ctx);
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            md.update(pepper);
+            String scope = domainOrPkg != null ? normalizeHost(domainOrPkg) : "";
+            String user = username != null ? username.trim().toLowerCase(Locale.ROOT) : "";
+            String payload = scope + "\0" + user + "\0" + password;
+            byte[] digest = md.digest(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public boolean hasMatchingCredentialHash(Context ctx, String domain, String packageId, String username, String password) {
+        if (password == null || password.isEmpty()) return false;
+        String normDomain = domain != null ? normalizeHost(domain) : "";
+        String pkg = packageId != null ? packageId.trim().toLowerCase(Locale.ROOT) : "";
+        String user = username != null ? username.trim().toLowerCase(Locale.ROOT) : "";
+
+        java.util.List<String> scopes = new ArrayList<>();
+        if (!normDomain.isEmpty()) scopes.add(normDomain);
+        if (!pkg.isEmpty() && !scopes.contains(pkg)) scopes.add(pkg);
+        if (scopes.isEmpty()) return false;
+
+        SQLiteDatabase db = getReadableDatabase();
+        for (String scope : scopes) {
+            String candidateHash = computeCredentialHash(ctx, scope, user, password);
+            if (!candidateHash.isEmpty()) {
+                try (Cursor c = db.query(
+                        TABLE_AUTOFILL,
+                        new String[]{COL_AUTO_ID},
+                        COL_AUTO_CRED_HASH + " = ?",
+                        new String[]{candidateHash},
+                        null, null, null, "1")) {
+                    if (c != null && c.moveToFirst()) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // Step-2 password-only fallback: check existing rows for this domain/package
+        if (user.isEmpty()) {
+            try (Cursor c = queryAutofillForPackageOrDomain(packageId, normDomain)) {
+                if (c != null && c.moveToFirst()) {
+                    do {
+                        String rowUser = c.isNull(c.getColumnIndexOrThrow(COL_AUTO_USERNAME))
+                                ? "" : c.getString(c.getColumnIndexOrThrow(COL_AUTO_USERNAME));
+                        String storedHash = c.isNull(c.getColumnIndexOrThrow(COL_AUTO_CRED_HASH))
+                                ? "" : c.getString(c.getColumnIndexOrThrow(COL_AUTO_CRED_HASH));
+                        if (!storedHash.isEmpty()) {
+                            for (String scope : scopes) {
+                                if (storedHash.equals(computeCredentialHash(ctx, scope, rowUser, password))) {
+                                    return true;
+                                }
+                            }
+                        }
+                    } while (c.moveToNext());
+                }
+            }
+        }
+        return false;
     }
 
     /**

@@ -107,6 +107,7 @@ public class AegisAutofillService extends AutofillService {
         String packageName;
         AutofillId focusedEditableId;
         boolean focusedEditableLooksLikePassword;
+        boolean isNewPasswordForm;
         final List<FieldNode> fields = new ArrayList<>();
     }
 
@@ -203,42 +204,7 @@ public class AegisAutofillService extends AutofillService {
 
         FillResponse.Builder responseBuilder = new FillResponse.Builder();
 
-        // 1. Configure SaveInfo: NEVER prompt on email-only step 1; delay save on step 1 so step 2 receives email+password
-        try {
-            if (passwordId != null) {
-                List<AutofillId> requiredList = new ArrayList<>();
-                List<AutofillId> optionalList = new ArrayList<>();
-                requiredList.add(passwordId);
-                int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
-                if (usernameId != null) {
-                    optionalList.add(usernameId);
-                    saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
-                }
-                SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
-                        saveTypes,
-                        requiredList.toArray(new AutofillId[0])
-                );
-                if (!optionalList.isEmpty()) {
-                    saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
-                }
-                saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
-                responseBuilder.setSaveInfo(saveInfoBuilder.build());
-            } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
-                SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
-                        SaveInfo.SAVE_DATA_TYPE_USERNAME,
-                        new AutofillId[]{usernameId}
-                );
-                delayedBuilder.setFlags(SaveInfo.FLAG_DELAY_SAVE);
-                responseBuilder.setSaveInfo(delayedBuilder.build());
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
-        }
-
-        int datasetCount = 0;
-
-        // 2. Query matching entries strictly by package or trusted-browser webDomain without decrypting secrets yet
+        // 1. Query matching entries BEFORE SaveInfo so we can suppress duplicate Save prompts
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         boolean isTrustedBrowser = parseResult.packageName != null
                 && TRUSTED_BROWSER_PACKAGES.contains(parseResult.packageName);
@@ -246,6 +212,49 @@ public class AegisAutofillService extends AutofillService {
                 ? parseResult.webDomain
                 : "";
         Cursor cursor = db.queryAutofillForPackageOrDomain(parseResult.packageName, searchDomain);
+        boolean hasExistingSiteMatch = (cursor != null && cursor.getCount() > 0);
+        int passwordFieldCount = 0;
+        for (FieldNode fn : parseResult.fields) {
+            if (fn.isPassword) passwordFieldCount++;
+        }
+        boolean isPasswordCreationOrChange = parseResult.isNewPasswordForm || passwordFieldCount >= 2;
+
+        // 2. Configure SaveInfo ONLY when site has no saved login OR it's a password-creation/change form
+        if (!hasExistingSiteMatch || isPasswordCreationOrChange) {
+            try {
+                if (passwordId != null) {
+                    List<AutofillId> requiredList = new ArrayList<>();
+                    List<AutofillId> optionalList = new ArrayList<>();
+                    requiredList.add(passwordId);
+                    int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
+                    if (usernameId != null) {
+                        optionalList.add(usernameId);
+                        saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
+                    }
+                    SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
+                            saveTypes,
+                            requiredList.toArray(new AutofillId[0])
+                    );
+                    if (!optionalList.isEmpty()) {
+                        saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
+                    }
+                    saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+                    responseBuilder.setSaveInfo(saveInfoBuilder.build());
+                } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
+                    SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
+                            SaveInfo.SAVE_DATA_TYPE_USERNAME,
+                            new AutofillId[]{usernameId}
+                    );
+                    delayedBuilder.setFlags(SaveInfo.FLAG_DELAY_SAVE);
+                    responseBuilder.setSaveInfo(delayedBuilder.build());
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
+            }
+        }
+
+        int datasetCount = 0;
 
         InlineSuggestionsRequest inlineRequest = null;
         List<InlinePresentationSpec> inlineSpecs = null;
@@ -606,8 +615,11 @@ public class AegisAutofillService extends AutofillService {
             String password = saveResult.capturedPassword != null ? saveResult.capturedPassword : "";
 
             if (!password.isEmpty()) {
-                String title = !domain.isEmpty() ? domain : (!pkg.isEmpty() ? cleanPackageName(pkg) : "Website Account");
                 AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
+                if (db.hasMatchingCredentialHash(this, domain, pkg, username, password)) {
+                    return;
+                }
+                String title = !domain.isEmpty() ? domain : (!pkg.isEmpty() ? cleanPackageName(pkg) : "Website Account");
                 db.saveCapturedCredential(domain, pkg, title, username, password);
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                     android.widget.Toast.makeText(
@@ -634,14 +646,13 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        if ((node.getVisibility() == View.GONE || node.getVisibility() == View.INVISIBLE) && !node.isFocused()) {
-            return;
-        }
+        // Do NOT prune subtree when parent is invisible; only skip classifying the node itself
+        boolean nodeIsInvisible = (node.getVisibility() == View.GONE || node.getVisibility() == View.INVISIBLE) && !node.isFocused();
 
         android.view.ViewStructure.HtmlInfo htmlInfo = node.getHtmlInfo();
         boolean isHtmlInput = htmlInfo != null && ("input".equalsIgnoreCase(htmlInfo.getTag()) || "textarea".equalsIgnoreCase(htmlInfo.getTag()));
         AutofillId id = node.getAutofillId();
-        if (id != null && (node.getAutofillType() != View.AUTOFILL_TYPE_NONE || isHtmlInput)) {
+        if (!nodeIsInvisible && id != null && (node.getAutofillType() != View.AUTOFILL_TYPE_NONE || isHtmlInput)) {
             String[] hints = node.getAutofillHints();
             int inputType = node.getInputType();
             String idEntry = node.getIdEntry();
@@ -660,6 +671,7 @@ public class AegisAutofillService extends AutofillService {
                             || h.equals("current-password")
                             || h.equals("new-password")) {
                         isPassword = true;
+                        if (h.equals("new-password")) result.isNewPasswordForm = true;
                     } else if (View.AUTOFILL_HINT_USERNAME.equalsIgnoreCase(hint)
                             || View.AUTOFILL_HINT_EMAIL_ADDRESS.equalsIgnoreCase(hint)
                             || h.equals("username")
@@ -693,6 +705,7 @@ public class AegisAutofillService extends AutofillService {
                         isUsername = false;
                     } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
                         isPassword = true;
+                        if (htmlAuto.contains("new-password")) result.isNewPasswordForm = true;
                     } else if ("email".equals(htmlType) || htmlAuto.contains("username") || htmlAuto.contains("email")) {
                         isUsername = true;
                     } else if ("text".equals(htmlType) || htmlType.isEmpty()) {
@@ -820,6 +833,7 @@ public class AegisAutofillService extends AutofillService {
                         isUsername = false;
                     } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
                         isPassword = true;
+                        if (htmlAuto.contains("new-password")) result.isNewPasswordForm = true;
                     } else if ("email".equals(htmlType) || htmlAuto.contains("username") || htmlAuto.contains("email")) {
                         isUsername = true;
                     } else if ("text".equals(htmlType) || htmlType.isEmpty()) {
