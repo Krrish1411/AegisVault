@@ -33,14 +33,6 @@ export interface EmergencyAccessModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const WAIT_PERIOD_OPTIONS = [
-  { value: '0', label: '0 Days (Immediate Access)' },
-  { value: '3', label: '3 Days Notice' },
-  { value: '7', label: '7 Days Notice (Standard)' },
-  { value: '14', label: '14 Days Notice (High Security)' },
-  { value: '30', label: '30 Days Notice (Maximum Protection)' },
-];
-
 const ACCESS_LEVEL_OPTIONS = [
   { value: 'full', label: 'Full Vault (All Logins, Finances & Notes)' },
   { value: 'selected', label: 'Selected Critical Assets (Banking, IDs & Notes)' },
@@ -59,7 +51,6 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
   const [email, setEmail] = React.useState('');
   const [relationship, setRelationship] = React.useState('');
   const [accessLevel, setAccessLevel] = React.useState<'full' | 'selected'>('full');
-  const [waitPeriodDays, setWaitPeriodDays] = React.useState('7');
   const [emergencyPin, setEmergencyPin] = React.useState('');
   const [confirmPin, setConfirmPin] = React.useState('');
   const [showPin, setShowPin] = React.useState(false);
@@ -88,7 +79,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
           email,
           relationship: relationship || undefined,
           accessLevel,
-          waitPeriodDays: parseInt(waitPeriodDays, 10),
+          waitPeriodDays: 0,
         },
         emergencyPin
       );
@@ -142,7 +133,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
   };
 
   const handleDeleteContact = async (contact: EmergencyContact) => {
-    if (guardedConfirm(`Remove ${contact.name} from emergency contacts? Their grant will be invalidated.`)) {
+    if (guardedConfirm(`Remove ${contact.name} from emergency contacts? A file you already gave them still opens with its secret, because AegisVault has no server that could block it.`)) {
       await appVaultService.deleteEmergencyContact(contact.id);
       refreshContacts();
       addToast({
@@ -173,26 +164,6 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     });
   };
 
-  const handleSimulateRequest = async (contact: EmergencyContact, daysAgo: number = 0) => {
-    await appVaultService.simulateEmergencyRequest(contact.id, daysAgo);
-    refreshContacts();
-    addToast({
-      title: 'Emergency Request Simulated',
-      description: `Simulated access request with timestamp set to ${daysAgo} days ago.`,
-      variant: 'default',
-    });
-  };
-
-  const handleResetRequest = async (contact: EmergencyContact) => {
-    await appVaultService.resetEmergencyRequest(contact.id);
-    refreshContacts();
-    addToast({
-      title: 'Request Reset',
-      description: 'Contact status restored to active.',
-      variant: 'default',
-    });
-  };
-
   const downloadGrantFile = (contact: EmergencyContact, grantJson?: string) => {
     const data = grantJson || contact.grantData;
     if (!data) return;
@@ -220,17 +191,18 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Emergency Access & Digital Legacy"
-      description="Designate trusted next-of-kin or legal executors with zero-knowledge emergency grants and customizable security waiting periods."
+      title="Emergency access"
+      description="Make a locked file that someone you trust can open if you can't."
     >
       <div className="space-y-5 pt-2 max-h-[75vh] overflow-y-auto pr-1">
         {/* Security Architecture Callout */}
         <div className="rounded-xl border border-accent/25 bg-accent/5 p-3.5 text-xs text-text-secondary flex items-start gap-3">
           <ShieldAlert className="h-5 w-5 text-accent shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <strong className="text-text-primary">Zero-Knowledge Digital Legacy:</strong>
+            <strong className="text-text-primary">How it works</strong>
             <p className="leading-relaxed">
-              Your master password is never shared. Each emergency contact receives a dedicated snapshot encrypted with an independent Emergency PIN. If access is requested, you receive a waiting notice to reject any unauthorized access.
+              Your master password is never shared. Each contact gets a file with a copy of your logins, locked with its
+              own secret. AegisVault has no server, so you won&apos;t be told when someone opens it.
             </p>
           </div>
         </div>
@@ -307,15 +279,6 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
                   placeholder="e.g. Spouse, Sibling, Legal Attorney"
                 />
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-text-secondary">Security Waiting Period</label>
-                <CustomSelect
-                  value={waitPeriodDays}
-                  onChange={setWaitPeriodDays}
-                  options={WAIT_PERIOD_OPTIONS}
-                />
-              </div>
             </div>
 
             <div className="space-y-1">
@@ -330,7 +293,7 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-line/50">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-text-secondary flex items-center justify-between">
-                  <span>Emergency PIN (6+ chars) *</span>
+                  <span>Emergency secret (12+ characters) *</span>
                   <button
                     type="button"
                     onClick={() => setShowPin(!showPin)}
@@ -344,26 +307,28 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
                   type={showPin ? 'text' : 'password'}
                   value={emergencyPin}
                   onChange={(e) => setEmergencyPin(e.target.value)}
-                  placeholder="Secret PIN shared with contact"
+                  placeholder="At least 12 characters"
                   required
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-text-secondary">Confirm Emergency PIN *</label>
+                <label className="text-[11px] font-semibold text-text-secondary">Confirm emergency secret *</label>
                 <Input
                   type={showPin ? 'text' : 'password'}
                   value={confirmPin}
                   onChange={(e) => setConfirmPin(e.target.value)}
-                  placeholder="Confirm secret PIN"
+                  placeholder="Type it again"
                   required
                 />
               </div>
             </div>
 
-            <p className="text-[11px] text-text-muted">
-              💡 When created, an encrypted <code>.aegis-emergency</code> kit file will download. Give this file and the secret PIN to your beneficiary.
-            </p>
+            <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-[13px] leading-relaxed text-text-secondary">
+              <strong className="text-ink">This can&apos;t be taken back.</strong> Anyone with the file and the secret can
+              open it at once, and it keeps today&apos;s logins. Give the file and the secret in two separate ways, and make
+              a new file after big changes.
+            </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
@@ -532,41 +497,6 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
                       </div>
                     </div>
                   )}
-
-                  {/* Simulation Helpers for Testing */}
-                  <div className="flex items-center justify-between pt-1 border-t border-line/40 text-[11px] text-text-muted">
-                    <span className="font-mono">Demo / Test Controls:</span>
-                    <div className="flex items-center gap-2">
-                      {contact.status !== 'requested' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleSimulateRequest(contact, 0)}
-                            className="text-accent hover:underline cursor-pointer"
-                          >
-                            Simulate Request
-                          </button>
-                          <span className="text-text-muted">•</span>
-                          <button
-                            type="button"
-                            onClick={() => handleSimulateRequest(contact, contact.waitPeriodDays + 1)}
-                            className="text-accent hover:underline cursor-pointer"
-                          >
-                            Simulate Wait Elapsed
-                          </button>
-                        </>
-                      )}
-                      {contact.status !== 'active' && (
-                        <button
-                          type="button"
-                          onClick={() => handleResetRequest(contact)}
-                          className="text-text-secondary hover:underline cursor-pointer"
-                        >
-                          Reset to Active
-                        </button>
-                      )}
-                    </div>
-                  </div>
                 </div>
               );
             })}

@@ -257,6 +257,15 @@ export function UnlockScreen() {
                   <span>Restore from .aegisvault Backup</span>
                 </Button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowEmergencyUnlockModal(true)}
+                  className="inline-flex w-full items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
+                >
+                  <ShieldAlert className="h-4 w-4 text-accent" />
+                  <span>Open an emergency access file</span>
+                </button>
+
                 <div className="pt-2 border-t border-line/60 flex items-center justify-center">
                   <button
                     type="button"
@@ -362,7 +371,7 @@ export function UnlockScreen() {
                 className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-muted hover:text-accent transition-colors cursor-pointer"
               >
                 <ShieldAlert className="h-4 w-4" />
-                <span>Emergency Beneficiary Access</span>
+                <span>Open an emergency access file</span>
               </button>
 
               <button

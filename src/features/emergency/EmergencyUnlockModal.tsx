@@ -23,6 +23,7 @@ import {
   type EmergencyGrantPackage,
   type WaitPeriodStatus,
 } from '@/domain/emergency/emergencyAccessEngine';
+import { getOrStartLocalWait } from '@/domain/emergency/localWaitClock';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useUiStore } from '@/state/uiStore';
@@ -88,7 +89,7 @@ export function EmergencyUnlockModal({ open, onOpenChange }: EmergencyUnlockModa
       const status = calculateWaitPeriodStatus(
         inspected.waitPeriodDays,
         matched?.status ?? 'active',
-        matched?.requestDate
+        matched ? matched.requestDate : getOrStartLocalWait(inspected.grantId)
       );
       setWaitStatus(status);
     } catch {
@@ -129,7 +130,11 @@ export function EmergencyUnlockModal({ open, onOpenChange }: EmergencyUnlockModa
 
       const result = await unlockEmergencyGrant(grantJson, emergencyPin, {
         status: matched?.status ?? 'active',
-        requestDate: matched?.requestDate,
+        requestDate: matched
+          ? matched.requestDate
+          : inspectedGrant
+            ? getOrStartLocalWait(inspectedGrant.grantId)
+            : undefined,
       });
 
       setUnlockedItems(result.items);
@@ -242,7 +247,7 @@ export function EmergencyUnlockModal({ open, onOpenChange }: EmergencyUnlockModa
                 <div className="flex items-center justify-between font-semibold text-text-primary">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-accent" />
-                    <span>Verified Grant Certificate</span>
+                    <span>What this file says</span>
                   </div>
                   <Badge variant="outline" className="font-mono">
                     {inspectedGrant.accessLevel.toUpperCase()} ACCESS
@@ -279,6 +284,12 @@ export function EmergencyUnlockModal({ open, onOpenChange }: EmergencyUnlockModa
                     </span>
                   </div>
                 </div>
+                {waitStatus && !waitStatus.canUnlock && waitStatus.unlockDate && (
+                  <p className="text-[13px] leading-relaxed text-text-secondary">
+                    You can open it on this device from {new Date(waitStatus.unlockDate).toLocaleString()}. The wait
+                    started when you first opened the file here. If it is urgent, ask the owner for a file without a wait.
+                  </p>
+                )}
               </div>
             )}
 

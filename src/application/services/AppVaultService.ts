@@ -2099,11 +2099,6 @@ export class AppVaultService implements VaultService {
     await this.updateEmergencyContactStatus(contactId, 'revoked');
   }
 
-  async simulateEmergencyRequest(contactId: string, daysAgo: number = 0): Promise<void> {
-    const requestDate = new Date(Date.now() - daysAgo * 24 * 3600 * 1000).toISOString();
-    await this.updateEmergencyContactStatus(contactId, 'requested', requestDate);
-  }
-
   async resetEmergencyRequest(contactId: string): Promise<void> {
     await this.updateEmergencyContactStatus(contactId, 'active', undefined);
   }
