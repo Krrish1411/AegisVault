@@ -178,7 +178,7 @@ export function PasswordDetailSheet({
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await appVaultService.deleteItem(item.id);
+      await appVaultService.moveItemToTrash(item.id);
       addToast({
         title: 'Item Deleted',
         description: `"${item.title}" removed from your encrypted vault.`,
@@ -752,7 +752,7 @@ export function PasswordDetailSheet({
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
         title="Delete Credential"
-        description={`Are you sure you want to permanently delete "${item.title}"? This item will be removed from your encrypted vault.`}
+        description={`"${item.title}" moves to the bin and stays there for 30 days. You can restore it from Settings.`}
       >
         <div className="flex items-center justify-end gap-3 pt-4">
           <Button

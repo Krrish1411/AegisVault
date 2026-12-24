@@ -85,6 +85,7 @@ export const VaultItemEnvelopeSchema = z.object({
   linkedItemIds: z.array(z.string()).optional(),
   expiresAt: z.string().optional(),
   sortOrder: z.number().optional(),
+  deletedAt: z.string().optional(),
 });
 
 export const DecryptedVaultDomainSchema = z.object({

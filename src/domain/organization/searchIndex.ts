@@ -108,7 +108,7 @@ export class InMemorySearchIndex {
 
       // 6. Archive filter (by default hide archived items unless explicitly requested)
       if (options.archivedOnly) {
-        if (!item.archived) return false;
+        if (!item.archived || item.deletedAt) return false;
       } else if (item.archived) {
         return false;
       }

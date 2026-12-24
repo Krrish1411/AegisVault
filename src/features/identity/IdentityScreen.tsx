@@ -122,7 +122,7 @@ export function IdentityScreen() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    await appVaultService.deleteItem(deleteTarget.id);
+    await appVaultService.moveItemToTrash(deleteTarget.id);
     addToast({
       title: 'Identity Record Deleted',
       description: `${deleteTarget.title} removed from vault.`,
@@ -341,7 +341,7 @@ export function IdentityScreen() {
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="Delete Identity Record?"
-        description={`Permanently delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        description={`"${deleteTarget?.title}" moves to the bin and stays there for 30 days. You can restore it from Settings.`}
         size="sm"
       >
         <div className="flex justify-end gap-2 pt-3">
@@ -349,7 +349,7 @@ export function IdentityScreen() {
             Cancel
           </Button>
           <Button variant="danger" size="sm" onClick={() => void handleConfirmDelete()}>
-            Delete Permanently
+            Move to bin
           </Button>
         </div>
       </Dialog>

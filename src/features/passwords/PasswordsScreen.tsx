@@ -234,10 +234,10 @@ export function PasswordsScreen() {
     if (!selectedItem) return;
     setIsDeleting(true);
     try {
-      await appVaultService.deleteItem(selectedItem.id);
+      await appVaultService.moveItemToTrash(selectedItem.id);
       addToast({
         title: 'Item Deleted',
-        description: `"${selectedItem.title}" has been permanently removed.`,
+        description: `"${selectedItem.title}" is in the bin for 30 days.`,
         variant: 'default',
       });
       setShowDeleteConfirm(false);
@@ -1377,7 +1377,7 @@ export function PasswordsScreen() {
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
         title="Delete Login Credential"
-        description={`Are you sure you want to permanently delete "${selectedItem?.title}"? This action cannot be undone.`}
+        description={`"${selectedItem?.title}" moves to the bin and stays there for 30 days. You can restore it from Settings.`}
       >
         <div className="flex items-center justify-end gap-3 pt-4">
           <Button
@@ -1395,7 +1395,7 @@ export function PasswordsScreen() {
             isLoading={isDeleting}
             disabled={isDeleting}
           >
-            Delete Permanently
+            Move to bin
           </Button>
         </div>
       </Dialog>

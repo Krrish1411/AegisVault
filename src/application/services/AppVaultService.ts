@@ -62,6 +62,7 @@ import {
 } from '@/security/export/vaultExport';
 import { FORMAT_VERSION, CRYPTO_PROFILE } from '@/security/serialization/vaultSerializer';
 import { inMemorySearchIndex } from '@/domain/organization/searchIndex';
+import { expiredTrashIds, fromTrash, isInTrash, toTrash } from '@/domain/organization/trash';
 import { validateFolderMove, getDescendantFolderIds } from '@/domain/organization/folderTree';
 import {
   encryptAttachmentBlob,
@@ -141,6 +142,9 @@ export class AppVaultService implements VaultService {
     if (options.syncAutofill !== false) {
       await this.syncNativeAutofillIndex(domain);
     }
+    void this.purgeExpiredTrash().catch((err) => {
+      logger.warn('Could not empty old items from the bin', { component: 'AppVaultService', error: err });
+    });
   }
 
   async getCapturedCredentials(): Promise<CapturedCredentialRecord[]> {
@@ -1041,6 +1045,42 @@ export class AppVaultService implements VaultService {
     return items.length;
   }
 
+  /** What the Delete buttons do: the item waits in the bin for 30 days. */
+  async moveItemToTrash(itemId: string): Promise<void> {
+    const { domain } = this.ensureUnlocked();
+    const now = new Date().toISOString();
+    if (!domain.items.some((i) => i.id === itemId)) {
+      throw new VaultItemNotFoundError(`Item with id ${itemId} not found`);
+    }
+    await this.persistDomain({
+      ...domain,
+      metadata: { ...domain.metadata, updatedAt: now },
+      items: domain.items.map((i) => (i.id === itemId ? toTrash(i, now) : i)),
+      auditEvents: [
+        { id: `audit-${Date.now()}-${itemId}-bin`, action: 'item_deleted', timestamp: now },
+        ...domain.auditEvents,
+      ],
+    });
+  }
+
+  async restoreItemFromTrash(itemId: string): Promise<void> {
+    const { domain } = this.ensureUnlocked();
+    const now = new Date().toISOString();
+    await this.persistDomain({
+      ...domain,
+      metadata: { ...domain.metadata, updatedAt: now },
+      items: domain.items.map((i) => (i.id === itemId && isInTrash(i) ? fromTrash(i, now) : i)),
+    });
+  }
+
+  private async purgeExpiredTrash(): Promise<void> {
+    for (const id of expiredTrashIds(this.inMemoryDomain?.items ?? [])) {
+      if (!this.inMemoryDomain) return;
+      await this.deleteItem(id);
+    }
+  }
+
+  /** Deletes for good, attachments included. Only the bin calls this. */
   async deleteItem(itemId: string): Promise<void> {
     const { domain } = this.ensureUnlocked();
 
@@ -1243,7 +1283,11 @@ export class AppVaultService implements VaultService {
 
     let nextItems: VaultItemEnvelope[];
     if (deleteItemsOption === 'delete_all') {
-      nextItems = domain.items.filter((i) => !i.folderId || !descendantIds.has(i.folderId));
+      nextItems = domain.items.map((i) => {
+        if (!i.folderId || !descendantIds.has(i.folderId)) return i;
+        const { folderId: _folderId, ...rest } = i;
+        return toTrash(rest, now);
+      });
     } else {
       // Move to root
       nextItems = domain.items.map((i) => {
@@ -1978,8 +2022,8 @@ export class AppVaultService implements VaultService {
       ? domain.items.filter((i) =>
           ['bank_account', 'credit_card', 'identity', 'insurance', 'emergency_contact', 'secure_note'].includes(i.type) ||
           i.favorite
-        )
-      : domain.items;
+        ).filter((i) => !isInTrash(i))
+      : domain.items.filter((i) => !isInTrash(i));
 
     const contact: EmergencyContact = {
       id: contactId,

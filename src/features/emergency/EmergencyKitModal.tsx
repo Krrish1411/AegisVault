@@ -5,6 +5,7 @@ import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { generateEmergencyKitHtml } from '@/domain/emergency/emergencyKit';
 import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
+import { isInTrash } from '@/domain/organization/trash';
 import { appVaultService } from '@/application/services/AppVaultService';
 import type { VaultItemEnvelope } from '@/domain/vault/types';
 
@@ -32,7 +33,7 @@ export function EmergencyKitModal({
   React.useEffect(() => {
     if (decryptedVault) {
       const initial = new Set<string>();
-      decryptedVault.items.forEach((item: VaultItemEnvelope) => {
+      decryptedVault.items.filter((i) => !isInTrash(i)).forEach((item: VaultItemEnvelope) => {
         if (
           [
             'bank_account',
@@ -62,7 +63,7 @@ export function EmergencyKitModal({
   const handlePrint = () => {
     if (!decryptedVault) return;
 
-    const selectedItems: VaultItemEnvelope[] = decryptedVault.items.filter((i: VaultItemEnvelope) =>
+    const selectedItems: VaultItemEnvelope[] = decryptedVault.items.filter((i) => !isInTrash(i)).filter((i: VaultItemEnvelope) =>
       selectedItemIds.has(i.id)
     );
 
@@ -129,7 +130,7 @@ export function EmergencyKitModal({
           </div>
 
           <div className="max-h-40 overflow-y-auto space-y-1 pr-1 border border-border rounded-md p-2 bg-surface">
-            {decryptedVault?.items.map((item: VaultItemEnvelope) => {
+            {decryptedVault?.items.filter((i) => !isInTrash(i)).map((item: VaultItemEnvelope) => {
               const isSelected = selectedItemIds.has(item.id);
               return (
                 <div

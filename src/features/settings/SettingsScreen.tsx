@@ -105,6 +105,7 @@ const SHOW_SYNC_UI = false;
 
 export function SettingsScreen() {
   const navigate = useNavigate();
+  const setTrashOpen = useUiStore((state) => state.setTrashOpen);
   const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
   const themePalette = useUiStore((state) => state.themePalette);
@@ -1713,6 +1714,20 @@ export function SettingsScreen() {
           </Card>
 
           {/* Danger Zone: Data & Vault Management */}
+          <Card className="vault-panel border-border bg-surface">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">Bin</CardTitle>
+              <CardDescription className="text-xs">
+                Deleted items wait here for 30 days, so you can bring them back.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button size="sm" variant="outline" onClick={() => setTrashOpen(true)} className="min-h-[44px] sm:min-h-9">
+                Open the bin
+              </Button>
+            </CardContent>
+          </Card>
+
           <Card className="border-danger/30 bg-surface">
             <CardHeader>
               <div className="flex items-center justify-between">

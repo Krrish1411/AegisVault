@@ -163,7 +163,7 @@ export function ItemDetailSheet({
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await appVaultService.deleteItem(item.id);
+      await appVaultService.moveItemToTrash(item.id);
       addToast({
         title: 'Item Deleted',
         description: `"${item.title}" removed from your encrypted vault.`,
@@ -1636,7 +1636,7 @@ export function ItemDetailSheet({
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
         title="Delete Item"
-        description={`Are you sure you want to permanently delete "${item.title}"?`}
+        description={`"${item.title}" moves to the bin and stays there for 30 days. You can restore it from Settings.`}
       >
         <div className="flex items-center justify-end gap-3 pt-4">
           <Button

@@ -25,6 +25,7 @@ import { MobileBottomNav } from '@/ui/layout/MobileBottomNav';
 import { VaultSwitcher } from '@/ui/navigation/VaultSwitcher';
 import { ThemeSelector } from '@/ui/navigation/ThemeSelector';
 import { OpenItemSheet } from '@/ui/navigation/OpenItemSheet';
+import { TrashModal } from '@/features/trash/TrashModal';
 import { useMediaQuery } from '@/lib/ui/useMediaQuery';
 import { KeyboardShortcutsModal } from '@/features/shortcuts/KeyboardShortcutsModal';
 import { CapturedCredentialsBanner } from '@/features/autofill/CapturedCredentialsBanner';
@@ -484,6 +485,7 @@ export function AppShell({ children }: AppShellProps) {
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
 
       <OpenItemSheet />
+      <TrashModal />
 
       {/* Keyboard Shortcuts Cheat-sheet Modal */}
       <KeyboardShortcutsModal

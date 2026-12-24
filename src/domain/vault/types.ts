@@ -399,6 +399,8 @@ export interface VaultItemEnvelope<TPayload = Record<string, unknown>> {
   readonly linkedItemIds?: readonly string[] | undefined;
   readonly expiresAt?: string | undefined;
   readonly sortOrder?: number | undefined;
+  /** Set while the item is in the bin. `archived` is true at the same time. */
+  readonly deletedAt?: string | undefined;
 }
 
 export interface EmergencyContact {

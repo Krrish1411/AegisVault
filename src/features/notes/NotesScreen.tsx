@@ -411,10 +411,10 @@ export function NotesScreen() {
 
   const handleDeleteNote = async (noteId: string, title: string) => {
     try {
-      await appVaultService.deleteItem(noteId);
+      await appVaultService.moveItemToTrash(noteId);
       addToast({
-        title: 'Note Deleted',
-        description: `"${title}" deleted from encrypted vault.`,
+        title: 'Moved to the bin',
+        description: `"${title}" stays there for 30 days. Restore it from Settings.`,
         variant: 'default',
       });
       loadVaultData();
@@ -1414,7 +1414,7 @@ export function NotesScreen() {
                   Delete Folder and All Contained Notes
                 </span>
                 <p className="text-text-muted">
-                  Permanently delete this folder and all notes inside it from the vault.
+                  Delete this folder and move all notes inside it to the bin for 30 days.
                 </p>
               </div>
             </label>

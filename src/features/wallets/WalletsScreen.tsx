@@ -129,10 +129,10 @@ export function WalletsScreen() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      await appVaultService.deleteItem(deleteTarget.id);
+      await appVaultService.moveItemToTrash(deleteTarget.id);
       addToast({
         title: 'Crypto Record Deleted',
-        description: `"${deleteTarget.title}" removed permanently.`,
+        description: `"${deleteTarget.title}" is in the bin for 30 days.`,
         variant: 'default',
       });
       setDeleteTarget(null);
@@ -632,7 +632,7 @@ export function WalletsScreen() {
           if (!open) setDeleteTarget(null);
         }}
         title="Delete Crypto Record"
-        description={`Are you sure you want to permanently delete "${deleteTarget?.title}"? Seed phrases cannot be recovered once deleted.`}
+        description={`"${deleteTarget?.title}" moves to the bin for 30 days. After that its seed phrase is gone for good.`}
       >
         <div className="flex items-center justify-end gap-3 pt-4">
           <Button
@@ -651,7 +651,7 @@ export function WalletsScreen() {
             onClick={handleConfirmDelete}
             isLoading={isDeleting}
           >
-            Delete Permanently
+            Move to bin
           </Button>
         </div>
       </Dialog>

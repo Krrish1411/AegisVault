@@ -6,6 +6,7 @@ import { Input } from '@/ui/primitives/Input';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { CustomSelect } from '@/ui/primitives/CustomSelect';
 import { exportSharingPackage, type SharingRole } from '@/domain/sharing/sharingEngine';
+import { isInTrash } from '@/domain/organization/trash';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
 import type { VaultItemEnvelope } from '@/domain/vault/types';
@@ -37,7 +38,7 @@ export function ExportShareModal({
     if (scope === 'selected' && selectedItems && selectedItems.length > 0) {
       return selectedItems;
     }
-    return decryptedVault.items;
+    return decryptedVault.items.filter((i) => !isInTrash(i));
   }, [decryptedVault, scope, selectedItems]);
 
   const handleExport = async (e: React.FormEvent) => {
@@ -122,7 +123,7 @@ export function ExportShareModal({
               }`}
             >
               <Shield className="h-4 w-4" />
-              <span>Full Vault ({decryptedVault?.items.length ?? 0} items)</span>
+              <span>Full Vault ({decryptedVault?.items.filter((i) => !isInTrash(i)).length ?? 0} items)</span>
             </button>
 
             <button
