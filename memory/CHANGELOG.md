@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.19] — 2026-12-24
+- **Extension Popup Copy/Peek Fix (`extension/entrypoints/background.ts`)**: Allowed trusted extension popup `GET_CREDENTIALS` requests without an `origin` field so Copy Username, Copy Password, and Peek work again, while keeping strict `sender.url` + origin checks for content scripts; only trigger `every_fill` auto-lock on webpage fills.
+- **Extension Auto-Lock Mode Alignment (`extension/entrypoints/background.ts`)**: Added `normalizeLockMode()` supporting both `'5m'`/`'10m'` and legacy `'5min'`/`'10min'`, default `'5m'`, and synced `browser.idle.setDetectionInterval()` on `SET_PREFS`.
+- **Version Bump**: Synced all 6 manifests to `1.0.19` (Android `versionCode 20`, `versionName "1.0.19"`).
+
 ## [1.0.18] — 2026-12-24
 - **Android Gboard Inline Chips & Duplicate Save Suppression (`autofill_service_config.xml`, `AegisSqliteHelper.java`, `AegisSqlitePlugin.java`, `AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Enabled `android:supportsInlineSuggestions="true"`, removed early subtree pruning in `traverseNode`, bumped SQLite to v5 with per-install random-peppered SHA-256 `credential_hash`, suppressed redundant OS `"Save to AegisVault?"` prompts when matching logins exist, and added `EXTRA_USERNAME_IDS`/`EXTRA_PASSWORD_IDS`.
 - **Browser Extension Security Hardening (`background.ts`, `content.ts`)**: Upgraded `PIN_KDF_PARAMS.memoryCost` to `67108864` (64 MB), enforced `isExtensionPageSender` + `sender.url` origin checks (blocking cross-origin iframes), wired `SET_PREFS` (`5min`/`10min`/`every_fill`), switched domain hashing to `getRegistrableDomain` for `.co.in`/`.co.uk`, and fixed scroll repositioning, pre-focused inputs, `type="tel"`, and search-box exclusion.
