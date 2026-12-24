@@ -1,14 +1,104 @@
 import { cryptoProvider } from '@aegis/security/crypto/SodiumCryptoProvider';
-import { createEncryptedVault, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
+import type { EncryptedVaultContainer } from '@aegis/security/crypto/types';
 import { importEncryptedVault } from '@aegis/security/export/vaultExport';
 import { generateTotp } from '@aegis/domain/totp/totpEngine';
 import { generatePassword } from '@aegis/domain/generator/secretGenerator';
 import type { DecryptedVaultDomain, LoginPayload } from '@aegis/domain/vault/types';
 import { doesUrlMatchOrigin, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
+import { createEncryptedVault, decryptVaultPayloadWithKey, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
+const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 65536, timeCost: 3, parallelism: 1 };
 const VAULT_STORAGE_KEY = 'aegis_ext_encrypted_vault_v1';
 const AUTO_LOCK_ALARM = 'aegis_ext_auto_lock';
 const AUTO_LOCK_MINUTES = 10;
+const DOMAIN_HASH_INDEX_KEY = 'aegis_ext_domain_hashes_v1';
+const DOMAIN_SALT_KEY = 'aegis_ext_domain_salt_v1';
+const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
+const PIN_ATTEMPTS_KEY = 'aegis_ext_pin_attempts_v1';
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
+
+const ramSessionFallback = new Map<string, unknown>();
+let pinLockoutUntil = 0;
+
+function normalizeDomainHost(urlOrOrigin: string): string | null {
+  try {
+    const u = new URL(urlOrOrigin);
+    if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
+      return null;
+    }
+    return u.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
+async function getOrCreateDomainSalt(): Promise<string> {
+  const stored = await browser.storage.local.get(DOMAIN_SALT_KEY);
+  const existing = stored[DOMAIN_SALT_KEY];
+  if (typeof existing === 'string' && existing.length >= 16) return existing;
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const salt = btoa(String.fromCharCode(...bytes));
+  await browser.storage.local.set({ [DOMAIN_SALT_KEY]: salt });
+  return salt;
+}
+
+async function hashDomain(salt: string, host: string): Promise<string> {
+  const enc = new TextEncoder().encode(`${salt}:${host}`);
+  const digest = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function rebuildDomainHashIndex(domain: DecryptedVaultDomain): Promise<void> {
+  const salt = await getOrCreateDomainSalt();
+  const hashes = new Set<string>();
+  for (const item of domain.items) {
+    if (item.archived) continue;
+    if (item.type !== 'login' && item.type !== 'email' && item.type !== 'application' && item.type !== 'bank_login') {
+      continue;
+    }
+    const payload = (item.payload ?? {}) as Partial<LoginPayload>;
+    for (const rawUrl of payload.urls ?? []) {
+      const host = normalizeDomainHost(rawUrl);
+      if (!host) continue;
+      hashes.add(await hashDomain(salt, host));
+      const parts = host.split('.');
+      if (parts.length > 2) {
+        hashes.add(await hashDomain(salt, parts.slice(-2).join('.')));
+      }
+    }
+  }
+  await browser.storage.local.set({ [DOMAIN_HASH_INDEX_KEY]: Array.from(hashes) });
+}
+
+async function sessionGet<T>(key: string): Promise<T | undefined> {
+  const sess = (browser.storage as unknown as { session?: { get: (k: string) => Promise<Record<string, unknown>> } }).session;
+  if (sess) {
+    const res = await sess.get(key);
+    return res[key] as T | undefined;
+  }
+  return ramSessionFallback.get(key) as T | undefined;
+}
+
+async function sessionSet(key: string, value: unknown): Promise<void> {
+  const sess = (browser.storage as unknown as { session?: { set: (o: Record<string, unknown>) => Promise<void> } }).session;
+  if (sess) {
+    await sess.set({ [key]: value });
+    return;
+  }
+  ramSessionFallback.set(key, value);
+}
+
+async function sessionRemove(keys: string[]): Promise<void> {
+  const sess = (browser.storage as unknown as { session?: { remove: (k: string[]) => Promise<void> } }).session;
+  if (sess) {
+    await sess.remove(keys);
+    return;
+  }
+  for (const k of keys) ramSessionFallback.delete(k);
+}
 
 // Strictly in-memory session state (NEVER persisted to chrome.storage or localStorage)
 let inMemoryVaultKey: Uint8Array | null = null;
@@ -42,6 +132,12 @@ export type ExtensionMessage =
   | { type: 'IMPORT_BACKUP'; backupJson: string; backupPassword: string }
   | { type: 'UNLOCK'; masterPassword: string }
   | { type: 'LOCK' }
+  | { type: 'SET_PIN'; pin: string }
+  | { type: 'CLEAR_PIN' }
+  | { type: 'UNLOCK_WITH_PIN'; pin: string }
+  | { type: 'HAS_MATCH_FOR_ORIGIN' }
+  | { type: 'OPEN_UNLOCK_POPUP' }
+  | { type: 'FILL_TAB_CREDENTIAL'; tabId: number; id: string }
   | { type: 'GET_MATCHES'; origin: string }
   | { type: 'SEARCH_LOGINS'; query: string }
   | { type: 'GET_CREDENTIALS'; id: string; origin?: string }
@@ -63,24 +159,29 @@ export default defineBackground(() => {
     }
   });
 
-  browser.runtime.onMessage.addListener((msg: ExtensionMessage, _sender, sendResponse) => {
-    void handleMessage(msg).then(sendResponse);
+  browser.runtime.onMessage.addListener((msg: ExtensionMessage, sender, sendResponse) => {
+    void handleMessage(msg, sender).then(sendResponse);
     return true;
   });
 });
 
-async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
+async function handleMessage(
+  msg: ExtensionMessage,
+  sender?: { url?: string; frameId?: number; tab?: { id?: number; url?: string } }
+): Promise<unknown> {
   try {
     switch (msg.type) {
       case 'GET_STATUS': {
         const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
         const hasVault = Boolean(stored[VAULT_STORAGE_KEY]);
         const isUnlocked = Boolean(inMemoryVaultKey && inMemoryDomain);
+        const hasPin = Boolean(await sessionGet(PIN_SESSION_KEY));
         if (isUnlocked) resetAutoLockAlarm();
         return {
           ok: true,
           hasVault,
           isUnlocked,
+          hasPin,
           vaultName: inMemoryDomain?.metadata.name ?? 'AegisVault',
           itemCount: inMemoryDomain?.items.filter((i) => !i.archived).length ?? 0,
         };
@@ -98,6 +199,7 @@ async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
         lockVault();
         inMemoryVaultKey = vaultKey;
         inMemoryDomain = cleanDomain;
+        void rebuildDomainHashIndex(cleanDomain);
         resetAutoLockAlarm();
         return { ok: true, vaultName: cleanDomain.metadata.name };
       }
@@ -112,8 +214,171 @@ async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
         lockVault();
         inMemoryVaultKey = vaultKey;
         inMemoryDomain = domain;
+        void rebuildDomainHashIndex(domain);
         resetAutoLockAlarm();
         return { ok: true, vaultName: domain.metadata.name };
+      }
+
+      case 'SET_PIN': {
+        if (!inMemoryVaultKey) return { ok: false, error: 'Unlock vault before setting a PIN.' };
+        if (!/^\d{6}$/.test(msg.pin)) return { ok: false, error: 'PIN must be exactly 6 digits.' };
+        await cryptoProvider.init();
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const kek = await cryptoProvider.deriveKeyFromPassword({ password: msg.pin, salt, params: PIN_KDF_PARAMS });
+        try {
+          const aad = cryptoProvider.fromString('aegis-ext-pin-v1');
+          const enc = cryptoProvider.aeadEncrypt({ plaintext: inMemoryVaultKey, key: kek, aad });
+          await sessionSet(PIN_SESSION_KEY, {
+            saltB64: cryptoProvider.toBase64(salt),
+            nonceB64: cryptoProvider.toBase64(enc.nonce),
+            ciphertextB64: cryptoProvider.toBase64(enc.ciphertext),
+          });
+          await sessionSet(PIN_ATTEMPTS_KEY, 0);
+          pinLockoutUntil = 0;
+          return { ok: true };
+        } finally {
+          cryptoProvider.memzero(kek);
+        }
+      }
+
+      case 'CLEAR_PIN': {
+        await sessionRemove([PIN_SESSION_KEY, PIN_ATTEMPTS_KEY]);
+        pinLockoutUntil = 0;
+        return { ok: true };
+      }
+
+      case 'UNLOCK_WITH_PIN': {
+        if (Date.now() < pinLockoutUntil) {
+          const waitSec = Math.ceil((pinLockoutUntil - Date.now()) / 1000);
+          return { ok: false, error: `Wait ${waitSec}s before retrying PIN` };
+        }
+        const wrapped = await sessionGet<{ saltB64: string; nonceB64: string; ciphertextB64: string }>(PIN_SESSION_KEY);
+        if (!wrapped) {
+          return { ok: false, pinWiped: true, error: 'PIN unavailable. Unlock with Master Password.' };
+        }
+        const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
+        const container = stored[VAULT_STORAGE_KEY];
+        if (!container) {
+          return { ok: false, error: 'No vault imported yet.' };
+        }
+        await cryptoProvider.init();
+        const salt = cryptoProvider.fromBase64(wrapped.saltB64);
+        const kek = await cryptoProvider.deriveKeyFromPassword({ password: msg.pin, salt, params: PIN_KDF_PARAMS });
+        let recoveredKey: Uint8Array;
+        try {
+          const aad = cryptoProvider.fromString('aegis-ext-pin-v1');
+          recoveredKey = cryptoProvider.aeadDecrypt({
+            nonce: cryptoProvider.fromBase64(wrapped.nonceB64),
+            ciphertext: cryptoProvider.fromBase64(wrapped.ciphertextB64),
+            key: kek,
+            aad,
+          });
+        } catch {
+          const prev = (await sessionGet<number>(PIN_ATTEMPTS_KEY)) ?? 0;
+          const next = prev + 1;
+          if (next >= MAX_PIN_ATTEMPTS) {
+            await sessionRemove([PIN_SESSION_KEY, PIN_ATTEMPTS_KEY]);
+            pinLockoutUntil = 0;
+            return {
+              ok: false,
+              pinWiped: true,
+              error: 'Too many wrong PIN attempts. PIN cleared — use your Master Password.',
+            };
+          }
+          await sessionSet(PIN_ATTEMPTS_KEY, next);
+          pinLockoutUntil = Date.now() + (PIN_DELAYS_MS[next] ?? 10000);
+          return {
+            ok: false,
+            attemptsRemaining: MAX_PIN_ATTEMPTS - next,
+            error: 'Incorrect PIN',
+          };
+        } finally {
+          cryptoProvider.memzero(kek);
+        }
+        const domain = await decryptVaultPayloadWithKey(container as EncryptedVaultContainer, recoveredKey, cryptoProvider);
+        await sessionSet(PIN_ATTEMPTS_KEY, 0);
+        pinLockoutUntil = 0;
+        lockVault();
+        inMemoryVaultKey = recoveredKey;
+        inMemoryDomain = domain;
+        resetAutoLockAlarm();
+        return { ok: true, vaultName: domain.metadata.name };
+      }
+
+      case 'HAS_MATCH_FOR_ORIGIN': {
+        const rawUrl = sender?.url;
+        if (!rawUrl) return { ok: true, hasMatch: false };
+        if (sender?.frameId && sender?.tab?.url) {
+          try {
+            if (new URL(rawUrl).origin !== new URL(sender.tab.url).origin) {
+              return { ok: true, hasMatch: false };
+            }
+          } catch {
+            return { ok: true, hasMatch: false };
+          }
+        }
+        const origin = new URL(rawUrl).origin;
+        if (!isAllowedAutofillOrigin(origin)) return { ok: true, hasMatch: false };
+        const hasPin = Boolean(await sessionGet(PIN_SESSION_KEY));
+        if (inMemoryDomain) {
+          const hasMatch = inMemoryDomain.items.some((item) => {
+            if (item.archived) return false;
+            if (item.type !== 'login' && item.type !== 'email' && item.type !== 'application' && item.type !== 'bank_login') {
+              return false;
+            }
+            const urls = ((item.payload ?? {}) as Partial<LoginPayload>).urls ?? [];
+            return urls.some((u) => doesUrlMatchOrigin(u, origin));
+          });
+          return { ok: true, hasMatch, isUnlocked: true, hasPin };
+        }
+        const host = normalizeDomainHost(origin);
+        if (!host) return { ok: true, hasMatch: false, isUnlocked: false, hasPin };
+        const data = await browser.storage.local.get([DOMAIN_SALT_KEY, DOMAIN_HASH_INDEX_KEY]);
+        const salt = data[DOMAIN_SALT_KEY];
+        const hashes = (data[DOMAIN_HASH_INDEX_KEY] as string[] | undefined) ?? [];
+        if (typeof salt !== 'string' || hashes.length === 0) {
+          return { ok: true, hasMatch: false, isUnlocked: false, hasPin };
+        }
+        const h = await hashDomain(salt, host);
+        const parts = host.split('.');
+        const rootH = parts.length > 2 ? await hashDomain(salt, parts.slice(-2).join('.')) : null;
+        const hasMatch = hashes.includes(h) || (rootH !== null && hashes.includes(rootH));
+        return { ok: true, hasMatch, isUnlocked: false, hasPin };
+      }
+
+      case 'OPEN_UNLOCK_POPUP': {
+        const rawUrl = sender?.url;
+        const tabId = sender?.tab?.id;
+        if (!rawUrl || tabId === undefined) return { ok: false };
+        const origin = new URL(rawUrl).origin;
+        const url = browser.runtime.getURL(
+          `/popup.html?mode=autofill&tabId=${tabId}&origin=${encodeURIComponent(origin)}`
+        );
+        await browser.windows.create({ url, type: 'popup', width: 370, height: 480, focused: true });
+        return { ok: true };
+      }
+
+      case 'FILL_TAB_CREDENTIAL': {
+        if (!inMemoryDomain) return { ok: false, locked: true };
+        const tab = await browser.tabs.get(msg.tabId);
+        if (!tab?.url) return { ok: false, error: 'Tab URL unavailable' };
+        const tabOrigin = new URL(tab.url).origin;
+        if (!isAllowedAutofillOrigin(tabOrigin)) {
+          return { ok: false, error: 'Insecure origin blocked' };
+        }
+        const item = inMemoryDomain.items.find((i) => i.id === msg.id);
+        if (!item) return { ok: false, error: 'Item not found' };
+        const payload = (item.payload ?? {}) as Partial<LoginPayload>;
+        const urls = payload.urls ?? [];
+        if (!urls.some((u) => doesUrlMatchOrigin(u, tabOrigin))) {
+          return { ok: false, error: 'Origin mismatch blocked' };
+        }
+        await browser.tabs.sendMessage(
+          msg.tabId,
+          { type: 'APPLY_FILL', username: payload.username ?? '', password: payload.password ?? '' },
+          { frameId: 0 }
+        );
+        return { ok: true };
       }
 
       case 'LOCK': {
