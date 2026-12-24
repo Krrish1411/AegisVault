@@ -8,6 +8,7 @@ import {
 } from '@/application/services/autoBackupQueue';
 import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import { useSlidingPill } from '@/ui/hooks/useSlidingPill';
+import { beginSystemDialog, endSystemDialog } from '@/lib/platform/systemDialogGuard';
 import {
   Shield,
   Moon,
@@ -216,13 +217,19 @@ export function SettingsScreen() {
   };
 
   const handleOpenAutofillSettings = async () => {
+    beginSystemDialog(120_000);
     try {
       await aegisBiometricClient.openAutofillSettings();
       setTimeout(async () => {
-        const res = await aegisBiometricClient.checkAutofillStatus();
-        setAutofillEnabled(res.enabled);
+        try {
+          const res = await aegisBiometricClient.checkAutofillStatus();
+          setAutofillEnabled(res.enabled);
+        } finally {
+          endSystemDialog();
+        }
       }, 1000);
     } catch (e) {
+      endSystemDialog();
       addToast({
         title: 'Settings Error',
         description: e instanceof Error ? e.message : 'Failed to open settings',

@@ -1,6 +1,7 @@
 import { cryptoProvider } from './SodiumCryptoProvider';
 import { AuthenticationFailedError } from '@/lib/errors/VaultError';
 import { aegisBiometricClient, isNativeAndroid } from '@/lib/native/biometrics';
+import { beginSystemDialog, endSystemDialog } from '@/lib/platform/systemDialogGuard';
 
 const BIOMETRIC_ENABLED_FLAG_KEY = 'aegisvault_biometric_enabled_v2';
 // Legacy insecure keys to purge from any existing device storage
@@ -59,23 +60,28 @@ export async function setupBiometricUnlock(vaultKey: Uint8Array): Promise<void> 
   await cryptoProvider.init();
   const secretBase64 = cryptoProvider.toBase64(vaultKey);
 
-  const wrapRes = await aegisBiometricClient.wrapSecretWithBiometric({
-    secretBase64,
-    title: 'Enable Biometric Unlock',
-    subtitle: 'Verify fingerprint or face to seal vault key in Android Keystore',
-    negativeButtonText: 'Cancel',
-  });
+  beginSystemDialog(60_000);
+  try {
+    const wrapRes = await aegisBiometricClient.wrapSecretWithBiometric({
+      secretBase64,
+      title: 'Enable Biometric Unlock',
+      subtitle: 'Verify fingerprint or face to seal vault key in Android Keystore',
+      negativeButtonText: 'Cancel',
+    });
 
-  if (!wrapRes.success) {
-    throw new AuthenticationFailedError(wrapRes.error || 'Biometric verification failed');
-  }
-
-  if (isNativeAndroid()) {
-    try {
-      await aegisBiometricClient.bindAutofillAuthKey();
-    } catch {
-      // Non-fatal if user cancels autofill key binding; legacy enc_v1 remains fallback
+    if (!wrapRes.success) {
+      throw new AuthenticationFailedError(wrapRes.error || 'Biometric verification failed');
     }
+
+    if (isNativeAndroid()) {
+      try {
+        await aegisBiometricClient.bindAutofillAuthKey();
+      } catch {
+        // Non-fatal if user cancels autofill key binding; legacy enc_v1 remains fallback
+      }
+    }
+  } finally {
+    endSystemDialog();
   }
 
   if (typeof localStorage !== 'undefined') {

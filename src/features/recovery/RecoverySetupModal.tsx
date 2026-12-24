@@ -31,6 +31,14 @@ export function RecoverySetupModal({
   onConfirmed,
 }: RecoverySetupModalProps) {
   const addToast = useUiStore((state) => state.addToast);
+
+  React.useEffect(() => {
+    useUiStore.getState().setRecoverySetupOpen(open);
+    return () => {
+      useUiStore.getState().setRecoverySetupOpen(false);
+    };
+  }, [open]);
+
   const [step, setStep] = React.useState<'display' | 'verify'>('display');
   const [copied, setCopied] = React.useState(false);
 

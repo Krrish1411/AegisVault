@@ -6,6 +6,7 @@ import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { SecretInput } from '@/ui/primitives/SecretInput';
+import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
 import { RecoverySetupModal } from '@/features/recovery/RecoverySetupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
@@ -32,9 +33,27 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
   const [generatedPhrase, setGeneratedPhrase] = React.useState('');
 
   // Biometric Onboarding State (Android native)
+  const [biometricAvailable, setBiometricAvailable] = React.useState(false);
+  const [enableBiometricOnCreate, setEnableBiometricOnCreate] = React.useState(true);
   const [showBiometricSetup, setShowBiometricSetup] = React.useState(false);
   const [isEnablingBio, setIsEnablingBio] = React.useState(false);
   const [bioError, setBioError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!open || !Capacitor.isNativePlatform()) return;
+    let active = true;
+    aegisBiometricClient
+      .checkBiometricAvailability()
+      .then((res) => {
+        if (active) setBiometricAvailable(Boolean(res.available));
+      })
+      .catch(() => {
+        if (active) setBiometricAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const validation = validateMasterPassword(password);
 
@@ -188,6 +207,30 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
 
           {error && <p className="text-[13px] font-medium text-danger" role="alert">{error}</p>}
 
+          {Capacitor.isNativePlatform() && biometricAvailable && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/5 p-3.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25">
+                  <Fingerprint className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-ink leading-tight">
+                    Enable Fingerprint / Face Unlock
+                  </p>
+                  <p className="text-[11px] text-text-secondary leading-snug mt-0.5">
+                    Verify biometrics right after recovery setup for instant unlock &amp; Android Autofill.
+                  </p>
+                </div>
+              </div>
+              <SquashSwitch
+                size="sm"
+                checked={enableBiometricOnCreate}
+                label="Enable Fingerprint or Face Unlock after creating vault"
+                onChange={setEnableBiometricOnCreate}
+              />
+            </div>
+          )}
+
           <div className="rounded-xl border border-border bg-background/70 p-3.5 text-[13px] text-text-secondary space-y-1">
             <p className="flex items-center gap-2 font-semibold text-ink">
               <Shield className="h-4 w-4 text-accent" />
@@ -224,17 +267,28 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
         recoveryPhrase={generatedPhrase}
         onConfirmed={async () => {
           setShowRecoveryModal(false);
-          if (Capacitor.isNativePlatform()) {
+          if (Capacitor.isNativePlatform() && biometricAvailable && enableBiometricOnCreate) {
+            setIsEnablingBio(true);
+            setBioError(null);
             try {
-              const avail = await aegisBiometricClient.checkBiometricAvailability();
-              if (avail.available) {
-                setBioError(null);
-                setShowBiometricSetup(true);
-                return;
-              }
-            } catch {
-              // Fall through to dashboard if biometric check unavailable
+              await appVaultService.setupBiometricUnlock();
+              addToast({
+                title: 'Biometric Unlock Enabled',
+                description: 'Fingerprint / Face unlock and Android Autofill key are ready.',
+                variant: 'success',
+              });
+              navigate('/dashboard');
+            } catch (err) {
+              setBioError(
+                err instanceof Error
+                  ? err.message
+                  : 'Biometric setup was cancelled. You can retry or skip and enable it later in Settings.'
+              );
+              setShowBiometricSetup(true);
+            } finally {
+              setIsEnablingBio(false);
             }
+            return;
           }
           navigate('/dashboard');
         }}

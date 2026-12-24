@@ -108,10 +108,11 @@ export function App() {
   // or lock immediately on return if inactivity timeout has already elapsed.
   React.useEffect(() => {
     const unsubscribe = webVisibility.onVisibilityChange((isVisible) => {
-      if (!isVisible && status === 'unlocked' && lockOnVisibilityHidden && !isSystemDialogActive()) {
+      const recoveryOpen = useUiStore.getState().isRecoverySetupOpen;
+      if (!isVisible && status === 'unlocked' && lockOnVisibilityHidden && !isSystemDialogActive() && !recoveryOpen) {
         logger.debug('Visibility hidden: auto-locking vault for protection', { component: 'App' });
         appVaultService.lockVault();
-      } else if (isVisible && status === 'unlocked' && autoLockMinutes > 0 && !isSystemDialogActive()) {
+      } else if (isVisible && status === 'unlocked' && autoLockMinutes > 0 && !isSystemDialogActive() && !recoveryOpen) {
         const lastActive = useSessionStore.getState().lastActiveTimestamp;
         if (Date.now() - lastActive >= autoLockMinutes * 60 * 1000) {
           logger.info('Inactivity timeout elapsed while backgrounded: locking vault', { component: 'App' });
