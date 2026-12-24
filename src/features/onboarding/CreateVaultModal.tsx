@@ -1,12 +1,13 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { Shield, Lock, Check, X, Fingerprint } from 'lucide-react';
+import { Shield, Lock, Fingerprint } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { SquashSwitch } from '@/ui/primitives/SquashSwitch';
+import { MasterPasswordMeter } from '@/ui/primitives/MasterPasswordMeter';
 import { RecoverySetupModal } from '@/features/recovery/RecoverySetupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
@@ -110,14 +111,6 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
     }
   };
 
-  const checklist = [
-    { label: 'Minimum 12 characters', ok: validation.requirements.minLength },
-    { label: 'Lowercase letter (a-z)', ok: validation.requirements.hasLowercase },
-    { label: 'Uppercase letter (A-Z)', ok: validation.requirements.hasUppercase },
-    { label: 'Number (0-9)', ok: validation.requirements.hasNumber },
-    { label: 'Special symbol (!@#$%...)', ok: validation.requirements.hasSymbol },
-  ];
-
   return (
     <>
       <Dialog
@@ -142,14 +135,9 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
           </div>
 
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <label htmlFor="create-master-password" className="text-[13px] font-semibold text-ink">
-                Master Password
-              </label>
-              <span className="text-xs font-mono font-semibold text-accent tabular-nums shrink-0">
-                {validation.score === 5 ? 'Strong (5/5)' : `${validation.score}/5 criteria met`}
-              </span>
-            </div>
+            <label htmlFor="create-master-password" className="text-[13px] font-semibold text-ink">
+              Master Password
+            </label>
 
             <SecretInput
               id="create-master-password"
@@ -163,42 +151,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
               allowCopy={false}
             />
 
-            {/* Score progress bar */}
-            <div className="grid grid-cols-5 gap-1.5 pt-0.5">
-              {[1, 2, 3, 4, 5].map((idx) => (
-                <div
-                  key={idx}
-                  className={`h-2 rounded-full transition-colors ${
-                    validation.score >= idx
-                      ? validation.score === 5
-                        ? 'bg-emerald-500'
-                        : validation.score >= 3
-                        ? 'bg-accent'
-                        : 'bg-amber-500'
-                      : 'bg-background border border-border'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {/* Real-time Checklist */}
-            <div className="rounded-xl border border-border bg-background/80 p-3.5 space-y-2.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-text-secondary font-mono">
-                Password Strength Requirements ({password.length} chars)
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {checklist.map((c) => (
-                  <div key={c.label} className="flex items-center gap-2 text-[13px] leading-snug">
-                    {c.ok ? (
-                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                    ) : (
-                      <X className="h-4 w-4 text-text-muted shrink-0" />
-                    )}
-                    <span className={c.ok ? 'text-ink font-semibold' : 'text-text-secondary'}>{c.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <MasterPasswordMeter validation={validation} isEmpty={password.length === 0} />
           </div>
 
           <div className="space-y-1.5">

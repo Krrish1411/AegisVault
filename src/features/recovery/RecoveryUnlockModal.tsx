@@ -3,6 +3,7 @@ import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
+import { MasterPasswordMeter } from '@/ui/primitives/MasterPasswordMeter';
 import { validateRecoveryPhrase, normalizeRecoveryPhrase } from '@/security/crypto/bip39';
 import { validateMasterPassword } from '@/security/crypto/passwordPolicy';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -46,6 +47,8 @@ export function RecoveryUnlockModal({
     return validateRecoveryPhrase(phrase);
   }, [phrase]);
 
+  const validation = validateMasterPassword(newPassword);
+
   const handleRecover = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = normalizeRecoveryPhrase(phrase);
@@ -55,9 +58,8 @@ export function RecoveryUnlockModal({
       return;
     }
 
-    const validation = validateMasterPassword(newPassword);
     if (!validation.isValid) {
-      setError(validation.errors[0] || 'New master password must be at least 12 characters with uppercase, lowercase, digit, and symbol.');
+      setError(validation.errors[0] || 'Choose a master password that is harder to guess.');
       return;
     }
 
@@ -136,6 +138,7 @@ export function RecoveryUnlockModal({
             disabled={isRecovering}
             allowCopy={false}
           />
+          <MasterPasswordMeter validation={validation} isEmpty={newPassword.length === 0} />
         </div>
 
         {/* Confirm New Password */}

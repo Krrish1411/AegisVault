@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { Lock, KeyRound, Check, X } from 'lucide-react';
+import { Lock, KeyRound, Check } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
+import { MasterPasswordMeter } from '@/ui/primitives/MasterPasswordMeter';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { validateMasterPassword } from '@/security/crypto/passwordPolicy';
 import { useUiStore } from '@/state/uiStore';
@@ -69,14 +70,6 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
     }
   };
 
-  const checklist = [
-    { label: 'Minimum 12 characters', ok: validation.requirements.minLength },
-    { label: 'Lowercase letter (a-z)', ok: validation.requirements.hasLowercase },
-    { label: 'Uppercase letter (A-Z)', ok: validation.requirements.hasUppercase },
-    { label: 'Number (0-9)', ok: validation.requirements.hasNumber },
-    { label: 'Special symbol (!@#$%...)', ok: validation.requirements.hasSymbol },
-  ];
-
   return (
     <Dialog
       open={open}
@@ -105,15 +98,10 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="new-master-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 text-accent" />
-              <span>New Master Password</span>
-            </label>
-            <span className="text-[13px] font-mono font-semibold text-accent tabular-nums">
-              {validation.score}/5 criteria ({newPassword.length} chars)
-            </span>
-          </div>
+          <label htmlFor="new-master-password" className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
+            <KeyRound className="h-3.5 w-3.5 text-accent" />
+            <span>New Master Password</span>
+          </label>
           <SecretInput
             id="new-master-password"
             value={newPassword}
@@ -126,23 +114,7 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
             allowCopy={false}
           />
 
-          <div className="rounded-xl border border-border bg-background/80 p-3.5 space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-text-secondary font-mono">
-              Password Strength Requirements
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {checklist.map((c) => (
-                <div key={c.label} className="flex items-center gap-2 text-[13px] leading-snug">
-                  {c.ok ? (
-                    <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                  ) : (
-                    <X className="h-4 w-4 text-text-muted shrink-0" />
-                  )}
-                  <span className={c.ok ? 'text-ink font-semibold' : 'text-text-secondary'}>{c.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <MasterPasswordMeter validation={validation} isEmpty={newPassword.length === 0} />
         </div>
 
         <div className="space-y-1.5">
