@@ -1,12 +1,13 @@
 import { cryptoProvider } from '@aegis/security/crypto/SodiumCryptoProvider';
 import type { EncryptedVaultContainer } from '@aegis/security/crypto/types';
-import { importEncryptedVault } from '@aegis/security/export/vaultExport';
+import { exportEncryptedVault, importEncryptedVault } from '@aegis/security/export/vaultExport';
+import { generateSecureId } from '@aegis/lib/security/ids';
 import { generateTotp } from '@aegis/domain/totp/totpEngine';
 import { generatePassword } from '@aegis/domain/generator/secretGenerator';
-import type { DecryptedVaultDomain, LoginPayload } from '@aegis/domain/vault/types';
+import type { DecryptedVaultDomain, LoginPayload, VaultItemEnvelope } from '@aegis/domain/vault/types';
 import { doesUrlMatchOrigin, getRegistrableDomain, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
-import { createEncryptedVault, decryptVaultPayloadWithKey, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
+import { createEncryptedVault, decryptVaultPayloadWithKey, reencryptVaultPayload, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
 const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 67108864, timeCost: 3, parallelism: 1 };
 const VAULT_STORAGE_KEY = 'aegis_ext_encrypted_vault_v1';
 const AUTO_LOCK_ALARM = 'aegis_ext_auto_lock';
@@ -25,6 +26,7 @@ const DOMAIN_HASH_INDEX_KEY = 'aegis_ext_domain_hashes_v1';
 const DOMAIN_SALT_KEY = 'aegis_ext_domain_salt_v1';
 const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
 const PIN_ATTEMPTS_KEY = 'aegis_ext_pin_attempts_v1';
+const PENDING_IDS_KEY = 'aegis_ext_pending_ids_v1';
 const SESSION_KEY = 'aegis_ext_unlocked_session_v1';
 const MAX_PIN_ATTEMPTS = 5;
 const LOGIN_TYPES: ReadonlySet<string> = new Set(['login', 'email', 'application', 'bank_login']);
@@ -224,6 +226,26 @@ async function restoreSession(): Promise<void> {
   await restoring;
 }
 
+async function getPendingIds(): Promise<string[]> {
+  const stored = await browser.storage.local.get(PENDING_IDS_KEY);
+  const ids = stored[PENDING_IDS_KEY];
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/** Logins added here that a newer backup doesn't have yet. They must survive an update. */
+function keepPendingItems(
+  incoming: DecryptedVaultDomain,
+  current: DecryptedVaultDomain | null,
+  pendingIds: readonly string[]
+): { domain: DecryptedVaultDomain; stillPending: string[] } {
+  const known = new Set(incoming.items.map((i) => i.id));
+  const kept = (current?.items ?? []).filter((i) => pendingIds.includes(i.id) && !known.has(i.id));
+  return {
+    domain: kept.length > 0 ? { ...incoming, items: [...incoming.items, ...kept] } : incoming,
+    stillPending: kept.map((i) => i.id),
+  };
+}
+
 export interface ExtensionLoginSummary {
   id: string;
   title: string;
@@ -248,7 +270,9 @@ export type ExtensionMessage =
   | { type: 'SEARCH_LOGINS'; query: string; limit?: number }
   | { type: 'GET_CREDENTIALS'; id: string; origin?: string }
   | { type: 'GET_TOTP'; id: string }
-  | { type: 'GENERATE_PASSWORD'; length?: number };
+  | { type: 'GENERATE_PASSWORD'; length?: number }
+  | { type: 'ADD_LOGIN'; title: string; username: string; password: string; url: string }
+  | { type: 'EXPORT_BACKUP'; backupPassword: string };
 
 export default defineBackground(() => {
   void browser.storage.local.get(LOCK_MODE_STORAGE_KEY).then((res) => {
@@ -298,6 +322,9 @@ async function handleMessage(
       'UNLOCK_WITH_PIN',
       'FILL_TAB_CREDENTIAL',
       'SEARCH_LOGINS',
+      'GENERATE_PASSWORD',
+      'ADD_LOGIN',
+      'EXPORT_BACKUP',
     ]);
     if (extOnlyTypes.has(msg.type) && !isExtSender) {
       return { ok: false, error: 'Unauthorized sender' };
@@ -323,6 +350,7 @@ async function handleMessage(
           lockMode: currentLockMode,
           vaultName: inMemoryDomain?.metadata.name ?? 'AegisVault',
           itemCount: inMemoryDomain?.items.filter((i) => !i.archived && LOGIN_TYPES.has(i.type)).length ?? 0,
+          pendingCount: (await getPendingIds()).length,
           backupDate: inMemoryDomain?.metadata.updatedAt ?? null,
         };
       }
@@ -347,12 +375,21 @@ async function handleMessage(
           restoredAttachmentBlobs: _r,
           ...cleanDomain
         } = imported;
-        const { container, vaultKey } = await createEncryptedVault(msg.backupPassword, cleanDomain);
-        await browser.storage.local.set({ [VAULT_STORAGE_KEY]: container });
+        const existing = await browser.storage.local.get(VAULT_STORAGE_KEY);
+        const pendingIds = await getPendingIds();
+        if (existing[VAULT_STORAGE_KEY] && pendingIds.length > 0 && !inMemoryDomain) {
+          return { ok: false, error: 'Unlock first, so the logins you added here are kept.' };
+        }
+        const { domain: nextDomain, stillPending } = keepPendingItems(cleanDomain, inMemoryDomain, pendingIds);
+        const { container, vaultKey } = await createEncryptedVault(msg.backupPassword, nextDomain);
+        await browser.storage.local.set({
+          [VAULT_STORAGE_KEY]: container,
+          [PENDING_IDS_KEY]: stillPending,
+        });
         // The PIN wraps the old vault's key, so it can't open the new one
         await sessionRemove([PIN_SESSION_KEY, PIN_ATTEMPTS_KEY]);
-        await openSession(vaultKey, cleanDomain);
-        void rebuildDomainHashIndex(cleanDomain);
+        await openSession(vaultKey, nextDomain);
+        void rebuildDomainHashIndex(nextDomain);
         return { ok: true, vaultName: cleanDomain.metadata.name };
       }
 
@@ -652,6 +689,57 @@ async function handleMessage(
         if (!secret) return { ok: false, error: 'No 2FA secret configured' };
         const res = await generateTotp(secret);
         return { ok: true, code: res.code, secondsRemaining: res.secondsRemaining };
+      }
+
+      case 'ADD_LOGIN': {
+        if (!inMemoryDomain || !inMemoryVaultKey) return { ok: false, locked: true };
+        const title = msg.title.trim();
+        const url = msg.url.trim();
+        if (!title && !url) return { ok: false, error: 'Enter a name or a web address.' };
+        if (!msg.password) return { ok: false, error: 'Enter a password.' };
+        const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
+        const container = stored[VAULT_STORAGE_KEY] as EncryptedVaultContainer | undefined;
+        if (!container) return { ok: false, error: 'No vault imported yet.' };
+        const now = new Date().toISOString();
+        const item: VaultItemEnvelope = {
+          id: generateSecureId('ext'),
+          type: 'login',
+          title: title || (normalizeDomainHost(url) ?? url),
+          favorite: false,
+          archived: false,
+          tags: ['extension'],
+          createdAt: now,
+          updatedAt: now,
+          payload: { username: msg.username.trim(), password: msg.password, urls: url ? [url] : [] },
+        };
+        const nextDomain: DecryptedVaultDomain = { ...inMemoryDomain, items: [...inMemoryDomain.items, item] };
+        const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
+        await browser.storage.local.set({
+          [VAULT_STORAGE_KEY]: nextContainer,
+          [PENDING_IDS_KEY]: [...(await getPendingIds()), item.id],
+        });
+        inMemoryDomain = nextDomain;
+        await rebuildDomainHashIndex(nextDomain);
+        await resetAutoLockAlarm();
+        return { ok: true, id: item.id };
+      }
+
+      case 'EXPORT_BACKUP': {
+        if (!inMemoryDomain) return { ok: false, locked: true };
+        if (msg.backupPassword.length < 12) return { ok: false, error: 'Use at least 12 characters.' };
+        await resetAutoLockAlarm();
+        const pending = new Set(await getPendingIds());
+        const onlyNew: DecryptedVaultDomain = {
+          ...inMemoryDomain,
+          items: inMemoryDomain.items.filter((i) => pending.has(i.id)),
+          attachments: [],
+        };
+        if (onlyNew.items.length === 0) return { ok: false, error: 'There is nothing new to move.' };
+        return {
+          ok: true,
+          backupJson: await exportEncryptedVault(onlyNew, msg.backupPassword),
+          count: onlyNew.items.length,
+        };
       }
 
       case 'GENERATE_PASSWORD': {

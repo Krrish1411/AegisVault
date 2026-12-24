@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw, Eye, EyeOff, KeyRound, ExternalLink, Settings } from 'lucide-react';
+import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw, Eye, EyeOff, KeyRound, ExternalLink, Settings, Plus, Download } from 'lucide-react';
 import type { ExtensionLoginSummary } from '../background';
 
 type LockMode = '5m' | '10m' | 'every_fill';
@@ -13,6 +13,7 @@ interface StatusResponse {
   hasPin?: boolean;
   lockMode?: LockMode;
   backupDate?: string | null;
+  pendingCount?: number;
 }
 
 /** Only http and https addresses are opened, so a saved "javascript:" value can't run. */
@@ -44,13 +45,15 @@ export function App() {
   const [visibleLimit, setVisibleLimit] = React.useState(PAGE_SIZE);
   const [showRefresh, setShowRefresh] = React.useState(false);
   const [notice, setNotice] = React.useState('');
+  const [newLogin, setNewLogin] = React.useState({ title: '', url: '', username: '', password: '' });
+  const [movePassword, setMovePassword] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [pin, setPin] = React.useState('');
   const [unlockMethod, setUnlockMethod] = React.useState<'pin' | 'password'>('password');
   const [backupJson, setBackupJson] = React.useState('');
   const [backupPassword, setBackupPassword] = React.useState('');
   const [generatedPassword, setGeneratedPassword] = React.useState('');
-  const [tab, setTab] = React.useState<'vault' | 'generator'>('vault');
+  const [tab, setTab] = React.useState<'vault' | 'add' | 'generator'>('vault');
   const [error, setError] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
@@ -227,6 +230,60 @@ export function App() {
     if (status?.hasVault) setNotice('Vault updated from the backup. Set your PIN again if you use one.');
     setShowRefresh(false);
     await loadState();
+  };
+
+  const startAdd = () => {
+    setError('');
+    setNotice('');
+    setNewLogin({
+      title: hostLabel.replace(/^www\./, ''),
+      url: /^https?:/.test(tabOrigin) ? tabOrigin : '',
+      username: '',
+      password: '',
+    });
+    setTab('add');
+  };
+
+  const handleAddLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    const res = (await browser.runtime.sendMessage({ type: 'ADD_LOGIN', ...newLogin })) as {
+      ok: boolean;
+      error?: string;
+      locked?: boolean;
+    };
+    setLoading(false);
+    if (!res.ok) {
+      if (res.locked) await loadState();
+      else setError(res.error ?? "Couldn't save. Try again.");
+      return;
+    }
+    setNewLogin({ title: '', url: '', username: '', password: '' });
+    setTab('vault');
+    setNotice('Saved in this extension. Move it to the AegisVault app from Settings above.');
+    await loadState();
+  };
+
+  const handleMoveToApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const res = (await browser.runtime.sendMessage({
+      type: 'EXPORT_BACKUP',
+      backupPassword: movePassword,
+    })) as { ok: boolean; error?: string; backupJson?: string; count?: number };
+    if (!res.ok || !res.backupJson) {
+      setError(res.error ?? "Couldn't make the file.");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([res.backupJson], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `aegisvault-from-extension-${new Date().toISOString().slice(0, 10)}.aegisvault`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMovePassword('');
+    setNotice(`Saved a file with ${res.count} new. In the app, import it under Backups with "Merge".`);
   };
 
   const handleSearch = async (val: string, limit = PAGE_SIZE) => {
@@ -521,13 +578,21 @@ export function App() {
       ) : (
         <>
           {/* Tabs */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
             <button
               type="button"
               onClick={() => setTab('vault')}
               style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)', background: tab === 'vault' ? 'rgba(14,165,233,0.15)' : 'var(--surface)', color: tab === 'vault' ? 'var(--accent)' : 'var(--muted)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
             >
               Logins ({status.itemCount})
+            </button>
+            <button
+              type="button"
+              onClick={startAdd}
+              style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border)', background: tab === 'add' ? 'rgba(14,165,233,0.15)' : 'var(--surface)', color: tab === 'add' ? 'var(--accent)' : 'var(--muted)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            >
+              <Plus size={12} aria-hidden="true" />
+              Add
             </button>
             <button
               type="button"
@@ -652,6 +717,33 @@ export function App() {
                       </button>
                     </div>
                     {showRefresh && renderImportForm(true)}
+                    {(status.pendingCount ?? 0) > 0 && (
+                      <form onSubmit={handleMoveToApp} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ fontSize: 11, color: 'var(--ink)', lineHeight: 1.4 }}>
+                          {status.pendingCount} added here {status.pendingCount === 1 ? "isn't" : "aren't"} in the app yet.
+                          Choose a password for the file.
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="password"
+                            value={movePassword}
+                            onChange={(e) => setMovePassword(e.target.value)}
+                            aria-label="Password for the file"
+                            placeholder="12 characters or more"
+                            autoComplete="new-password"
+                            style={{ flex: 1, minWidth: 0, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 8px', fontSize: 12 }}
+                          />
+                          <button
+                            type="submit"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 6, padding: '6px 10px', fontSize: 11, cursor: 'pointer' }}
+                          >
+                            <Download size={12} aria-hidden="true" />
+                            Save file
+                          </button>
+                        </div>
+                        {error && !showRefresh && <div role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{error}</div>}
+                      </form>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                       <span style={{ fontSize: 11, color: 'var(--muted)' }}>Auto-Lock</span>
                       <div style={{ display: 'flex', gap: 4 }}>
@@ -680,6 +772,53 @@ export function App() {
                 )}
               </div>
             </>
+          ) : tab === 'add' ? (
+            <form onSubmit={handleAddLogin} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(
+                [
+                  ['title', 'Name', 'text', 'off'],
+                  ['url', 'Web address', 'url', 'off'],
+                  ['username', 'Username or email', 'text', 'off'],
+                  ['password', 'Password', 'password', 'new-password'],
+                ] as const
+              ).map(([field, label, type, autoComplete]) => (
+                <label key={field} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--muted)' }}>
+                  {label}
+                  <input
+                    type={type}
+                    value={newLogin[field]}
+                    onChange={(e) => {
+                      const { value } = e.target;
+                      setNewLogin((prev) => ({ ...prev, [field]: value }));
+                    }}
+                    autoComplete={autoComplete}
+                    spellCheck={false}
+                    style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 13 }}
+                  />
+                </label>
+              ))}
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = (await browser.runtime.sendMessage({ type: 'GENERATE_PASSWORD', length: 20 })) as {
+                    ok: boolean;
+                    password?: string;
+                  };
+                  if (res.password) setNewLogin((prev) => ({ ...prev, password: res.password ?? '' }));
+                }}
+                style={{ alignSelf: 'flex-start', background: 'transparent', border: 'none', color: 'var(--accent-hover)', fontSize: 12, cursor: 'pointer', padding: 4 }}
+              >
+                Make a strong password
+              </button>
+              {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
+              <button
+                type="submit"
+                disabled={loading}
+                style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
+              >
+                {loading ? 'Saving…' : 'Save login'}
+              </button>
+            </form>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>CSPRNG 20-Character Password</div>
