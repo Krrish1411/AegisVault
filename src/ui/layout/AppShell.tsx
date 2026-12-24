@@ -125,7 +125,7 @@ const SidebarNav = React.memo(function SidebarNav({
   }, [pathname]);
 
   return (
-    <nav ref={navRef} className="relative space-y-4 overflow-y-auto custom-scrollbar flex-1 pr-1">
+    <nav ref={navRef} className="relative space-y-4 overflow-y-auto custom-scrollbar flex-1 px-1.5 pb-4">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-accent transition-[transform,height,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"

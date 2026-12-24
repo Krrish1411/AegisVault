@@ -213,12 +213,12 @@ export function WelcomeScreen() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="flex-1 w-full min-w-0">
         {/* 2. Split Institutional Hero (58% Left / 42% Right) */}
         <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24">
-          <div className="grid grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left Column (7/12) */}
-            <div className="col-span-12 lg:col-span-7 min-w-0 flex flex-col gap-6 anim-fade-up">
+            <div className="col-span-1 lg:col-span-7 min-w-0 flex flex-col gap-6 anim-fade-up">
               <div className="flex flex-wrap items-center gap-2">
                 {[
                   { icon: Shield, label: 'Zero Cloud' },
@@ -292,7 +292,7 @@ export function WelcomeScreen() {
             </div>
 
             {/* Right Column (5/12): Playable Live Vault Preview */}
-            <div className="col-span-12 lg:col-span-5 min-w-0 anim-fade-up">
+            <div className="col-span-1 lg:col-span-5 min-w-0 anim-fade-up">
               <div className="vault-panel rounded-2xl overflow-hidden">
                 {/* Preview Top Status Bar */}
                 <div className="px-4 sm:px-5 py-3.5 bg-surface-elevated/70 border-b border-border flex items-center gap-2.5">
@@ -300,14 +300,14 @@ export function WelcomeScreen() {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <span
-                      className="font-mono text-[13px] text-ink truncate block"
+                      className="font-mono text-xs sm:text-[13px] text-ink leading-snug block break-words"
                       title="Only checks GitHub for app updates & developer notices (can be turned off in Settings)."
                     >
                       Local Vault · 0 Network Calls* · Argon2id 64 MB
                     </span>
-                    <span className="text-[11px] text-text-secondary block truncate">
+                    <span className="text-[11px] text-text-secondary leading-snug block mt-0.5">
                       *Only checks GitHub for updates &amp; notices (toggleable in Settings)
                     </span>
                   </div>

@@ -248,9 +248,9 @@ export function SecurityCenterScreen() {
 
       {/* Top Hero Score Card */}
       <Card className="border-border bg-surface shadow-elevated">
-        <CardContent className="p-6 sm:p-8">
+        <CardContent className="p-4 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex items-center gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0">
               {/* Circular / Large Score Badge */}
               <div
                 className={`flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl border-2 font-mono font-bold shadow-inner ${
@@ -267,9 +267,9 @@ export function SecurityCenterScreen() {
                 <span className="text-[10px] text-text-muted mt-1">/ 100</span>
               </div>
 
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-bold text-text-primary">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-text-primary break-words leading-snug">
                     {report.overallScore >= 90
                       ? 'Optimal Security Posture'
                       : report.overallScore >= 75
@@ -278,7 +278,7 @@ export function SecurityCenterScreen() {
                           ? 'Action Required — Vulnerabilities Found'
                           : 'Critical Security Vulnerabilities'}
                   </h2>
-                  <Badge variant={scoreBadgeVariant(report.overallScore)}>
+                  <Badge variant={scoreBadgeVariant(report.overallScore)} className="shrink-0">
                     {report.securityRating.toUpperCase().replace('_', ' ')}
                   </Badge>
                 </div>
@@ -393,7 +393,7 @@ export function SecurityCenterScreen() {
 
         <div className="flex flex-col gap-3 border-b border-border pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
+            <h3 className="text-base font-bold text-text-primary flex flex-wrap items-center gap-2">
               <span>Actionable Account Health Findings</span>
               <Badge variant={filteredAccounts.length === 0 ? 'success' : 'default'} className="font-mono">
                 {filteredAccounts.length} {filteredAccounts.length === 1 ? 'account' : 'accounts'} ({totalFindingsInView} {totalFindingsInView === 1 ? 'warning' : 'warnings'})

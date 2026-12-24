@@ -309,7 +309,7 @@ export function PasswordDetailSheet({
       >
         <div className="space-y-6 pt-4">
           {/* Header Action Bar */}
-          <div className="flex items-center justify-between pb-2 border-b border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border">
             <div className="flex items-center gap-1.5 flex-wrap">
               <Badge variant="default">Login</Badge>
               {item.favorite && (

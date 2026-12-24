@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { acquireScrollLock } from '@/lib/ui/scrollLock';
@@ -46,8 +47,9 @@ export function Sheet({
   }, [open, onOpenChange]);
 
   if (!open) return null;
+  if (typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 animate-fade-in">
       {/* Backdrop */}
       <div
@@ -65,8 +67,8 @@ export function Sheet({
         aria-describedby={description ? 'sheet-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'vault-panel fixed z-50 flex flex-col bg-surface px-4 sm:px-6 shadow-modal transition-all border-border text-ink focus:outline-none',
-          position === 'right' && 'inset-y-0 right-0 h-full w-full max-w-md border-l animate-fade-in',
+          'vault-panel fixed z-50 flex flex-col overflow-hidden bg-surface px-4 sm:px-6 shadow-modal transition-all border-border text-ink focus:outline-none',
+          position === 'right' && 'inset-y-0 right-0 h-[100dvh] max-h-[100dvh] w-full max-w-md border-l animate-fade-in',
           position === 'bottom' && 'inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl border-t animate-slide-up',
           className
         )}
@@ -75,7 +77,7 @@ export function Sheet({
           paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))',
         }}
       >
-        <div className="flex items-start justify-between gap-4 mb-4 pb-3.5 border-b border-border">
+        <div className="flex items-start justify-between gap-3 sm:gap-4 mb-3 pb-3.5 border-b border-border shrink-0">
           <div className="min-w-0">
             {title && (
               <h2 id="sheet-title" className="text-lg font-display font-bold leading-tight text-ink">
@@ -99,7 +101,8 @@ export function Sheet({
         </div>
 
         <div
-          className="overflow-y-auto overscroll-contain min-h-0 flex-1 custom-scrollbar pr-1"
+          className="overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y min-h-0 flex-1 custom-scrollbar pr-1 pb-6"
+          style={{ WebkitOverflowScrolling: 'touch' }}
           onFocus={(e) => {
             const target = e.target as HTMLElement | null;
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
@@ -110,6 +113,7 @@ export function Sheet({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
