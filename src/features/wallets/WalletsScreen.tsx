@@ -213,7 +213,7 @@ export function WalletsScreen() {
       {/* Master-Detail Split View matching PasswordsScreen */}
       <div className="flex flex-1 min-h-0 gap-6 overflow-hidden">
         {/* LEFT PANE */}
-        <div className="vault-panel w-full lg:w-[400px] xl:w-[440px] lg:shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
+        <div className="vault-panel w-full lg:w-[400px] xl:w-[440px] lg:shrink-0 flex flex-col rounded-2xl overflow-hidden lg:h-full">
           <div className="shrink-0 p-4 border-b border-border space-y-3 bg-surface-elevated/35">
             <div className="flex flex-wrap items-center gap-1.5">
               {[

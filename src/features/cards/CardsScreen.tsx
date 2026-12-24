@@ -128,7 +128,7 @@ export function CardsScreen() {
       {/* Master-Detail Split View */}
       <div className="flex-1 min-h-0 flex gap-4">
         {/* LEFT PANE: Cards List */}
-        <div className="vault-panel w-full lg:w-[390px] xl:w-[420px] shrink-0 flex flex-col rounded-2xl overflow-hidden h-full">
+        <div className="vault-panel w-full lg:w-[390px] xl:w-[420px] shrink-0 flex flex-col rounded-2xl overflow-hidden lg:h-full">
           <div className="p-3.5 border-b border-border space-y-2.5 shrink-0">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none" />
