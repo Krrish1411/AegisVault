@@ -1,4 +1,14 @@
 import type { ExtensionLoginSummary } from './background';
+import { isSearchField } from '../lib/fieldMatch';
+
+function looksLikeSearch(el: HTMLInputElement): boolean {
+  return isSearchField({
+    type: (el.type || '').toLowerCase(),
+    role: el.getAttribute('role'),
+    autocomplete: el.autocomplete || '',
+    texts: [el.name || '', el.id || '', el.placeholder || '', el.getAttribute('aria-label') || ''],
+  });
+}
 
 function setNativeInputValue(input: HTMLInputElement, value: string): void {
   const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -17,6 +27,7 @@ function isLoginUsernameInput(el: HTMLInputElement): boolean {
   if (type === 'search' || type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'password') {
     return false;
   }
+  if (looksLikeSearch(el)) return false;
   if (type === 'email') return true;
   const ac = (el.autocomplete || '').toLowerCase();
   if (ac.includes('username') || ac.includes('email')) return true;
@@ -29,7 +40,6 @@ function isLoginUsernameInput(el: HTMLInputElement): boolean {
     ]
       .join(' ')
       .toLowerCase();
-    if (/\bsearch\b|query|\bq\b/.test(meta)) return false;
     return /email|user|login|signin|account|identifier|phone|mobile/.test(meta);
   }
   return false;
@@ -52,13 +62,12 @@ function findUsernameInput(passwordInput: HTMLInputElement): HTMLInputElement | 
     )
   ).filter((el) => {
     if (el === passwordInput || el.offsetParent === null || el.disabled || el.readOnly) return false;
-    if (el.type === 'search' || el.getAttribute('role') === 'searchbox') return false;
-    const meta = `${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
-    if (/\bsearch\b|query|\bq\b/.test(meta)) return false;
-    return true;
+    return !looksLikeSearch(el);
   });
 
   if (candidates.length === 0) return null;
+  const marked = candidates.find((el) => (el.autocomplete || '').toLowerCase().includes('username'));
+  if (marked) return marked;
   let best: HTMLInputElement | null = null;
   for (const el of candidates) {
     if (el.compareDocumentPosition(passwordInput) & Node.DOCUMENT_POSITION_FOLLOWING) {
