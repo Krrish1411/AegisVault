@@ -8,7 +8,16 @@ interface NativeAegisClipboardPlugin {
   clear(): Promise<void>;
 }
 
+export type LateClearResult = 'cleared_late' | 'not_cleared';
+
 export class WebClipboardPort implements ClipboardPort {
+  private onLateClear: ((result: LateClearResult) => void) | null = null;
+
+  /** The browser refuses to clear while its window is in the background. This tells the person how it ended. */
+  setLateClearHandler(handler: ((result: LateClearResult) => void) | null): void {
+    this.onLateClear = handler;
+  }
+
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenHash: string | null = null;
 
@@ -93,7 +102,12 @@ export class WebClipboardPort implements ClipboardPort {
         this.focusRetryCleanup();
         this.focusRetryCleanup = null;
       }
-      void this.clear().catch(() => {});
+      void this.tryClear()
+        .then((result) => {
+          if (result === 'cleared') this.onLateClear?.('cleared_late');
+          if (result === 'refused') this.onLateClear?.('not_cleared');
+        })
+        .catch(() => this.onLateClear?.('not_cleared'));
     };
     document.addEventListener('visibilitychange', retry);
     window.addEventListener('focus', retry);
@@ -104,13 +118,17 @@ export class WebClipboardPort implements ClipboardPort {
   }
 
   async clear(): Promise<void> {
+    await this.tryClear();
+  }
+
+  private async tryClear(): Promise<'cleared' | 'nothing_to_clear' | 'refused'> {
     if (this.clearTimer) {
       clearTimeout(this.clearTimer);
       this.clearTimer = null;
     }
 
     if (this.lastWrittenHash === null && !this.pendingClearOnFocus) {
-      return;
+      return 'nothing_to_clear';
     }
 
     const expectedHash = this.lastWrittenHash;
@@ -122,7 +140,7 @@ export class WebClipboardPort implements ClipboardPort {
         const currentHash = await this.hashText(current);
         if (currentHash !== expectedHash) {
           this.pendingClearOnFocus = false;
-          return;
+          return 'nothing_to_clear';
         }
       } catch {
         // readText permission may not be granted; proceed with clearing best-effort
@@ -133,18 +151,21 @@ export class WebClipboardPort implements ClipboardPort {
     if (nativePlugin && typeof nativePlugin.clear === 'function') {
       await nativePlugin.clear();
       this.pendingClearOnFocus = false;
-      return;
+      return 'cleared';
     }
 
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText('');
         this.pendingClearOnFocus = false;
+        return 'cleared';
       } catch {
         if (expectedHash) this.lastWrittenHash = expectedHash;
         this.scheduleRetryOnFocus();
+        return 'refused';
       }
     }
+    return 'refused';
   }
 
   hasActiveClearTimer(): boolean {

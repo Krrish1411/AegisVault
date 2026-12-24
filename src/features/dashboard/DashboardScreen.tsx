@@ -138,8 +138,8 @@ export function DashboardScreen() {
   const totpItems = React.useMemo(
     () =>
       loginItems.filter((i) => {
-        const p = i.payload as Partial<LoginPayload> | undefined;
-        return Boolean(p?.totpSecret);
+        const p = i.payload as Partial<LoginPayload> & { totp?: string } | undefined;
+        return Boolean(p?.totpSecret || p?.totp);
       }),
     [loginItems]
   );
@@ -162,6 +162,8 @@ export function DashboardScreen() {
     }
   };
 
+  const clipboardClearMs = useSessionStore((s) => s.clipboardClearSeconds) * 1000;
+
   const quickCopyLogins = React.useMemo(() => {
     const pinned = loginItems.filter((i) => i.favorite);
     const others = loginItems
@@ -173,28 +175,26 @@ export function DashboardScreen() {
   const handleCopyUser = async (item: VaultItemEnvelope) => {
     const username = ((item.payload as Partial<LoginPayload> | undefined)?.username ?? '').trim();
     if (!username) return;
-    await webClipboard.writeText(username, { autoClearMs: 20000 });
+    await webClipboard.writeText(username, { autoClearMs: clipboardClearMs });
     setCopiedId(`${item.id}-user`);
     setTimeout(() => setCopiedId(null), 1500);
     addToast({
       title: 'Username copied',
       variant: 'success',
-      clipboardCountdownMs: 20000,
-      durationMs: 20000,
+      ...(clipboardClearMs > 0 ? { clipboardCountdownMs: clipboardClearMs, durationMs: clipboardClearMs } : {}),
     });
   };
 
   const handleCopyPassword = async (item: VaultItemEnvelope) => {
     const password = (item.payload as Partial<LoginPayload> | undefined)?.password ?? '';
     if (!password) return;
-    await webClipboard.writeText(password, { autoClearMs: 20000 });
+    await webClipboard.writeText(password, { autoClearMs: clipboardClearMs });
     setCopiedId(`${item.id}-pass`);
     setTimeout(() => setCopiedId(null), 1500);
     addToast({
       title: 'Password copied',
       variant: 'success',
-      clipboardCountdownMs: 20000,
-      durationMs: 20000,
+      ...(clipboardClearMs > 0 ? { clipboardCountdownMs: clipboardClearMs, durationMs: clipboardClearMs } : {}),
     });
   };
 
@@ -425,6 +425,7 @@ export function DashboardScreen() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {quickCopyLogins.map((item) => {
               const payload = (item.payload ?? {}) as Partial<LoginPayload>;
+              const totpSecret = payload.totpSecret || (payload as { totp?: string }).totp || '';
               const initials = (item.title || 'AE').slice(0, 2).toUpperCase();
 
               return (
@@ -455,16 +456,19 @@ export function DashboardScreen() {
                     </div>
                   </button>
 
-                  {payload.totpSecret && (
+                  {totpSecret && (
                     <div className="flex items-center justify-between rounded-xl border border-line bg-moss/60 px-3 py-1.5">
                       <span className="text-[11px] font-mono uppercase tracking-wider text-text-secondary">2FA Code</span>
                       <LiveTotpBadge
-                        secret={payload.totpSecret}
+                        secret={totpSecret}
                         onCopy={(code) => {
-                          void webClipboard.writeText(code, { autoClearMs: 20000 });
+                          void webClipboard.writeText(code, { autoClearMs: clipboardClearMs });
                           addToast({
                             title: '2FA code copied',
-                            description: 'Clipboard auto-clears in 20s.',
+                            description:
+                              clipboardClearMs > 0
+                                ? `Clears from the clipboard in ${clipboardClearMs / 1000}s.`
+                                : 'Clearing the clipboard is off in Settings.',
                             variant: 'default',
                           });
                         }}

@@ -30,6 +30,7 @@ import { useMediaQuery } from '@/lib/ui/useMediaQuery';
 import { KeyboardShortcutsModal } from '@/features/shortcuts/KeyboardShortcutsModal';
 import { CapturedCredentialsBanner } from '@/features/autofill/CapturedCredentialsBanner';
 import { getShortcuts, matchesShortcut } from '@/domain/shortcuts/shortcutEngine';
+import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import { CURRENT_APP_VERSION } from '@/lib/updates/githubNoticeService';
 import { useSessionStore } from '@/state/sessionStore';
@@ -189,6 +190,27 @@ export function AppShell({ children }: AppShellProps) {
       void preloadVaultScreens();
     }
   }, [status]);
+
+  React.useEffect(() => {
+    webClipboard.setLateClearHandler((result) => {
+      addToast(
+        result === 'cleared_late'
+          ? {
+              title: 'Clipboard cleared just now',
+              description: 'Your browser only allows this while AegisVault is in front, so the copy stayed until you came back.',
+              variant: 'default',
+              durationMs: 8000,
+            }
+          : {
+              title: 'Your copied password may still be on the clipboard',
+              description: 'Your browser blocked clearing it. Copy any other text to replace it.',
+              variant: 'warning',
+              durationMs: 12000,
+            }
+      );
+    });
+    return () => webClipboard.setLateClearHandler(null);
+  }, [addToast]);
 
   const handleLock = React.useCallback(async () => {
     await appVaultService.lockVault();
