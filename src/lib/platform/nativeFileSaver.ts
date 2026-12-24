@@ -3,7 +3,9 @@ import { createTrackedBlobUrl, revokeTrackedBlobUrl } from '@/lib/security/blobU
 import { beginSystemDialog, endSystemDialog } from '@/lib/platform/systemDialogGuard';
 
 interface AegisFileShareNative {
+  shareTextFile(opts: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean }>;
   shareBackupFile(opts: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean }>;
+  saveToDownloads(opts: { filename: string; content: string; mimeType?: string }): Promise<{ success: boolean; folderPath: string; filePath: string }>;
   saveRollingBackup(opts: { filename: string; content: string; maxKeep: number }): Promise<{ folderPath: string; filePath: string }>;
 }
 
@@ -47,6 +49,39 @@ export async function saveVaultFile(
   document.body.removeChild(a);
   setTimeout(() => revokeTrackedBlobUrl(url), 1000);
   return { mode: 'web' };
+}
+
+export async function saveFileToDownloads(
+  filename: string,
+  content: string,
+  mimeType = 'text/plain;charset=utf-8'
+): Promise<SavedFileResult> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const savedPath = await invoke<string>('save_vault_file', { subdir: 'recovery', filename, content });
+    return { mode: 'tauri', path: savedPath };
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    const res = await AegisFileShare.saveToDownloads({
+      filename,
+      content,
+      mimeType: mimeType.split(';')[0] || 'text/plain',
+    });
+    return { mode: 'android', path: res.filePath };
+  }
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = createTrackedBlobUrl(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  beginSystemDialog(15_000);
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => revokeTrackedBlobUrl(url), 1000);
+  return { mode: 'web', path: filename };
 }
 
 export async function saveRollingBackup(

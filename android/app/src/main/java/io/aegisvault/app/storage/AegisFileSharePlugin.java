@@ -85,6 +85,103 @@ public class AegisFileSharePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareBackupFile(PluginCall call) {
+        shareTextFile(call);
+    }
+
+    @PluginMethod
+    public void saveToDownloads(PluginCall call) {
+        String filename = call.getString("filename");
+        String content = call.getString("content");
+        String mimeType = call.getString("mimeType", "text/plain");
+
+        if (filename == null || filename.isEmpty() || content == null) {
+            call.reject("filename and content are required");
+            return;
+        }
+
+        try {
+            String safeName = new File(filename).getName();
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentResolver resolver = getContext().getContentResolver();
+                android.net.Uri collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                String relPath = android.os.Environment.DIRECTORY_DOWNLOADS + "/AegisVault/";
+
+                android.net.Uri targetUri = null;
+                String[] projection = new String[] {
+                    android.provider.MediaStore.Downloads._ID,
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME
+                };
+                String selection = android.provider.MediaStore.Downloads.RELATIVE_PATH + " LIKE ? AND "
+                    + android.provider.MediaStore.Downloads.DISPLAY_NAME + " = ?";
+                try (android.database.Cursor cursor = resolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    new String[] { "%Download/AegisVault%", safeName },
+                    null
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        long id = cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Downloads._ID));
+                        targetUri = android.content.ContentUris.withAppendedId(collection, id);
+                    }
+                }
+
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType != null && !mimeType.isEmpty() ? mimeType : "text/plain");
+                values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, relPath);
+                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+
+                if (targetUri == null) {
+                    targetUri = resolver.insert(collection, values);
+                } else {
+                    resolver.update(targetUri, values, null, null);
+                }
+
+                if (targetUri == null) {
+                    call.reject("Failed to create file in Downloads/AegisVault/");
+                    return;
+                }
+
+                try (java.io.OutputStream os = resolver.openOutputStream(targetUri, "wt")) {
+                    if (os == null) {
+                        call.reject("Failed to open output stream for Downloads/AegisVault/" + safeName);
+                        return;
+                    }
+                    os.write(bytes);
+                    os.flush();
+                }
+
+                android.content.ContentValues doneValues = new android.content.ContentValues();
+                doneValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(targetUri, doneValues, null, null);
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "AegisVault");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    dir = new File(getContext().getExternalFilesDir(null), "AegisVault");
+                    dir.mkdirs();
+                }
+                File outFile = new File(dir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+            }
+
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("folderPath", "Downloads/AegisVault/");
+            ret.put("filePath", "Downloads/AegisVault/" + safeName);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to save file to Downloads: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void saveRollingBackup(PluginCall call) {
         String filename = call.getString("filename");
         String content = call.getString("content");

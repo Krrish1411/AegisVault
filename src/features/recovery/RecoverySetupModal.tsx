@@ -15,6 +15,7 @@ import { Input } from '@/ui/primitives/Input';
 import { splitRecoveryPhrase } from '@/security/crypto/bip39';
 import { pickRandomRecoveryIndices } from './recoveryChallenge';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
+import { saveFileToDownloads } from '@/lib/platform/nativeFileSaver';
 import { useUiStore } from '@/state/uiStore';
 
 export interface RecoverySetupModalProps {
@@ -75,30 +76,35 @@ export function RecoverySetupModal({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDownload = () => {
-    const text = `AEGISVAULT EMERGENCY RECOVERY SHEET\n` +
+  const handleDownload = async () => {
+    const text =
+      `AEGISVAULT EMERGENCY RECOVERY SHEET\n` +
       `Generated: ${new Date().toISOString()}\n` +
       `=================================================================\n` +
       `IMPORTANT: Keep this phrase in a secure physical location.\n` +
-      `Do NOT store it unencrypted on cloud drives or email.\n` +
-      `\n` +
+      `Do NOT store it unencrypted on cloud drives or email.\n\n` +
       `24-WORD RECOVERY PHRASE:\n` +
       words.map((w, i) => `${String(i + 1).padStart(2, ' ')}. ${w}`).join('\n') +
       `\n\n=================================================================\n`;
 
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `aegisvault-emergency-recovery-${new Date().toISOString().slice(0, 10)}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-
-    addToast({
-      title: 'Emergency Sheet Downloaded',
-      description: 'Store this file offline in a safe physical vault.',
-      variant: 'success',
-    });
+    const filename = `aegisvault-emergency-recovery-${new Date().toISOString().slice(0, 10)}.txt`;
+    try {
+      const saved = await saveFileToDownloads(filename, text, 'text/plain;charset=utf-8');
+      addToast({
+        title: 'Emergency Sheet Saved',
+        description:
+          saved.mode === 'android'
+            ? `Saved to ${saved.path ?? `Downloads/AegisVault/${filename}`}. Store it safely offline.`
+            : 'Downloaded recovery kit. Store this file offline in a safe physical vault.',
+        variant: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Download Failed',
+        description: err instanceof Error ? err.message : 'Could not save recovery sheet to Downloads.',
+        variant: 'danger',
+      });
+    }
   };
 
   const handleVerify = (e: React.FormEvent) => {
