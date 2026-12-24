@@ -21,6 +21,7 @@ import { Input } from '@/ui/primitives/Input';
 import { EmptyState } from '@/ui/primitives/EmptyState';
 import { analyzeVaultHealth, type VaultSecurityReport, type SecurityFinding } from '@/domain/security-center/securityAnalyzer';
 import { analyzeVaultHealthInWorker } from '@/domain/security-center/workerScanClient';
+import { isRecoveryCheckPending } from '@/lib/platform/recoveryReminder';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { AddEditPasswordModal } from '@/features/passwords/AddEditPasswordModal';
 import { ExportBackupModal } from '@/features/backup/ExportBackupModal';
@@ -220,7 +221,7 @@ export function SecurityCenterScreen() {
             <span>Security Center</span>
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Deterministic offline credential health audit. Zero external telemetry.
+            Checks your saved passwords on this device. Nothing is sent anywhere.
           </p>
         </div>
 
@@ -271,19 +272,19 @@ export function SecurityCenterScreen() {
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base sm:text-lg font-bold text-text-primary break-words leading-snug">
                     {report.overallScore >= 90
-                      ? 'Optimal Security Posture'
+                      ? 'Your passwords are in good shape'
                       : report.overallScore >= 75
-                        ? 'Good Health — Minor Improvements'
+                        ? 'Good, with a few things to fix'
                         : report.overallScore >= 50
-                          ? 'Action Required — Vulnerabilities Found'
-                          : 'Critical Security Vulnerabilities'}
+                          ? 'Some passwords need changing'
+                          : 'Many passwords need changing'}
                   </h2>
                   <Badge variant={scoreBadgeVariant(report.overallScore)} className="shrink-0">
                     {report.securityRating.toUpperCase().replace('_', ' ')}
                   </Badge>
                 </div>
                 <p className="text-xs text-text-secondary">
-                  Audited {report.totalLogins} credentials against weak entropy, password reuse, and offline security rules.
+                  Checked {report.totalLogins} items for weak, common, reused and expired passwords.
                 </p>
               </div>
             </div>
@@ -302,7 +303,7 @@ export function SecurityCenterScreen() {
 
               <div className="rounded-lg bg-surface-subtle p-2.5">
                 <div className="text-base font-bold text-danger font-mono">
-                  {report.commonCount + report.weakCount + report.reusedCount + report.expiredCount}
+                  {report.atRiskLogins}
                 </div>
                 <div className="text-[10px] text-text-muted">At Risk</div>
               </div>
@@ -316,7 +317,7 @@ export function SecurityCenterScreen() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-accent" />
-            <span>Cryptographic & System Security Invariants</span>
+            <span>How this vault is protected</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -325,7 +326,7 @@ export function SecurityCenterScreen() {
             <div className="p-3 rounded-lg border border-border bg-surface-subtle space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-text-primary">
                 <Cpu className="h-3.5 w-3.5 text-accent" />
-                <span>Cipher Profile</span>
+                <span>Encryption</span>
               </div>
               <p className="text-[11px] text-text-secondary">{report.systemStatus.vaultCryptoProfile}</p>
             </div>
@@ -347,9 +348,11 @@ export function SecurityCenterScreen() {
             <div className="p-3 rounded-lg border border-border bg-surface-subtle space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-text-primary">
                 <Key className="h-3.5 w-3.5 text-accent" />
-                <span>BIP39 Recovery</span>
+                <span>Recovery words</span>
               </div>
-              <p className="text-[11px] text-text-secondary">24-Word Recovery Key</p>
+              <p className="text-[11px] text-text-secondary">
+                {isRecoveryCheckPending() ? 'Not checked yet. Open Settings to check them.' : '24 words, set up'}
+              </p>
             </div>
 
             {/* Network Offline */}
@@ -375,7 +378,7 @@ export function SecurityCenterScreen() {
               </div>
               <div>
                 <span className="font-semibold text-text-primary">Priority Focus Mode Active: </span>
-                Showing <strong className="text-accent">{priorityAccounts.length}</strong> accounts with high-risk vulnerabilities. <span className="text-text-muted">({informationalAccountCount} accounts with only informational suggestions like missing 2FA are hidden)</span>
+                Showing <strong className="text-accent">{priorityAccounts.length}</strong> accounts that need a change. <span className="text-text-muted">({informationalAccountCount} accounts with only informational suggestions like missing 2FA are hidden)</span>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">

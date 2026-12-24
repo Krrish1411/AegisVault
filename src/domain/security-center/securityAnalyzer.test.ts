@@ -290,5 +290,38 @@ describe('securityAnalyzer Local Password Health Engine', () => {
     expect(mpinFinding).toBeDefined();
     expect(mpinFinding?.title).toContain('MPIN');
   });
-});
 
+  describe('score', () => {
+    const login = (id: string, password: string, updatedAt = new Date().toISOString()): VaultItemEnvelope => ({
+      id,
+      type: 'login',
+      title: id,
+      favorite: false,
+      archived: false,
+      tags: [],
+      createdAt: updatedAt,
+      updatedAt,
+      payload: { username: id, password, totpSecret: 'JBSWY3DPEHPK3PXP' },
+    });
+    const strong = (n: number) => login(`ok-${n}`, `K#9mX2$vL8!pQ4@z${n}N5*wR7&y`);
+
+    it('follows the share of items at risk, not the raw count', () => {
+      const few = analyzeVaultHealth(
+        createMockDomain([...Array.from({ length: 95 }, (_, n) => strong(n)), ...['a', 'b', 'c', 'd', 'e'].map((x) => login(x, x))])
+      );
+      const many = analyzeVaultHealth(
+        createMockDomain([...Array.from({ length: 5 }, (_, n) => strong(n)), ...['a', 'b', 'c', 'd', 'e'].map((x) => login(x, x))])
+      );
+      expect(few.overallScore).toBe(89);
+      expect(many.overallScore).toBe(50);
+      expect(few.atRiskLogins).toBe(5);
+      expect(few.healthyLogins + few.atRiskLogins).toBe(few.totalLogins);
+    });
+
+    it('does not call an old PIN stale', () => {
+      const old = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString();
+      const pin = { ...login('atm', 'x', old), type: 'atm_pin', payload: { pin: '4826' } } as VaultItemEnvelope;
+      expect(analyzeVaultHealth(createMockDomain([pin])).oldCount).toBe(0);
+    });
+  });
+});

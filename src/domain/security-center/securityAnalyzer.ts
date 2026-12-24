@@ -32,7 +32,6 @@ export interface SystemSecurityPosture {
   readonly autoLockActive: boolean;
   readonly autoLockMinutes: number;
   readonly lockOnVisibilityHidden: boolean;
-  readonly recoveryWrapActive: boolean;
   readonly lastBackupDate?: string;
   readonly vaultCryptoProfile: string;
   readonly formatVersion: number;
@@ -44,6 +43,7 @@ export interface VaultSecurityReport {
   readonly scannedAt: string;
   readonly totalLogins: number;
   readonly healthyLogins: number;
+  readonly atRiskLogins: number;
   readonly weakCount: number;
   readonly reusedCount: number;
   readonly oldCount: number;
@@ -54,6 +54,17 @@ export interface VaultSecurityReport {
   readonly findings: readonly SecurityFinding[];
   readonly systemStatus: SystemSecurityPosture;
 }
+
+const RISK_WEIGHT: Record<VulnerabilityType, number> = {
+  common: 1,
+  weak: 1,
+  expired: 1,
+  reused: 0.8,
+  predictable: 0.4,
+  expiring_soon: 0.2,
+  old: 0.1,
+  missing_2fa: 0,
+};
 
 const PREDICTABLE_PATTERNS = [
   /^(.)\1+$/, // repeating single char e.g. "aaaa"
@@ -237,7 +248,7 @@ export function analyzeVaultHealth(
         vulnerability: 'common',
         severity: 'critical',
         title: `Common / Compromised ${label}`,
-        description: `The ${label.toLowerCase()} for "${itemTitle}" appears in known breach lists and is easily guessable.`,
+        description: `The ${label.toLowerCase()} for "${itemTitle}" is one of the most common passwords, so it is among the first ones tried.`,
         remediationAction: 'Generate a unique, high-entropy secret immediately.',
       });
     }
@@ -305,7 +316,8 @@ export function analyzeVaultHealth(
     // Check Age (>180 days)
     const updatedTime = new Date(entry.updatedAt).getTime();
     const ageDays = Math.floor((now - updatedTime) / oneDayMs);
-    if (ageDays > maxAgeDays) {
+    // PINs and MPINs aren't changed on a schedule, so their age says nothing
+    if (ageDays > maxAgeDays && !/PIN$/i.test(label)) {
       oldCount++;
       findings.push({
         id: `finding-old-${itemId}-${label.toLowerCase().replace(/\s+/g, '-')}`,
@@ -343,6 +355,7 @@ export function analyzeVaultHealth(
           });
         } else if (expiryTime <= now + 14 * oneDayMs) {
           expiringSoonCount++;
+          vulnerableItemIds.add(itemId);
           const daysLeft = Math.max(1, Math.ceil((expiryTime - now) / oneDayMs));
           findings.push({
             id: `finding-expiring-${itemId}-${label.toLowerCase().replace(/\s+/g, '-')}`,
@@ -384,7 +397,6 @@ export function analyzeVaultHealth(
     autoLockActive,
     autoLockMinutes: domain.settings.autoLockMinutes,
     lockOnVisibilityHidden: domain.settings.lockOnVisibilityHidden,
-    recoveryWrapActive: true,
     ...(lastBackupDate ? { lastBackupDate } : {}),
     vaultCryptoProfile: domain.metadata.cryptoProfile,
     formatVersion: domain.metadata.formatVersion,
@@ -394,14 +406,20 @@ export function analyzeVaultHealth(
   let score = 100;
   const totalScanned = scannedItemIds.size;
 
+  // Each item counts once, by its worst finding, so the score is the share that is in good shape
   if (totalScanned > 0) {
-    const commonDeduction = Math.min(30, commonCount * 15);
-    const weakDeduction = Math.min(25, weakCount * 10);
-    const reusedDeduction = Math.min(30, reusedCount * 10);
-    const oldDeduction = Math.min(10, oldCount * 2);
-    const expiredDeduction = Math.min(25, expiredCount * 10);
+    const worst = new Map<string, number>();
+    for (const finding of findings) {
+      const weight = RISK_WEIGHT[finding.vulnerability];
+      worst.set(finding.itemId, Math.max(worst.get(finding.itemId) ?? 0, weight));
+    }
+    const totalRisk = [...worst.values()].reduce((sum, weight) => sum + weight, 0);
+    score = Math.round(100 * (1 - totalRisk / totalScanned));
 
-    score -= (commonDeduction + weakDeduction + reusedDeduction + oldDeduction + expiredDeduction);
+    // One guessable or reused password is enough to keep a vault out of "excellent"
+    if ([...worst.values()].some((weight) => weight >= RISK_WEIGHT.reused)) {
+      score = Math.min(score, 89);
+    }
   }
 
   if (!autoLockActive) {
@@ -424,6 +442,7 @@ export function analyzeVaultHealth(
     scannedAt,
     totalLogins: totalScanned,
     healthyLogins,
+    atRiskLogins: vulnerableItemIds.size,
     weakCount,
     reusedCount,
     oldCount,
