@@ -63,15 +63,21 @@ describe('githubNoticeService', () => {
   });
 
   it('builds 1-line direct Linux update commands for Arch, Debian, and Fedora', () => {
-    expect(buildLinuxUpdateCommand('1.0.10', 'arch')).toBe(
-      'curl -fLo /tmp/aegisvault.pkg.tar.zst https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Arch_Linux_x86_64.pkg.tar.zst && sudo pacman -U /tmp/aegisvault.pkg.tar.zst; rm -f /tmp/aegisvault.pkg.tar.zst'
-    );
-    expect(buildLinuxUpdateCommand('1.0.10', 'fedora')).toBe(
-      'curl -fLo /tmp/aegisvault.rpm https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_x86_64.rpm && sudo dnf install -y /tmp/aegisvault.rpm; rm -f /tmp/aegisvault.rpm'
-    );
-    expect(buildLinuxUpdateCommand('1.0.10', 'debian')).toBe(
-      'curl -fLo /tmp/aegisvault.deb https://github.com/krrish1411/AegisVault/releases/download/v1.0.10/AegisVault_1.0.10_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb; rm -f /tmp/aegisvault.deb'
-    );
+    const cases = [
+      ['arch', 'AegisVault_1.0.10_Arch_Linux_x86_64.pkg.tar.zst', 'sudo pacman -U'],
+      ['fedora', 'AegisVault_1.0.10_Linux_x86_64.rpm', 'sudo dnf install -y'],
+      ['debian', 'AegisVault_1.0.10_Linux_amd64.deb', 'sudo apt install -y'],
+    ] as const;
+    for (const [distro, file, install] of cases) {
+      const command = buildLinuxUpdateCommand('v1.0.10', distro);
+      expect(command).toContain(`/releases/download/v1.0.10/${file}`);
+      expect(command).toContain('SHA256SUMS.txt | sha256sum -c -');
+      expect(command.indexOf('sha256sum -c')).toBeLessThan(command.indexOf(install));
+    }
+  });
+
+  it('refuses a version that is not a plain version number', () => {
+    expect(() => buildLinuxUpdateCommand('1.0.10; echo hi', 'debian')).toThrow();
   });
 
   it('defaults background GitHub sync to on (true) and allows opting out', () => {

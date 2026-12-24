@@ -1,5 +1,6 @@
 import pkg from '../../../package.json';
 export const CURRENT_APP_VERSION: string = pkg.version;
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
 export const NOTICE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -190,7 +191,7 @@ export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUp
       html_url?: string;
     };
     const tag = data.tag_name ?? '';
-    if (!tag || !isNewerVersion(tag, CURRENT_APP_VERSION)) {
+    if (!VERSION_PATTERN.test(tag.replace(/^v/i, '')) || !isNewerVersion(tag, CURRENT_APP_VERSION)) {
       return null;
     }
 
@@ -286,17 +287,30 @@ export async function detectHostPlatform(): Promise<DetectedHostPlatform> {
   return 'web';
 }
 
+/** Downloads into a new private folder, checks the file against SHA256SUMS.txt, and only then installs. */
+function checkedInstall(base: string, file: string, install: string): string {
+  // bash -c, because fish (the default on CachyOS) can't run the group by itself
+  return (
+    `bash -c 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; chmod 755 "$d"; cd "$d"; ` +
+    `curl -fLO ${base}/${file}; curl -fLO ${base}/SHA256SUMS.txt; ` +
+    `grep -F "  ${file}" SHA256SUMS.txt | sha256sum -c -; ${install} "$d/${file}"'`
+  );
+}
+
 export function buildLinuxUpdateCommand(version: string, distro: LinuxDistroFamily): string {
   const ver = version.trim().replace(/^v/i, '');
-  const tag = `v${ver}`;
-  const base = `https://github.com/krrish1411/AegisVault/releases/download/${tag}`;
+  // The version comes from the network and ends up in a shell command
+  if (!VERSION_PATTERN.test(ver)) {
+    throw new Error('Unexpected version number');
+  }
+  const base = `https://github.com/krrish1411/AegisVault/releases/download/v${ver}`;
   switch (distro) {
     case 'arch':
-      return `curl -fLo /tmp/aegisvault.pkg.tar.zst ${base}/AegisVault_${ver}_Arch_Linux_x86_64.pkg.tar.zst && sudo pacman -U /tmp/aegisvault.pkg.tar.zst; rm -f /tmp/aegisvault.pkg.tar.zst`;
+      return checkedInstall(base, `AegisVault_${ver}_Arch_Linux_x86_64.pkg.tar.zst`, 'sudo pacman -U');
     case 'fedora':
-      return `curl -fLo /tmp/aegisvault.rpm ${base}/AegisVault_${ver}_Linux_x86_64.rpm && sudo dnf install -y /tmp/aegisvault.rpm; rm -f /tmp/aegisvault.rpm`;
+      return checkedInstall(base, `AegisVault_${ver}_Linux_x86_64.rpm`, 'sudo dnf install -y');
     case 'debian':
-      return `curl -fLo /tmp/aegisvault.deb ${base}/AegisVault_${ver}_Linux_amd64.deb && sudo apt install -y /tmp/aegisvault.deb; rm -f /tmp/aegisvault.deb`;
+      return checkedInstall(base, `AegisVault_${ver}_Linux_amd64.deb`, 'sudo apt install -y');
     case 'appimage':
       return `${base}/AegisVault_${ver}_Linux_amd64_FALLBACK_ONLY.AppImage`;
   }
