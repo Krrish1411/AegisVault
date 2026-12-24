@@ -319,11 +319,11 @@ export function PasswordsScreen() {
       : 1;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-10.5rem)] md:h-[calc(100vh-6.75rem)] w-full gap-4 overflow-hidden animate-fade-in">
+    <div className="flex flex-col lg:h-[calc(100dvh-6.75rem)] w-full gap-4 lg:overflow-hidden animate-fade-in">
       {/* Top Action & Breadcrumb Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-line pb-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-ink">Passwords & Logins</h1>
             <Badge variant="default" className="font-mono text-xs">
               {items.length} records

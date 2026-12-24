@@ -28,6 +28,7 @@ import { KeyboardShortcutsModal } from '@/features/shortcuts/KeyboardShortcutsMo
 import { CapturedCredentialsBanner } from '@/features/autofill/CapturedCredentialsBanner';
 import { getShortcuts, matchesShortcut } from '@/domain/shortcuts/shortcutEngine';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
+import { CURRENT_APP_VERSION } from '@/lib/updates/githubNoticeService';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -77,9 +78,12 @@ const AnimatedVaultContent = React.memo(function AnimatedVaultContent({
   }, [location.pathname]);
 
   return (
-    <main ref={mainScrollRef} className="flex-1 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
-      <div className="w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 h-full flex flex-col">
-        <div className="h-full">
+    <main ref={mainScrollRef} className="flex-1 min-h-0 overflow-y-auto page-bg focus:outline-none custom-scrollbar">
+      <div
+        className="w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 lg:pb-6 min-h-full flex flex-col"
+        style={{ paddingBottom: 'calc(5.25rem + var(--safe-bottom, 0px))' }}
+      >
+        <div className="flex-1 flex flex-col min-h-0">
           {children || <Outlet />}
         </div>
       </div>
@@ -148,7 +152,7 @@ const SidebarNav = React.memo(function SidebarNav({
               }}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
+                  'flex items-center gap-3 rounded-xl px-3 min-h-[42px] lg:min-h-[38px] py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
                   isActive
                     ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
                     : 'text-ink/75 hover:bg-moss hover:text-ink'
@@ -191,6 +195,20 @@ export function AppShell({ children }: AppShellProps) {
     });
     navigate('/unlock');
   }, [addToast, navigate]);
+
+  // Allow Android hardware Back button & Escape to close the mobile drawer
+  React.useEffect(() => {
+    const closeDrawer = () => setMobileMenuOpen(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('aegis-close-mobile-menu', closeDrawer);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('aegis-close-mobile-menu', closeDrawer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   // Global Dynamic Keyboard Shortcuts Engine (Desktop & Web only)
   React.useEffect(() => {
@@ -260,7 +278,7 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   return (
-    <div className="flex h-screen w-full flex-col page-bg text-ink overflow-hidden">
+    <div className="flex h-[100dvh] w-full flex-col page-bg text-ink overflow-hidden">
       {/* Executive Header */}
       <header className="flex min-h-14 safe-area-top shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 sm:px-6 z-20 backdrop-blur-md">
         <div className="flex items-center gap-3">
@@ -368,15 +386,40 @@ export function AppShell({ children }: AppShellProps) {
       )}
 
       {/* Main Body */}
-      <div className="flex flex-1 overflow-hidden relative pb-16 lg:pb-0">
-        {/* Desktop Sidebar Navigation */}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Desktop Sidebar Navigation / Full-Height Solid Mobile Drawer */}
         <aside
+          aria-label="Primary Navigation"
           className={cn(
-            'fixed lg:static inset-y-14 left-0 z-30 flex w-64 flex-col justify-between border-r border-line bg-card/85 p-3 transition-transform lg:translate-x-0 backdrop-blur-md',
+            'fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col justify-between border-r border-line bg-card p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-64 lg:translate-x-0 lg:bg-card/90',
             mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
           )}
+          style={{
+            paddingTop: 'max(0.75rem, var(--safe-top, 0px))',
+            paddingBottom: 'max(0.75rem, var(--safe-bottom, 0px))',
+          }}
         >
-          <div className="flex flex-col flex-1 overflow-hidden">
+          <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            {/* Mobile Drawer Header (hidden on desktop) */}
+            <div className="flex lg:hidden items-center justify-between gap-2 pb-3 mb-3 border-b border-line shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25">
+                  <Shield className="h-4 w-4" />
+                </div>
+                <span className="font-display text-base font-extrabold tracking-tight text-ink truncate">
+                  AegisVault
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close Navigation Menu"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-ink/65 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
             {/* Vault Switcher (1Password/Proton Pass style) */}
             <div className="mb-3 shrink-0">
               <VaultSwitcher />
@@ -395,7 +438,7 @@ export function AppShell({ children }: AppShellProps) {
 
           <div className="border-t border-line pt-3 px-2 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[11px] font-mono text-ink/50">
-              <span>AegisVault v1.0.6</span>
+              <span>AegisVault v{CURRENT_APP_VERSION}</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Offline Safe</span>
             </div>
             <div className="flex items-center justify-between gap-1 pt-1">
@@ -412,7 +455,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Mobile menu backdrop */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-20 bg-ink/30 backdrop-blur-xs lg:hidden"
+            className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}

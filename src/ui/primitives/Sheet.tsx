@@ -65,11 +65,15 @@ export function Sheet({
         aria-describedby={description ? 'sheet-description' : undefined}
         tabIndex={-1}
         className={cn(
-          'vault-panel fixed z-50 bg-surface p-5 sm:p-6 shadow-modal transition-all border-border text-ink focus:outline-none',
+          'vault-panel fixed z-50 flex flex-col bg-surface px-4 sm:px-6 shadow-modal transition-all border-border text-ink focus:outline-none',
           position === 'right' && 'inset-y-0 right-0 h-full w-full max-w-md border-l animate-fade-in',
-          position === 'bottom' && 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t animate-slide-up',
+          position === 'bottom' && 'inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl border-t animate-slide-up',
           className
         )}
+        style={{
+          paddingTop: position === 'right' ? 'max(1.25rem, var(--safe-top, 0px))' : '1.25rem',
+          paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))',
+        }}
       >
         <div className="flex items-start justify-between gap-4 mb-4 pb-3.5 border-b border-border">
           <div className="min-w-0">

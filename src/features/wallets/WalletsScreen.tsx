@@ -181,7 +181,7 @@ export function WalletsScreen() {
     '';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-10.5rem)] md:h-[calc(100vh-6.75rem)] w-full gap-4 overflow-hidden animate-fade-in">
+    <div className="flex flex-col lg:h-[calc(100dvh-6.75rem)] w-full gap-4 lg:overflow-hidden animate-fade-in">
       {/* Top Action Bar matching Passwords Screen */}
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-border pb-3">
         <div>

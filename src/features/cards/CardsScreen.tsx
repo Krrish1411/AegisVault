@@ -100,7 +100,7 @@ export function CardsScreen() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-7.5rem)] min-h-[540px] gap-4 animate-fade-in">
+    <div className="flex flex-col lg:h-[calc(100dvh-7.5rem)] lg:min-h-[540px] gap-4 animate-fade-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>

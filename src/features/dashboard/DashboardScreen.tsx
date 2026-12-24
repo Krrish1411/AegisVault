@@ -314,7 +314,7 @@ export function DashboardScreen() {
               }`}
             >
               {hasImported ? <Check className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5 text-accent" />}
-              <span>Import Chrome / Bitwarden</span>
+              <span>Import Chromium / Bitwarden</span>
             </button>
 
             <button
@@ -345,7 +345,7 @@ export function DashboardScreen() {
       {/* Open 4-Column Hairline Metric Strip */}
       <section
         aria-label="Vault overview metrics"
-        className="border-y border-line py-5 grid grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-line"
+        className="border-y border-line py-5 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 lg:divide-x divide-line"
       >
         <div className="space-y-1">
           <p className="text-[13px] text-text-secondary font-medium">Total Items</p>
@@ -410,7 +410,7 @@ export function DashboardScreen() {
           <EmptyState
             icon={<Key className="h-6 w-6" />}
             title="No Logins Saved Yet"
-            description="Add your first password or import from Chrome/Bitwarden to see quick-copy cards here."
+            description="Add your first password or import from Chromium/Bitwarden to see quick-copy cards here."
             primaryAction={
               <Button size="sm" onClick={() => setShowAddModal(true)} className="gap-1.5">
                 <Plus className="h-4 w-4" />
