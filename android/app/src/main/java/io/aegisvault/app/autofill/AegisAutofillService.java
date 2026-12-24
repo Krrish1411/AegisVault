@@ -3,6 +3,8 @@ package io.aegisvault.app.autofill;
 import android.app.PendingIntent;
 import android.app.assist.AssistStructure;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.drawable.Icon;
 import android.os.Build;
@@ -86,6 +88,38 @@ public class AegisAutofillService extends AutofillService {
             "com.heytap.browser",
             "com.android.browser"
     ));
+
+    private static final Set<String> TRUSTED_APP_STORES = new HashSet<>(Arrays.asList(
+            "com.android.vending",
+            "com.sec.android.app.samsungapps",
+            "com.amazon.venezia",
+            "app.grapheneos.apps",
+            "org.fdroid.fdroid",
+            "com.aurora.store",
+            "dev.imranr.obtainium"
+    ));
+
+    /**
+     * A web address is only believed when a real browser reports it. A fake app can use a browser's
+     * package name on a phone without that browser, so the name alone isn't enough: the browser must be
+     * part of the phone's system or come from an app store.
+     */
+    private boolean isTrustedBrowser(@Nullable String packageName) {
+        if (packageName == null || !TRUSTED_BROWSER_PACKAGES.contains(packageName)) return false;
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(packageName, 0);
+            if ((info.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
+                return true;
+            }
+            String installer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? pm.getInstallSourceInfo(packageName).getInstallingPackageName()
+                    : pm.getInstallerPackageName(packageName);
+            return installer != null && TRUSTED_APP_STORES.contains(installer);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     private int getAutofillAuthPendingIntentFlags() {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -204,54 +238,48 @@ public class AegisAutofillService extends AutofillService {
 
         FillResponse.Builder responseBuilder = new FillResponse.Builder();
 
-        // 1. Query matching entries BEFORE SaveInfo so we can suppress duplicate Save prompts
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
-        boolean isTrustedBrowser = parseResult.packageName != null
-                && TRUSTED_BROWSER_PACKAGES.contains(parseResult.packageName);
+        boolean isTrustedBrowser = isTrustedBrowser(parseResult.packageName);
         String searchDomain = (isTrustedBrowser && parseResult.webDomain != null)
                 ? parseResult.webDomain
                 : "";
         Cursor cursor = db.queryAutofillForPackageOrDomain(parseResult.packageName, searchDomain);
-        boolean hasExistingSiteMatch = (cursor != null && cursor.getCount() > 0);
-        int passwordFieldCount = 0;
-        for (FieldNode fn : parseResult.fields) {
-            if (fn.isPassword) passwordFieldCount++;
-        }
-        boolean isPasswordCreationOrChange = parseResult.isNewPasswordForm || passwordFieldCount >= 2;
 
-        // 2. Configure SaveInfo ONLY when site has no saved login OR it's a password-creation/change form
-        if (!hasExistingSiteMatch || isPasswordCreationOrChange) {
-            try {
-                if (passwordId != null) {
-                    List<AutofillId> requiredList = new ArrayList<>();
-                    List<AutofillId> optionalList = new ArrayList<>();
-                    requiredList.add(passwordId);
-                    int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
-                    if (usernameId != null) {
-                        optionalList.add(usernameId);
-                        saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
-                    }
-                    SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
-                            saveTypes,
-                            requiredList.toArray(new AutofillId[0])
-                    );
-                    if (!optionalList.isEmpty()) {
-                        saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
-                    }
-                    saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
-                    responseBuilder.setSaveInfo(saveInfoBuilder.build());
-                } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
-                    SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
-                            SaveInfo.SAVE_DATA_TYPE_USERNAME,
-                            new AutofillId[]{usernameId}
-                    );
-                    delayedBuilder.setFlags(SaveInfo.FLAG_DELAY_SAVE);
-                    responseBuilder.setSaveInfo(delayedBuilder.build());
+        // Always offer to save. onSaveRequest skips a login that is already saved with the same password,
+        // so a changed password or a second account is caught as well.
+        boolean hasSaveInfo = false;
+        try {
+            if (passwordId != null) {
+                List<AutofillId> requiredList = new ArrayList<>();
+                List<AutofillId> optionalList = new ArrayList<>();
+                requiredList.add(passwordId);
+                int saveTypes = SaveInfo.SAVE_DATA_TYPE_PASSWORD;
+                if (usernameId != null) {
+                    optionalList.add(usernameId);
+                    saveTypes |= SaveInfo.SAVE_DATA_TYPE_USERNAME;
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
+                SaveInfo.Builder saveInfoBuilder = new SaveInfo.Builder(
+                        saveTypes,
+                        requiredList.toArray(new AutofillId[0])
+                );
+                if (!optionalList.isEmpty()) {
+                    saveInfoBuilder.setOptionalIds(optionalList.toArray(new AutofillId[0]));
+                }
+                saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
+                responseBuilder.setSaveInfo(saveInfoBuilder.build());
+                hasSaveInfo = true;
+            } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
+                SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
+                        SaveInfo.SAVE_DATA_TYPE_USERNAME,
+                        new AutofillId[]{usernameId}
+                );
+                delayedBuilder.setFlags(SaveInfo.FLAG_DELAY_SAVE);
+                responseBuilder.setSaveInfo(delayedBuilder.build());
+                hasSaveInfo = true;
             }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to attach SaveInfo to FillResponse");
         }
 
         int datasetCount = 0;
@@ -501,7 +529,7 @@ public class AegisAutofillService extends AutofillService {
 
                 RemoteViews genViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
                 genViews.setTextViewText(R.id.autofill_title, "Generate Strong Password");
-                genViews.setTextViewText(R.id.autofill_subtitle, "AegisVault CSPRNG (" + genLength + " chars)");
+                genViews.setTextViewText(R.id.autofill_subtitle, genLength + " characters, made by AegisVault");
 
                 InlinePresentation genInline = null;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -532,7 +560,7 @@ public class AegisAutofillService extends AutofillService {
             }
         }
 
-        if (datasetCount == 0) {
+        if (datasetCount == 0 && !hasSaveInfo) {
             callback.onSuccess(null);
             return;
         }

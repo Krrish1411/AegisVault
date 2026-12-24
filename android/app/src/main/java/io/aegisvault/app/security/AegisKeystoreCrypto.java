@@ -16,6 +16,7 @@ import java.util.Arrays;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -41,9 +42,38 @@ public final class AegisKeystoreCrypto {
     private static final String PREF_WRAPPED_DATA_KEY_IV = "wrapped_data_key_iv";
     private static final String PREF_WRAPPED_DATA_KEY_CT = "wrapped_data_key_ct";
 
+    private static final String CREDENTIAL_HMAC_KEY_ALIAS = "aegis_credential_hmac_key_v1";
     private static byte[] inMemoryAutofillDataKey = null;
+    private static byte[] inMemoryCredentialHmacKey = null;
 
     private AegisKeystoreCrypto() {}
+
+    /**
+     * Keyed hash used to notice that a login is already saved.
+     * The key comes from AndroidKeyStore, so a copied database can't be used to test password guesses.
+     */
+    public static synchronized byte[] credentialHmac(byte[] data) throws Exception {
+        if (inMemoryCredentialHmacKey == null) {
+            KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
+            ks.load(null);
+            SecretKey deviceKey = (SecretKey) ks.getKey(CREDENTIAL_HMAC_KEY_ALIAS, null);
+            if (deviceKey == null) {
+                KeyGenerator generator = KeyGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEYSTORE);
+                generator.init(new KeyGenParameterSpec.Builder(
+                        CREDENTIAL_HMAC_KEY_ALIAS, KeyProperties.PURPOSE_SIGN).build());
+                deviceKey = generator.generateKey();
+            }
+            Mac deviceMac = Mac.getInstance("HmacSHA256");
+            deviceMac.init(deviceKey);
+            // One Keystore call per app start. Hashing a whole vault with it directly would be slow.
+            inMemoryCredentialHmacKey = deviceMac.doFinal(
+                    "aegis-credential-hash-v1".getBytes(StandardCharsets.UTF_8));
+        }
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(inMemoryCredentialHmacKey, "HmacSHA256"));
+        return mac.doFinal(data);
+    }
 
     public static SecretKey getOrCreateBiometricKey(boolean forceRecreate) throws Exception {
         KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);

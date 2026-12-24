@@ -66,9 +66,8 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_CAP_PASSWORD = "password";
     public static final String COL_CAP_CREATED_AT = "created_at";
 
-    private static final int DATABASE_VERSION = 5;
+    private static final int DATABASE_VERSION = 6;
     private static final String HASH_PREFS_NAME = "aegis_autofill_hash_prefs";
-    private static final String KEY_HASH_PEPPER = "pepper_b64";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Set<String> PUBLIC_MULTI_TLDS = new HashSet<>(Arrays.asList(
             "co.uk", "org.uk", "ac.uk", "gov.uk",
@@ -89,6 +88,8 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
 
     public AegisSqliteHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        // The old hash key was kept in plain text here
+        context.getSharedPreferences(HASH_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply();
     }
 
     @Override
@@ -169,6 +170,10 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
             // Wipe legacy unencrypted autofill & captured records; repopulated encrypted on next unlock
             db.delete(TABLE_AUTOFILL, null, null);
             db.delete(TABLE_CAPTURED, null, null);
+        }
+        if (oldVersion < 6) {
+            // Old hashes used a key that was stored beside them. The next unlock writes new ones.
+            db.execSQL("UPDATE " + TABLE_AUTOFILL + " SET " + COL_AUTO_CRED_HASH + " = NULL;");
         }
     }
 
@@ -341,31 +346,15 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         return result;
     }
 
-    private static byte[] getOrCreateHashPepper(Context ctx) {
-        android.content.SharedPreferences prefs = ctx.getApplicationContext()
-                .getSharedPreferences(HASH_PREFS_NAME, Context.MODE_PRIVATE);
-        String existing = prefs.getString(KEY_HASH_PEPPER, null);
-        if (existing != null && !existing.isEmpty()) {
-            try {
-                return android.util.Base64.decode(existing, android.util.Base64.NO_WRAP);
-            } catch (Exception ignored) {}
-        }
-        byte[] pepper = new byte[32];
-        SECURE_RANDOM.nextBytes(pepper);
-        prefs.edit().putString(KEY_HASH_PEPPER, android.util.Base64.encodeToString(pepper, android.util.Base64.NO_WRAP)).apply();
-        return pepper;
-    }
-
     public String computeCredentialHash(Context ctx, String domainOrPkg, String username, String password) {
         if (password == null || password.isEmpty()) return "";
         try {
-            byte[] pepper = getOrCreateHashPepper(ctx);
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            md.update(pepper);
             String scope = domainOrPkg != null ? normalizeHost(domainOrPkg) : "";
             String user = username != null ? username.trim().toLowerCase(Locale.ROOT) : "";
-            String payload = scope + "\0" + user + "\0" + password;
-            byte[] digest = md.digest(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] payload = (scope + "\0" + user + "\0" + password)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] digest = AegisKeystoreCrypto.credentialHmac(payload);
+            Arrays.fill(payload, (byte) 0);
             return android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
         } catch (Exception e) {
             return "";
@@ -505,44 +494,8 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
                 null,
                 null
         );
-        if (strictCursor != null && strictCursor.getCount() > 0) {
-            return strictCursor;
-        }
-        if (hasPkg && candidateHosts.isEmpty()) {
-            String[] parts = packageId.trim().toLowerCase(java.util.Locale.ROOT).split("\\.");
-            java.util.Set<String> ignored = new java.util.HashSet<>(java.util.Arrays.asList(
-                    "com", "org", "net", "io", "co", "in", "us", "uk", "app", "android",
-                    "mobile", "client", "lite", "pro", "free", "beta", "dev", "mshop", "frontpage"
-            ));
-            List<String> tokens = new ArrayList<>();
-            for (String p : parts) {
-                if (p.length() >= 3 && !ignored.contains(p)) {
-                    tokens.add(p);
-                }
-            }
-            if (!tokens.isEmpty()) {
-                if (strictCursor != null) strictCursor.close();
-                StringBuilder fbWhere = new StringBuilder();
-                List<String> fbArgs = new ArrayList<>();
-                for (int i = 0; i < tokens.size(); i++) {
-                    if (i > 0) fbWhere.append(" OR ");
-                    String t = tokens.get(i);
-                    fbWhere.append("LOWER(").append(COL_AUTO_DOMAIN).append(") LIKE ? OR LOWER(").append(COL_AUTO_TITLE).append(") LIKE ?");
-                    fbArgs.add(t + ".%");
-                    fbArgs.add("%" + t + "%");
-                }
-                return db.query(
-                        TABLE_AUTOFILL,
-                        new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
-                        fbWhere.toString(),
-                        fbArgs.toArray(new String[0]),
-                        null,
-                        null,
-                        null,
-                        "5"
-                );
-            }
-        }
+        // No guessing from the app's name: any app can put a bank's name in its package id.
+        // The person can still search the vault from the "Unlock AegisVault" row.
         return strictCursor;
     }
 
