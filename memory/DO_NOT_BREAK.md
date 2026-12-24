@@ -20,3 +20,14 @@
 - **NEVER break Android Keystore / Routing / A11y invariants**: Keep `ProtectedRoute` / `RootRedirect` auth gates, `PUBLIC_MULTI_TLDS` subdomain-spoofing checks, Android `backup_rules.xml` / `data_extraction_rules.xml` exclusions, `useFocusTrap`, reference-counted `scrollLock`, `Input` ARIA attributes, `>=44px` mobile touch targets, `>=16px` mobile inputs, and `tabular-nums`.
 - **NEVER hardcode colors or break layouts**: Always use `--accent-*` semantic tokens (no hardcoded `pine` green `#...`), never use CSS `zoom`, and keep Vite dual base path (`./` for Android vs `/AegisVault/` for GitHub Pages) intact.
 - **NEVER add external CDN/font requests**: Fonts must be self-hosted WOFF2 (`Plus Jakarta Sans` + `JetBrains Mono`) so offline PWA and CSP remain 100% airtight.
+
+## v1.0.20 invariants
+- `parseCsvRows` throws on an unclosed quote. CSV cells that start with a real apostrophe are escaped on export and restored on import (`csvSafety.test.ts`).
+- Every import goes through `prepareImport()`. Items never overwrite an existing item, and copies are skipped unless the person asks for them.
+- `assertStrongMasterPassword` needs 12 characters, 60 bits and no common password. Keep the meter and the rule in `passwordPolicy.ts` together.
+- `changeMasterPasswordAndVaultKey()` writes attachments under new ids first and swaps the container last, so a crash leaves the old vault working.
+- Emergency files are opened with the local clock in `localWaitClock.ts`. No screen may promise that a wait can't be skipped.
+- The extension may keep its session key in `storage.session` only (memory, trusted contexts), with its lock time. Never in `storage.local`.
+- Deleting means `moveItemToTrash()`. Items in the bin have `archived: true` and `deletedAt`. Only the bin and the 30-day clean-up call `deleteItem()`.
+- Android: no autofill match from an app's name. Browser web addresses are trusted only through `isTrustedBrowser()`.
+- Releases: only `publish-release` has write access, and the APK must match `ANDROID_CERT_SHA256`.

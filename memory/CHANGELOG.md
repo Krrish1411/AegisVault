@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.20] — 2026-12-24
+- **Import, vault key & recovery**: CSV round trips no longer change passwords, imports skip copies and keep notes, custom fields and every site; master passwords need 60 bits; people who skip the recovery words are reminded; changing the password can also replace the vault key.
+- **Extension**: Add logins, refresh from a new backup, stay unlocked when Chrome restarts the worker, page through long lists, and clear the clipboard after the popup closes.
+- **App, Android & releases**: 30-day bin, search opens the item, a fairer Security Center score, plainer wording, checksum-checked Linux updates, Keystore-keyed login hashes, stricter browser trust, read-only build jobs and a pinned signing certificate.
+
 ## [1.0.19] — 2026-12-24
 - **Extension Popup Copy/Peek Fix (`extension/entrypoints/background.ts`)**: Allowed trusted extension popup `GET_CREDENTIALS` requests without an `origin` field so Copy Username, Copy Password, and Peek work again, while keeping strict `sender.url` + origin checks for content scripts; only trigger `every_fill` auto-lock on webpage fills.
 - **Extension Auto-Lock Mode Alignment (`extension/entrypoints/background.ts`)**: Added `normalizeLockMode()` supporting both `'5m'`/`'10m'` and legacy `'5min'`/`'10min'`, default `'5m'`, and synced `browser.idle.setDetectionInterval()` on `SET_PREFS`.
