@@ -159,6 +159,42 @@ public class AutofillAuthActivity extends FragmentActivity {
         }
     }
 
+    private static class PickerEntry {
+        final String id;
+        final String title;
+        final String username;
+        final String domain;
+        final boolean isMatched;
+
+        PickerEntry(String id, String title, String username, String domain, boolean isMatched) {
+            this.id = id;
+            this.title = title;
+            this.username = username;
+            this.domain = domain;
+            this.isMatched = isMatched;
+        }
+
+        String subtitle() {
+            if (!username.isEmpty() && !domain.isEmpty()) return username + " • " + domain;
+            if (!username.isEmpty()) return username;
+            if (!domain.isEmpty()) return domain;
+            return "Saved login";
+        }
+
+        String avatarChar() {
+            String t = title.trim();
+            if (t.isEmpty()) return "A";
+            return t.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+        }
+
+        boolean matchesQuery(String q) {
+            if (q.isEmpty()) return true;
+            return title.toLowerCase(java.util.Locale.ROOT).contains(q)
+                    || username.toLowerCase(java.util.Locale.ROOT).contains(q)
+                    || domain.toLowerCase(java.util.Locale.ROOT).contains(q);
+        }
+    }
+
     private void showVaultPicker(
             String searchHint,
             java.util.ArrayList<String> matchedIds,
@@ -168,8 +204,7 @@ public class AutofillAuthActivity extends FragmentActivity {
         java.util.Set<String> matchedSet = matchedIds != null
                 ? new java.util.HashSet<>(matchedIds)
                 : java.util.Collections.emptySet();
-        java.util.List<String> ids = new java.util.ArrayList<>();
-        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<PickerEntry> allEntries = new java.util.ArrayList<>();
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         try (android.database.Cursor c = db.queryAllAutofillMetadata()) {
             if (c != null && c.moveToFirst()) {
@@ -178,124 +213,124 @@ public class AutofillAuthActivity extends FragmentActivity {
                     String title = c.getString(1) != null ? c.getString(1) : "Login";
                     String user = c.getString(2) != null ? c.getString(2) : "";
                     String domain = c.getString(3) != null ? c.getString(3) : "";
-                    String line2 = !user.isEmpty() ? user : domain;
-                    if (!user.isEmpty() && !domain.isEmpty()) line2 = user + " (" + domain + ")";
-                    String baseLabel = line2.isEmpty() ? title : title + "\n" + line2;
-                    if (matchedSet.contains(id)) {
-                        ids.add(0, id);
-                        labels.add(0, "★ " + baseLabel);
+                    boolean matched = matchedSet.contains(id);
+                    PickerEntry entry = new PickerEntry(id, title, user, domain, matched);
+                    if (matched) {
+                        allEntries.add(0, entry);
                     } else {
-                        ids.add(id);
-                        labels.add(baseLabel);
+                        allEntries.add(entry);
                     }
                 } while (c.moveToNext());
             }
         }
-        if (ids.isEmpty()) {
+        if (allEntries.isEmpty()) {
             Toast.makeText(this, "No synced logins found. Open AegisVault to sync.", Toast.LENGTH_SHORT).show();
             setResult(Activity.RESULT_CANCELED);
             finish();
             return;
         }
-        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
-        container.setOrientation(android.widget.LinearLayout.VERTICAL);
-        container.setPadding(32, 24, 32, 16);
 
-        android.widget.EditText searchInput = new android.widget.EditText(this);
-        searchInput.setHint("Search logins…");
-        if (searchHint != null && !searchHint.isEmpty()) {
-            String hintLower = searchHint.trim().toLowerCase(java.util.Locale.ROOT);
-            boolean looksLikeBrowserPkg = hintLower.startsWith("com.android.")
-                    || hintLower.startsWith("com.chrome.")
-                    || hintLower.startsWith("com.brave.")
-                    || hintLower.startsWith("org.mozilla.")
-                    || hintLower.startsWith("com.microsoft.")
-                    || hintLower.startsWith("com.opera.")
-                    || hintLower.startsWith("com.vivaldi.")
-                    || hintLower.startsWith("com.sec.android.")
-                    || hintLower.startsWith("com.duckduckgo.")
-                    || hintLower.startsWith("com.kiwibrowser.");
-            boolean hasMatch = false;
-            if (!looksLikeBrowserPkg && hintLower.contains(".")) {
-                for (String lbl : labels) {
-                    if (lbl.toLowerCase(java.util.Locale.ROOT).contains(hintLower)) {
-                        hasMatch = true;
-                        break;
-                    }
-                }
-            }
-            if (hasMatch) {
-                searchInput.setText(searchHint);
-                searchInput.setSelection(searchHint.length());
-            }
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        android.view.View contentView = getLayoutInflater().inflate(R.layout.aegis_autofill_picker_dialog, null);
+        dialog.setContentView(contentView);
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams();
+            lp.copyFrom(dialog.getWindow().getAttributes());
+            int margin = Math.round(24 * getResources().getDisplayMetrics().density);
+            lp.width = getResources().getDisplayMetrics().widthPixels - margin;
+            lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            dialog.getWindow().setAttributes(lp);
         }
-        container.addView(searchInput);
 
-        android.widget.ListView listView = new android.widget.ListView(this);
-        float density = getResources().getDisplayMetrics().density;
-        android.widget.LinearLayout.LayoutParams listParams = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                Math.round(320 * density)
-        );
-        listParams.topMargin = Math.round(8 * density);
-        listView.setLayoutParams(listParams);
-        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
-                this,
-                android.R.layout.simple_list_item_1,
-                new java.util.ArrayList<>(labels)
-        );
-        final java.util.List<String> filteredIds = new java.util.ArrayList<>(ids);
+        android.widget.TextView subtitleView = contentView.findViewById(R.id.aegis_picker_subtitle);
+        if (subtitleView != null && searchHint != null && !searchHint.trim().isEmpty()) {
+            subtitleView.setText("For " + searchHint.trim());
+        }
+
+        android.widget.Button cancelBtn = contentView.findViewById(R.id.aegis_picker_cancel);
+        if (cancelBtn != null) {
+            cancelBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                setResult(Activity.RESULT_CANCELED);
+                finish();
+            });
+        }
+
+        android.widget.EditText searchInput = contentView.findViewById(R.id.aegis_picker_search);
+        android.widget.ListView listView = contentView.findViewById(R.id.aegis_picker_list);
+        android.widget.TextView emptyView = contentView.findViewById(R.id.aegis_picker_empty);
+
+        final java.util.List<PickerEntry> filtered = new java.util.ArrayList<>(allEntries);
+        android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
+            @Override public int getCount() { return filtered.size(); }
+            @Override public Object getItem(int position) { return filtered.get(position); }
+            @Override public long getItemId(int position) { return position; }
+
+            @Override
+            public android.view.View getView(int position, android.view.View convertView, android.view.ViewGroup parent) {
+                android.view.View row = convertView != null
+                        ? convertView
+                        : getLayoutInflater().inflate(R.layout.aegis_autofill_picker_row, parent, false);
+                PickerEntry entry = filtered.get(position);
+                android.widget.TextView avatar = row.findViewById(R.id.aegis_row_avatar);
+                android.widget.TextView titleTv = row.findViewById(R.id.aegis_row_title);
+                android.widget.TextView badgeTv = row.findViewById(R.id.aegis_row_match_badge);
+                android.widget.TextView subTv = row.findViewById(R.id.aegis_row_subtitle);
+                if (avatar != null) avatar.setText(entry.avatarChar());
+                if (titleTv != null) titleTv.setText(entry.title);
+                if (badgeTv != null) badgeTv.setVisibility(entry.isMatched ? android.view.View.VISIBLE : android.view.View.GONE);
+                if (subTv != null) subTv.setText(entry.subtitle());
+                return row;
+            }
+        };
+
         Runnable applyFilter = () -> {
-            String q = searchInput.getText() != null
+            String q = searchInput != null && searchInput.getText() != null
                     ? searchInput.getText().toString().trim().toLowerCase(java.util.Locale.ROOT)
                     : "";
-            filteredIds.clear();
-            adapter.clear();
-            for (int i = 0; i < ids.size(); i++) {
-                if (q.isEmpty() || labels.get(i).toLowerCase(java.util.Locale.ROOT).contains(q)) {
-                    filteredIds.add(ids.get(i));
-                    adapter.add(labels.get(i));
+            filtered.clear();
+            for (PickerEntry entry : allEntries) {
+                if (entry.matchesQuery(q)) {
+                    filtered.add(entry);
                 }
             }
-            if (filteredIds.isEmpty() && !q.isEmpty()) {
-                filteredIds.addAll(ids);
-                adapter.addAll(labels);
+            if (emptyView != null) {
+                emptyView.setVisibility(filtered.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+            if (listView != null) {
+                listView.setVisibility(filtered.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
             }
             adapter.notifyDataSetChanged();
         };
-        listView.setAdapter(adapter);
+
+        if (listView != null) {
+            listView.setAdapter(adapter);
+            listView.setOnItemClickListener((parent, view, position, rowId) -> {
+                dialog.dismiss();
+                if (position >= 0 && position < filtered.size()) {
+                    releaseDecryptedDataset(filtered.get(position).id, usernameId, passwordId);
+                } else {
+                    setResult(Activity.RESULT_CANCELED);
+                    finish();
+                }
+            });
+        }
         applyFilter.run();
-        searchInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { applyFilter.run(); }
-            @Override public void afterTextChanged(android.text.Editable s) {}
-        });
-        container.addView(listView);
 
-        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(
-                this,
-                androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog_Alert
-        )
-                .setTitle("Choose from AegisVault")
-                .setView(container)
-                .setNegativeButton("Cancel", (d, w) -> {
-                    setResult(Activity.RESULT_CANCELED);
-                    finish();
-                })
-                .setOnCancelListener(d -> {
-                    setResult(Activity.RESULT_CANCELED);
-                    finish();
-                })
-                .create();
+        if (searchInput != null) {
+            searchInput.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) { applyFilter.run(); }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
 
-        listView.setOnItemClickListener((parent, view, position, rowId) -> {
-            dialog.dismiss();
-            if (position >= 0 && position < filteredIds.size()) {
-                releaseDecryptedDataset(filteredIds.get(position), usernameId, passwordId);
-            } else {
-                setResult(Activity.RESULT_CANCELED);
-                finish();
-            }
+        dialog.setOnCancelListener(d -> {
+            setResult(Activity.RESULT_CANCELED);
+            finish();
         });
         dialog.show();
     }
@@ -359,6 +394,10 @@ public class AutofillAuthActivity extends FragmentActivity {
             finish();
             return;
         }
+
+        try {
+            db.recordAutofillUsage(recordId, System.currentTimeMillis());
+        } catch (Exception ignored) {}
 
         Intent replyIntent = new Intent();
         replyIntent.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, datasetBuilder.build());

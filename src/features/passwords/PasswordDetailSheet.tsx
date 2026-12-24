@@ -31,6 +31,7 @@ import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { sanitizeExternalUrl } from '@/lib/security/sanitize';
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
+import { getNativeAutofillHistory } from '@/storage/sqlite/SqliteVaultRepository';
 
 export interface PasswordDetailSheetProps {
   item: VaultItemEnvelope | null;
@@ -60,6 +61,21 @@ export function PasswordDetailSheet({
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [revealedHistoryIds, setRevealedHistoryIds] = React.useState<Record<string, boolean>>({});
   const [copiedHistoryId, setCopiedHistoryId] = React.useState<string | null>(null);
+  const [autofillHistory, setAutofillHistory] = React.useState<{
+    lastAutofilledAt: number | null;
+    prevAutofilledAt: number | null;
+  }>({ lastAutofilledAt: null, prevAutofilledAt: null });
+
+  React.useEffect(() => {
+    if (!open || !item?.id) return;
+    let active = true;
+    void getNativeAutofillHistory(item.id).then((res) => {
+      if (active) setAutofillHistory(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, item?.id]);
 
   // Live TOTP data
   const [totpData, setTotpData] = React.useState<{
@@ -656,6 +672,36 @@ export function PasswordDetailSheet({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Recent Autofill Activity (last 2 timestamps on Android) */}
+            <div className="pt-3 border-t border-border space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                <Clock className="h-4 w-4 text-accent" />
+                <span>Recent Autofill Activity</span>
+              </div>
+              {autofillHistory.lastAutofilledAt ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface-subtle px-3 py-2 text-xs">
+                    <span className="font-medium text-text-primary">Last autofilled</span>
+                    <span className="font-mono text-[11px] text-text-secondary">
+                      {new Date(autofillHistory.lastAutofilledAt).toLocaleString()}
+                    </span>
+                  </div>
+                  {autofillHistory.prevAutofilledAt && (
+                    <div className="flex items-center justify-between rounded-lg border border-border bg-surface-subtle px-3 py-2 text-xs">
+                      <span className="font-medium text-text-secondary">Previous autofill</span>
+                      <span className="font-mono text-[11px] text-text-muted">
+                        {new Date(autofillHistory.prevAutofilledAt).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-text-muted rounded-lg border border-border bg-surface-subtle px-3 py-2">
+                  Not autofilled on this device yet.
+                </p>
+              )}
             </div>
 
             {/* Linked Secure Notes */}

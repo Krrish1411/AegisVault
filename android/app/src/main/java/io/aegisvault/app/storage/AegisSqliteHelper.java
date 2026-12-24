@@ -52,6 +52,8 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_AUTO_USERNAME = "username";
     public static final String COL_AUTO_ENCRYPTED_SECRET = "encrypted_secret";
     public static final String COL_AUTO_UPDATED_AT = "updated_at";
+    public static final String COL_AUTO_LAST_USED_AT = "last_autofilled_at";
+    public static final String COL_AUTO_PREV_USED_AT = "prev_autofilled_at";
 
     // Table: captured_credentials (passwords AES-GCM encrypted via AndroidKeyStore)
     public static final String TABLE_CAPTURED = "captured_credentials";
@@ -63,7 +65,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     public static final String COL_CAP_PASSWORD = "password";
     public static final String COL_CAP_CREATED_AT = "created_at";
 
-    private static final int DATABASE_VERSION = 3;
+    private static final int DATABASE_VERSION = 4;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Set<String> PUBLIC_MULTI_TLDS = new HashSet<>(Arrays.asList(
             "co.uk", "org.uk", "ac.uk", "gov.uk",
@@ -113,7 +115,9 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
                 COL_AUTO_TITLE + " TEXT NOT NULL, " +
                 COL_AUTO_USERNAME + " TEXT, " +
                 COL_AUTO_ENCRYPTED_SECRET + " TEXT NOT NULL, " +
-                COL_AUTO_UPDATED_AT + " INTEGER NOT NULL" +
+                COL_AUTO_UPDATED_AT + " INTEGER NOT NULL, " +
+                COL_AUTO_LAST_USED_AT + " INTEGER DEFAULT 0, " +
+                COL_AUTO_PREV_USED_AT + " INTEGER DEFAULT 0" +
                 ");");
 
         db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CAPTURED + " (" +
@@ -133,6 +137,14 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         Log.i(TAG, "Upgrading database from " + oldVersion + " to " + newVersion);
+        if (oldVersion < 4) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE_AUTOFILL + " ADD COLUMN " + COL_AUTO_LAST_USED_AT + " INTEGER DEFAULT 0;");
+            } catch (Exception ignored) {}
+            try {
+                db.execSQL("ALTER TABLE " + TABLE_AUTOFILL + " ADD COLUMN " + COL_AUTO_PREV_USED_AT + " INTEGER DEFAULT 0;");
+            } catch (Exception ignored) {}
+        }
         if (oldVersion < 2) {
             db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CAPTURED + " (" +
                     COL_CAP_ID + " TEXT PRIMARY KEY, " +
@@ -246,14 +258,78 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
+            // Preserve last 2 autofill activity timestamps across index re-syncs
+            java.util.HashMap<String, long[]> preserved = new java.util.HashMap<>();
+            try (Cursor c = db.query(
+                    TABLE_AUTOFILL,
+                    new String[]{COL_AUTO_ID, COL_AUTO_LAST_USED_AT, COL_AUTO_PREV_USED_AT},
+                    null, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    do {
+                        String id = c.getString(0);
+                        long last = c.isNull(1) ? 0L : c.getLong(1);
+                        long prev = c.isNull(2) ? 0L : c.getLong(2);
+                        if (id != null && (last > 0L || prev > 0L)) {
+                            preserved.put(id, new long[]{last, prev});
+                        }
+                    } while (c.moveToNext());
+                }
+            }
+
             db.delete(TABLE_AUTOFILL, null, null);
             for (ContentValues cv : items) {
+                String id = cv.getAsString(COL_AUTO_ID);
+                if (id != null && preserved.containsKey(id)) {
+                    long[] hist = preserved.get(id);
+                    if (hist != null) {
+                        cv.put(COL_AUTO_LAST_USED_AT, hist[0]);
+                        cv.put(COL_AUTO_PREV_USED_AT, hist[1]);
+                    }
+                }
                 db.insert(TABLE_AUTOFILL, null, cv);
             }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+    }
+
+    public void recordAutofillUsage(String recordId, long timestampMs) {
+        if (recordId == null || recordId.isEmpty()) return;
+        SQLiteDatabase db = getWritableDatabase();
+        long prevLast = 0L;
+        try (Cursor c = db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_LAST_USED_AT},
+                COL_AUTO_ID + " = ?",
+                new String[]{recordId},
+                null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                prevLast = c.getLong(0);
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put(COL_AUTO_PREV_USED_AT, prevLast);
+        cv.put(COL_AUTO_LAST_USED_AT, timestampMs);
+        db.update(TABLE_AUTOFILL, cv, COL_AUTO_ID + " = ?", new String[]{recordId});
+    }
+
+    public long[] getAutofillHistoryForItem(String recordId) {
+        long[] result = new long[]{0L, 0L};
+        if (recordId == null || recordId.isEmpty()) return result;
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_LAST_USED_AT, COL_AUTO_PREV_USED_AT},
+                COL_AUTO_ID + " = ?",
+                new String[]{recordId},
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                result[0] = c.isNull(0) ? 0L : c.getLong(0);
+                result[1] = c.isNull(1) ? 0L : c.getLong(1);
+            }
+        }
+        return result;
     }
 
     /**

@@ -40,6 +40,7 @@ interface AegisSqlitePluginType {
   listAttachmentIds(): Promise<{ ids: string[] }>;
   getTotalAttachmentBytes(): Promise<{ totalBytes: number }>;
   syncAutofillIndex(options: { items: AutofillIndexItem[] }): Promise<{ success: boolean; syncedCount: number }>;
+  getAutofillHistory(options: { id: string }): Promise<{ lastAutofilledAt: number | null; prevAutofilledAt: number | null }>;
   getCapturedCredentials(): Promise<{ credentials: CapturedCredentialRecord[] }>;
   dismissCapturedCredential(options: { id: string }): Promise<{ success: boolean }>;
   clearCapturedCredentials(): Promise<{ success: boolean }>;
@@ -424,3 +425,20 @@ export class SqliteVaultRepository implements VaultRepository {
 }
 
 export const sqliteVaultRepository = new SqliteVaultRepository();
+
+export async function getNativeAutofillHistory(
+  id: string
+): Promise<{ lastAutofilledAt: number | null; prevAutofilledAt: number | null }> {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('AegisSqlite')) {
+    return { lastAutofilledAt: null, prevAutofilledAt: null };
+  }
+  try {
+    const res = await NativeAegisSqlite.getAutofillHistory({ id });
+    return {
+      lastAutofilledAt: typeof res.lastAutofilledAt === 'number' && res.lastAutofilledAt > 0 ? res.lastAutofilledAt : null,
+      prevAutofilledAt: typeof res.prevAutofilledAt === 'number' && res.prevAutofilledAt > 0 ? res.prevAutofilledAt : null,
+    };
+  } catch {
+    return { lastAutofilledAt: null, prevAutofilledAt: null };
+  }
+}
