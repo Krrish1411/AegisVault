@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   Shield,
   Lock,
@@ -52,6 +53,7 @@ const PALETTE_DOTS: ReadonlyArray<{ id: ThemePalette; label: string; color: stri
 ];
 
 export function WelcomeScreen() {
+  const isNativeMobile = Capacitor.isNativePlatform();
   const navigate = useNavigate();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
@@ -118,7 +120,7 @@ export function WelcomeScreen() {
       <ScrollProgressBar />
 
       {/* 1. Sticky Frosted Header (64px + safe-area top) */}
-      <header className="sticky top-[2px] z-40 safe-area-top border-b border-border bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 safe-area-top border-b border-border bg-background/85 backdrop-blur-md">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
@@ -141,13 +143,15 @@ export function WelcomeScreen() {
             >
               Features
             </button>
-            <button
-              type="button"
-              onClick={() => smoothScrollToElement('downloads')}
-              className="hover:text-ink transition-colors cursor-pointer"
-            >
-              Downloads
-            </button>
+            {!isNativeMobile && (
+              <button
+                type="button"
+                onClick={() => smoothScrollToElement('downloads')}
+                className="hover:text-ink transition-colors cursor-pointer"
+              >
+                Downloads
+              </button>
+            )}
             <button
               type="button"
               onClick={() => smoothScrollToElement('story')}
@@ -214,7 +218,7 @@ export function WelcomeScreen() {
         <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24">
           <div className="grid grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left Column (7/12) */}
-            <div className="col-span-12 lg:col-span-7 flex flex-col gap-6 anim-fade-up">
+            <div className="col-span-12 lg:col-span-7 min-w-0 flex flex-col gap-6 anim-fade-up">
               <div className="flex flex-wrap items-center gap-2">
                 {[
                   { icon: Shield, label: 'Zero Cloud' },
@@ -288,10 +292,10 @@ export function WelcomeScreen() {
             </div>
 
             {/* Right Column (5/12): Playable Live Vault Preview */}
-            <div className="col-span-12 lg:col-span-5 anim-fade-up">
+            <div className="col-span-12 lg:col-span-5 min-w-0 anim-fade-up">
               <div className="vault-panel rounded-2xl overflow-hidden">
                 {/* Preview Top Status Bar */}
-                <div className="px-5 py-3.5 bg-surface-elevated/70 border-b border-border flex items-center gap-2.5">
+                <div className="px-4 sm:px-5 py-3.5 bg-surface-elevated/70 border-b border-border flex items-center gap-2.5">
                   <span className="relative flex h-2 w-2 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -310,9 +314,9 @@ export function WelcomeScreen() {
                 </div>
 
                 {/* Interactive Rows */}
-                <div className="p-5 flex flex-col gap-3.5">
+                <div className="p-3.5 sm:p-5 flex flex-col gap-3.5">
                   {/* Row 1: GitHub + Live 2FA */}
-                  <div className="rounded-xl bg-background border border-border p-4 flex items-center justify-between gap-3">
+                  <div className="rounded-xl bg-background border border-border p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-accent/15 text-accent border border-accent/30 flex items-center justify-center font-display font-bold text-sm shrink-0">
                         GH
@@ -361,7 +365,7 @@ export function WelcomeScreen() {
                   </div>
 
                   {/* Row 2: HDFC NetBanking */}
-                  <div className="rounded-xl bg-background border border-border p-4 flex items-center justify-between gap-3">
+                  <div className="rounded-xl bg-background border border-border p-3.5 sm:p-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center justify-center shrink-0">
                         <Building2 className="h-5 w-5" />
@@ -387,9 +391,9 @@ export function WelcomeScreen() {
                   </div>
                 </div>
 
-                <div className="px-5 py-3 border-t border-border bg-surface-subtle text-[13px] font-mono text-text-secondary flex items-center justify-between">
+                <div className="px-4 sm:px-5 py-3 border-t border-border bg-surface-subtle text-xs sm:text-[13px] font-mono text-text-secondary flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <span>Auto-clears clipboard</span>
-                  <span className="text-emerald-400">Hardware Biometrics Ready</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">Hardware Biometrics Ready</span>
                 </div>
               </div>
             </div>
@@ -430,12 +434,12 @@ export function WelcomeScreen() {
                   {
                     icon: Smartphone,
                     title: 'Android Biometric Autofill & Desktop',
-                    desc: 'Hardware Keystore CryptoObject + Fingerprint autofill on Android, native Tauri v2 Desktop (OS Keyring + SQLite), and Chrome/Firefox WXT extensions.',
+                    desc: 'Hardware Keystore CryptoObject + Fingerprint autofill on Android, native Tauri v2 Desktop (OS Keyring + SQLite), and Chromium-based & Firefox WXT extensions.',
                   },
                   {
                     icon: FileSpreadsheet,
                     title: '30-Second Import & Step-Up Export',
-                    desc: '1-click local import from Chrome, Bitwarden, 1Password, KeePass, CSV, or JSON — plus Master Password–gated .aegisvault encrypted backups & safe CSV export.',
+                    desc: '1-click local import from Chromium-based browsers, Bitwarden, 1Password, KeePass, CSV, or JSON — plus Master Password–gated .aegisvault encrypted backups & safe CSV export.',
                   },
                   {
                     icon: KeyRound,
@@ -564,7 +568,8 @@ export function WelcomeScreen() {
           </div>
         </section>
 
-        {/* 4. Platform Download Hub */}
+        {/* 4. Platform Download Hub (hidden on native Android) */}
+        {!isNativeMobile && (
         <section id="downloads" className="border-t border-border">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
             <AssembleBlock direction="up">
@@ -624,7 +629,7 @@ export function WelcomeScreen() {
                       tab: 'extension' as PlatformDownloadTab,
                       icon: Cpu,
                       title: 'Browser Extension',
-                      desc: 'Chrome, Brave, Edge (MV3) & Firefox Autofill Guide',
+                      desc: 'Chromium-based browsers (MV3) & Firefox Autofill Guide',
                       cta: 'Install Guide & Zip',
                     },
                   ] as const
@@ -660,6 +665,7 @@ export function WelcomeScreen() {
               </div>
           </div>
         </section>
+        )}
 
         {/* 5. "Why I Built AegisVault" Founder Story + Buy Me a Coffee */}
         <section id="story" className="border-t border-border bg-surface/35">
