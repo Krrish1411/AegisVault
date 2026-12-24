@@ -78,7 +78,7 @@ export const VaultItemEnvelopeSchema = z.object({
   tags: z.array(z.string()).optional().default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   customFields: z.array(CustomFieldSchema).optional(),
   passwordHistory: z.array(PasswordHistoryEntrySchema).optional(),
   attachmentIds: z.array(z.string()).optional(),
@@ -152,7 +152,7 @@ export const DecryptedVaultDomainSchema = z.object({
         id: z.string(),
         action: z.string(),
         timestamp: z.string(),
-        details: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+        details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
       })
     )
     .optional()
