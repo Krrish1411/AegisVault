@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Shield, Lock, Search, Copy, Check, Upload, RefreshCw, Eye, EyeOff, KeyRound, ExternalLink, Settings } from 'lucide-react';
 import type { ExtensionLoginSummary } from '../background';
 
 type LockMode = '5m' | '10m' | 'every_fill';
@@ -12,8 +12,21 @@ interface StatusResponse {
   itemCount: number;
   hasPin?: boolean;
   lockMode?: LockMode;
+  backupDate?: string | null;
 }
 
+/** Only http and https addresses are opened, so a saved "javascript:" value can't run. */
+function toOpenableUrl(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+const PAGE_SIZE = 25;
 const CLIPBOARD_CLEAR_MS = 30_000;
 
 export function App() {
@@ -27,6 +40,10 @@ export function App() {
   const [matches, setMatches] = React.useState<ExtensionLoginSummary[]>([]);
   const [searchResults, setSearchResults] = React.useState<ExtensionLoginSummary[]>([]);
   const [query, setQuery] = React.useState('');
+  const [matchCount, setMatchCount] = React.useState(0);
+  const [visibleLimit, setVisibleLimit] = React.useState(PAGE_SIZE);
+  const [showRefresh, setShowRefresh] = React.useState(false);
+  const [notice, setNotice] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [pin, setPin] = React.useState('');
   const [unlockMethod, setUnlockMethod] = React.useState<'pin' | 'password'>('password');
@@ -84,11 +101,15 @@ export function App() {
         setMatches(m.matches ?? []);
       }
       if (!isAutofillMode) {
-        const sr = (await browser.runtime.sendMessage({ type: 'SEARCH_LOGINS', query: '' })) as {
-          ok: boolean;
-          results?: ExtensionLoginSummary[];
-        };
+        const sr = (await browser.runtime.sendMessage({
+          type: 'SEARCH_LOGINS',
+          query: '',
+          limit: PAGE_SIZE,
+        })) as { ok: boolean; results?: ExtensionLoginSummary[]; matchCount?: number };
+        setQuery('');
+        setVisibleLimit(PAGE_SIZE);
         setSearchResults(sr.results ?? []);
+        setMatchCount(sr.matchCount ?? 0);
       }
     }
   }, [isAutofillMode, paramOrigin]);
@@ -203,16 +224,28 @@ export function App() {
     }
     setBackupJson('');
     setBackupPassword('');
+    if (status?.hasVault) setNotice('Vault updated from the backup. Set your PIN again if you use one.');
+    setShowRefresh(false);
     await loadState();
   };
 
-  const handleSearch = async (val: string) => {
+  const handleSearch = async (val: string, limit = PAGE_SIZE) => {
     setQuery(val);
-    const res = (await browser.runtime.sendMessage({ type: 'SEARCH_LOGINS', query: val })) as {
+    setVisibleLimit(limit);
+    const res = (await browser.runtime.sendMessage({ type: 'SEARCH_LOGINS', query: val, limit })) as {
       ok: boolean;
       results?: ExtensionLoginSummary[];
+      matchCount?: number;
     };
     setSearchResults(res.results ?? []);
+    setMatchCount(res.matchCount ?? 0);
+  };
+
+  const openSite = async (item: ExtensionLoginSummary) => {
+    const url = toOpenableUrl(item.urls[0]);
+    if (!url) return;
+    await browser.tabs.create({ url });
+    window.close();
   };
 
   const handleCopy = async (id: string, kind: 'user' | 'pass' | 'totp') => {
@@ -234,7 +267,14 @@ export function App() {
       ok: boolean;
       username?: string;
       password?: string;
+      error?: string;
+      locked?: boolean;
     };
+    if (!res.ok) {
+      if (res.locked) await loadState();
+      else setNotice(res.error ?? "Couldn't copy. Try again.");
+      return;
+    }
     if (res.ok) {
       const val = kind === 'user' ? res.username : res.password;
       if (val) {
@@ -279,6 +319,37 @@ export function App() {
     }
   }, [tabOrigin]);
 
+  const renderImportForm = (replacing: boolean) => (
+    <form onSubmit={handleImportSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+        {replacing
+          ? 'In the AegisVault app, export a new backup, then choose it here. It replaces the logins in this extension, and its password unlocks the extension from then on.'
+          : 'Export a backup in the AegisVault app, then choose it here. Its password unlocks this extension.'}
+      </div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 12, cursor: 'pointer' }}>
+        <Upload size={14} color="var(--accent)" aria-hidden="true" />
+        <span>{backupJson ? 'Backup file loaded' : 'Choose .aegisvault file…'}</span>
+        <input type="file" accept=".aegisvault,.json" onChange={handleImportFile} style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} />
+      </label>
+      <input
+        type="password"
+        value={backupPassword}
+        onChange={(e) => setBackupPassword(e.target.value)}
+        aria-label="Backup password"
+        placeholder="Backup password…"
+        style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '9px 10px', fontSize: 13 }}
+      />
+      {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
+      <button
+        type="submit"
+        disabled={loading}
+        style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
+      >
+        {loading ? 'Opening…' : replacing ? 'Update logins' : 'Import and unlock'}
+      </button>
+    </form>
+  );
+
   return (
     <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Milled-glass Header */}
@@ -319,6 +390,21 @@ export function App() {
               <span>Full Tab</span>
             </button>
           )}
+          {status?.isUnlocked && !isAutofillMode && (
+            <button
+              type="button"
+              onClick={() => {
+                setTab('vault');
+                setPinPanelOpen((open) => !open);
+              }}
+              aria-label="Extension settings"
+              aria-expanded={pinPanelOpen}
+              title="Extension settings"
+              style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--bg)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', cursor: 'pointer' }}
+            >
+              <Settings size={13} aria-hidden="true" />
+            </button>
+          )}
           {status?.isUnlocked && (
             <button
               type="button"
@@ -336,31 +422,7 @@ export function App() {
       {!status ? (
         <div style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', padding: 24 }}>Loading…</div>
       ) : !status.hasVault ? (
-        <form onSubmit={handleImportSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-            Import your encrypted <code className="mono">.aegisvault</code> backup to unlock offline autofill in this browser.
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 12, cursor: 'pointer' }}>
-            <Upload size={14} color="var(--accent)" />
-            <span>{backupJson ? 'Backup file loaded' : 'Choose .aegisvault file…'}</span>
-            <input type="file" accept=".aegisvault,.json" onChange={handleImportFile} style={{ display: 'none' }} />
-          </label>
-          <input
-            type="password"
-            value={backupPassword}
-            onChange={(e) => setBackupPassword(e.target.value)}
-            placeholder="Backup decryption password…"
-            style={{ background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 8, padding: '9px 10px', fontSize: 13 }}
-          />
-          {error && <div style={{ color: 'var(--danger)', fontSize: 12 }}>{error}</div>}
-          <button
-            type="submit"
-            disabled={loading}
-            style={{ background: 'var(--accent)', color: '#001E2F', fontWeight: 700, border: 'none', borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer' }}
-          >
-            {loading ? 'Decrypting…' : 'Import & Unlock'}
-          </button>
-        </form>
+        renderImportForm(false)
       ) : !status.isUnlocked ? (
         unlockMethod === 'pin' && status.hasPin ? (
           <form onSubmit={handlePinUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -492,13 +554,17 @@ export function App() {
                 />
               </div>
 
+              {notice && (
+                <div role="status" style={{ fontSize: 12, color: 'var(--accent-hover)', lineHeight: 1.4 }}>{notice}</div>
+              )}
+
               {!query && matches.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--accent)', fontWeight: 700 }}>
                     Matches for {hostLabel}
                   </div>
                   {matches.map((m) => (
-                    <LoginRow key={m.id} item={m} copiedKey={copiedKey} onCopy={handleCopy} />
+                    <LoginRow key={m.id} item={m} copiedKey={copiedKey} onCopy={handleCopy} onOpen={() => void openSite(m)} />
                   ))}
                 </div>
               )}
@@ -508,8 +574,17 @@ export function App() {
                   {query ? 'Search Results' : 'All Logins'}
                 </div>
                 {searchResults.map((item) => (
-                  <LoginRow key={item.id} item={item} copiedKey={copiedKey} onCopy={handleCopy} />
+                  <LoginRow key={item.id} item={item} copiedKey={copiedKey} onCopy={handleCopy} onOpen={() => void openSite(item)} />
                 ))}
+                {matchCount > searchResults.length && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSearch(query, visibleLimit + PAGE_SIZE)}
+                    style={{ background: 'var(--surface)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Showing {searchResults.length} of {matchCount}. Show more
+                  </button>
+                )}
               </div>
 
               {/* Quick Autofill PIN & Security Panel */}
@@ -560,6 +635,23 @@ export function App() {
                       )}
                     </form>
                     {pinMessage && <div style={{ fontSize: 11, color: 'var(--accent-hover)' }}>{pinMessage}</div>}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        Logins from {status.backupDate ? new Date(status.backupDate).toLocaleDateString() : 'your last backup'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('');
+                          setShowRefresh((open) => !open);
+                        }}
+                        aria-expanded={showRefresh}
+                        style={{ background: 'var(--bg)', color: 'var(--accent-hover)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        {showRefresh ? 'Close' : 'Update from a new backup'}
+                      </button>
+                    </div>
+                    {showRefresh && renderImportForm(true)}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                       <span style={{ fontSize: 11, color: 'var(--muted)' }}>Auto-Lock</span>
                       <div style={{ display: 'flex', gap: 4 }}>
@@ -645,12 +737,14 @@ function LoginRow({
   onCopy,
   autofillMode,
   onAutofill,
+  onOpen,
 }: {
   item: ExtensionLoginSummary;
   copiedKey: string | null;
   onCopy: (id: string, kind: 'user' | 'pass' | 'totp') => Promise<void>;
   autofillMode?: boolean;
   onAutofill?: () => void;
+  onOpen?: () => void;
 }) {
   const letter = (item.title.trim()[0] || '?').toUpperCase();
   const tone = getMonogramTone(item.title);
@@ -764,6 +858,17 @@ function LoginRow({
             </button>
           ) : (
             <>
+              {onOpen && toOpenableUrl(item.urls[0]) && (
+                <button
+                  type="button"
+                  onClick={onOpen}
+                  title="Open the site"
+                  aria-label={`Open the site for ${item.title}`}
+                  style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--border)', borderRadius: 6, padding: '5px 6px', display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void onCopy(item.id, 'user')}

@@ -27,6 +27,7 @@ const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
 const PIN_ATTEMPTS_KEY = 'aegis_ext_pin_attempts_v1';
 const SESSION_KEY = 'aegis_ext_unlocked_session_v1';
 const MAX_PIN_ATTEMPTS = 5;
+const LOGIN_TYPES: ReadonlySet<string> = new Set(['login', 'email', 'application', 'bank_login']);
 const PIN_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
 
 const ramSessionFallback = new Map<string, unknown>();
@@ -244,7 +245,7 @@ export type ExtensionMessage =
   | { type: 'OPEN_UNLOCK_POPUP' }
   | { type: 'FILL_TAB_CREDENTIAL'; tabId: number; id: string }
   | { type: 'GET_MATCHES'; origin: string }
-  | { type: 'SEARCH_LOGINS'; query: string }
+  | { type: 'SEARCH_LOGINS'; query: string; limit?: number }
   | { type: 'GET_CREDENTIALS'; id: string; origin?: string }
   | { type: 'GET_TOTP'; id: string }
   | { type: 'GENERATE_PASSWORD'; length?: number };
@@ -321,7 +322,8 @@ async function handleMessage(
           hasPin,
           lockMode: currentLockMode,
           vaultName: inMemoryDomain?.metadata.name ?? 'AegisVault',
-          itemCount: inMemoryDomain?.items.filter((i) => !i.archived).length ?? 0,
+          itemCount: inMemoryDomain?.items.filter((i) => !i.archived && LOGIN_TYPES.has(i.type)).length ?? 0,
+          backupDate: inMemoryDomain?.metadata.updatedAt ?? null,
         };
       }
 
@@ -565,8 +567,10 @@ async function handleMessage(
         if (!inMemoryDomain) return { ok: false, locked: true, results: [] };
         await resetAutoLockAlarm();
         const q = msg.query.trim().toLowerCase();
+        const limit = Math.min(500, Math.max(25, msg.limit ?? 25));
         const results: ExtensionLoginSummary[] = [];
         let totalCount = 0;
+        let matchCount = 0;
         for (const item of inMemoryDomain.items) {
           if (item.archived) continue;
           if (item.type !== 'login' && item.type !== 'email' && item.type !== 'application' && item.type !== 'bank_login') {
@@ -582,7 +586,8 @@ async function handleMessage(
             username.toLowerCase().includes(q) ||
             urls.some((u) => u.toLowerCase().includes(q))
           ) {
-            if (results.length < 25) {
+            matchCount++;
+            if (results.length < limit) {
               results.push({
                 id: item.id,
                 title: item.title,
@@ -593,7 +598,7 @@ async function handleMessage(
             }
           }
         }
-        return { ok: true, results, totalCount };
+        return { ok: true, results, totalCount, matchCount };
       }
 
       case 'GET_CREDENTIALS': {
