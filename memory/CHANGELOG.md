@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.18] — 2026-12-24
+- **Android Gboard Inline Chips & Duplicate Save Suppression (`autofill_service_config.xml`, `AegisSqliteHelper.java`, `AegisSqlitePlugin.java`, `AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Enabled `android:supportsInlineSuggestions="true"`, removed early subtree pruning in `traverseNode`, bumped SQLite to v5 with per-install random-peppered SHA-256 `credential_hash`, suppressed redundant OS `"Save to AegisVault?"` prompts when matching logins exist, and added `EXTRA_USERNAME_IDS`/`EXTRA_PASSWORD_IDS`.
+- **Browser Extension Security Hardening (`background.ts`, `content.ts`)**: Upgraded `PIN_KDF_PARAMS.memoryCost` to `67108864` (64 MB), enforced `isExtensionPageSender` + `sender.url` origin checks (blocking cross-origin iframes), wired `SET_PREFS` (`5min`/`10min`/`every_fill`), switched domain hashing to `getRegistrableDomain` for `.co.in`/`.co.uk`, and fixed scroll repositioning, pre-focused inputs, `type="tel"`, and search-box exclusion.
+- **Web Core Security, CSV Round-Trip & UX (`AppVaultService.ts`, `WebClipboardPort.ts`, `externalImporters.ts`, `ImportExternalModal.tsx`, `PasswordsScreen.tsx`, `SecurityCenterScreen.tsx`, `WelcomeScreen.tsx`, `AppShell.tsx`)**: Made `lockVault()` instantaneous, added clipboard clear retry on focus, requested `navigator.storage.persist()`, unescaped OWASP formula apostrophes + 0-row CSV guard, updated safety labels to truthful copy, added `aria-label="Lock Vault"` + `aria-hidden` on closed mobile drawer, and bumped all 6 manifests to `1.0.18` (`versionCode 19`).
+
 ## [1.0.17] — 2026-12-24
 - **Native Recovery Kit Saver & `shareBackupFile` Fix (`AegisFileSharePlugin.java`, `nativeFileSaver.ts`, `RecoverySetupModal.tsx`)**: Added `shareBackupFile` alias and `saveToDownloads` (`MediaStore` on Android 10+ → `Downloads/AegisVault/`) so downloading the 24-word recovery sheet works reliably on Android.
 - **Immediate Biometrics, Auto-Resume Prompt & Lock Guard (`CreateVaultModal.tsx`, `UnlockScreen.tsx`, `systemDialogGuard.ts`)**: Verified biometrics immediately during Create Vault, auto-prompted Fingerprint on app switch back (with cancel guard), and replaced the 120s ref-counter lock guard with a bounded `30s`/`45s` single-session guard listening to `visibilitychange`.
