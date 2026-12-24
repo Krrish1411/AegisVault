@@ -139,6 +139,7 @@ export function ImportShareModal({
     <Dialog
       open={open}
       onOpenChange={(newOpen) => {
+        if (isImporting) return;
         if (!newOpen) handleReset();
         onOpenChange(newOpen);
       }}

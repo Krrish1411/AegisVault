@@ -115,6 +115,7 @@ export function ImportExternalModal({
     <Dialog
       open={open}
       onOpenChange={(newOpen) => {
+        if (isImporting) return;
         if (!newOpen) handleReset();
         onOpenChange(newOpen);
       }}
