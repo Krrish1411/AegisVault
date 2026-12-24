@@ -285,7 +285,7 @@ export function PlatformDownloadModal({
                   <span>Hesitant about installing APKs? Use the 1-Tap Sandboxed PWA Option!</span>
                 </div>
                 <p className="text-[13px] text-text-secondary leading-relaxed">
-                  Run AegisVault directly inside Chrome, Brave, Edge, or Safari with hardware-isolated IndexedDB encryption and zero device file access.
+                  Run AegisVault directly inside Chromium-based browsers (Brave, Edge, Vivaldi, etc.) or Safari with hardware-isolated IndexedDB encryption and zero device file access.
                 </p>
               </div>
               <Button
@@ -465,7 +465,7 @@ export function PlatformDownloadModal({
                 <h3 className="text-sm font-bold text-ink">Add to macOS Dock (Zero Unsigned .dmg)</h3>
                 <ol className="list-decimal list-inside space-y-1.5 text-[13px] text-text-secondary leading-relaxed">
                   <li>In <strong className="text-ink">Safari (macOS Sonoma+)</strong>, click <strong className="text-ink">File → Add to Dock…</strong></li>
-                  <li>Or in <strong className="text-ink">Chrome / Brave / Edge</strong>, click the <strong className="text-ink">Install AegisVault App</strong> icon in the address bar.</li>
+                  <li>Or in <strong className="text-ink">Chromium-based browsers (Brave, Edge, Vivaldi, etc.)</strong>, click the <strong className="text-ink">Install AegisVault App</strong> icon in the address bar.</li>
                   <li>Runs isolated inside the browser hardware sandbox with zero cloud sync and instant <code className="font-mono text-xs">.aegisvault</code> portability.</li>
                 </ol>
               </div>
@@ -501,7 +501,7 @@ export function PlatformDownloadModal({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-xl border border-border bg-background/80 p-4 space-y-2.5">
                 <Badge variant="accent" className="font-mono text-xs">
-                  Chrome · Brave · Edge · Vivaldi (MV3)
+                  Chromium-based browsers (MV3)
                 </Badge>
                 <h3 className="text-sm font-bold text-ink">Install Chromium Extension</h3>
                 <ol className="list-decimal list-inside space-y-1.5 text-[13px] text-text-secondary leading-relaxed">

@@ -104,6 +104,32 @@ export function App() {
     };
   }, [recordActivity]);
 
+  // Android hardware Back button handler (invoked by MainActivity OnBackPressedCallback)
+  React.useEffect(() => {
+    const win = window as Window & { __aegisHandleBackPress?: () => 'handled' | 'exit' };
+    win.__aegisHandleBackPress = () => {
+      const openDialog = document.querySelector('[role="dialog"]');
+      if (openDialog) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return 'handled';
+      }
+      const drawer = document.querySelector('aside[aria-label="Primary Navigation"]');
+      if (drawer && drawer.classList.contains('translate-x-0') && window.innerWidth < 1024) {
+        window.dispatchEvent(new CustomEvent('aegis-close-mobile-menu'));
+        return 'handled';
+      }
+      const pathname = router.state.location.pathname;
+      if (!['/dashboard', '/unlock', '/welcome', '/'].includes(pathname)) {
+        void router.navigate('/dashboard');
+        return 'handled';
+      }
+      return 'exit';
+    };
+    return () => {
+      delete win.__aegisHandleBackPress;
+    };
+  }, []);
+
   // Visibility change: lock if document is hidden and user has unlocked session,
   // or lock immediately on return if inactivity timeout has already elapsed.
   React.useEffect(() => {

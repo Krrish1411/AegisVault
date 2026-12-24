@@ -383,7 +383,7 @@ export function SettingsScreen() {
           {/* Section Switcher Bar */}
           <div
             ref={sectionBarRef}
-            className="relative flex items-center gap-1 overflow-x-auto max-w-full rounded-full border border-border bg-surface p-1 custom-scrollbar"
+            className="relative flex items-center gap-1 overflow-x-auto max-w-full rounded-2xl border border-border bg-surface p-1 no-scrollbar"
           >
             <div
               aria-hidden="true"
@@ -395,19 +395,19 @@ export function SettingsScreen() {
               }}
             />
             {[
-              { id: 'security', label: 'Security & Auto-Lock' },
-              { id: 'appearance', label: 'Appearance & Contrast' },
-              { id: 'backups', label: 'Recovery & Backups' },
-              ...(SHOW_SYNC_UI ? [{ id: 'sync', label: 'Zero-Knowledge Sync' }] : []),
-              { id: 'sharing', label: 'Sharing & Legacy' },
-              { id: 'system', label: caps.supportsKeyboardShortcuts ? 'Shortcuts, Vault & Info' : 'Vault, Updates & Info' },
+              { id: 'security', label: 'Security' },
+              { id: 'appearance', label: 'Appearance' },
+              { id: 'backups', label: 'Backups' },
+              ...(SHOW_SYNC_UI ? [{ id: 'sync', label: 'Sync' }] : []),
+              { id: 'sharing', label: 'Sharing' },
+              { id: 'system', label: 'System' },
             ].map((sec) => (
               <button
                 key={sec.id}
                 ref={setSectionBtnRef(sec.id as typeof activeSettingsSection)}
                 type="button"
                 onClick={() => setActiveSettingsSection(sec.id as typeof activeSettingsSection)}
-                className={`relative z-10 shrink-0 whitespace-nowrap min-h-[36px] px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
+                className={`relative z-10 shrink-0 whitespace-nowrap min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer ${
                   activeSettingsSection === sec.id
                     ? 'text-accent-foreground'
                     : 'text-text-secondary hover:text-ink'
@@ -469,7 +469,7 @@ export function SettingsScreen() {
                 <div className="flex items-center gap-3">
                   <Fingerprint className="h-5 w-5 text-accent shrink-0" />
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <p className="text-xs font-semibold text-text-primary">Pure Biometric Unlock (Fingerprint / Face ID)</p>
                       <Badge variant={hasBiometric ? 'success' : 'secondary'} className="text-[10px] px-1.5 py-0.5">
                         {hasBiometric ? 'Active' : 'Disabled'}
@@ -510,7 +510,7 @@ export function SettingsScreen() {
                 <div className="flex items-center gap-3">
                   <Shield className="h-5 w-5 text-accent shrink-0" />
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <p className="text-xs font-semibold text-text-primary">System-Wide Android Autofill</p>
                       <Badge variant={autofillEnabled ? 'success' : 'secondary'} className="text-[10px] px-1.5 py-0.5">
                         {autofillEnabled ? 'Active' : 'Not Configured'}
@@ -690,7 +690,7 @@ export function SettingsScreen() {
                       <span className="text-xs font-bold text-text-primary">Import CSV & Password Managers</span>
                     </div>
                     <p className="text-xs text-text-secondary leading-relaxed">
-                      Import from CSV, Bitwarden, 1Password, Proton Pass, Chrome, LastPass, or KeePass.
+                      Import from CSV, Bitwarden, 1Password, Proton Pass, Chromium-based browsers, LastPass, or KeePass.
                     </p>
                   </div>
                   <Button

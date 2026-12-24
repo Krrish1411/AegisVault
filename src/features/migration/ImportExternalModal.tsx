@@ -41,6 +41,7 @@ export function ImportExternalModal({
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setFilename(file.name);
@@ -120,7 +121,7 @@ export function ImportExternalModal({
         onOpenChange(newOpen);
       }}
       title="Import from Other Password Managers"
-      description="Migrate credentials from Bitwarden, 1Password, LastPass, Dashlane, KeePass, Chrome, Safari, Firefox, Proton Pass, and RoboForm."
+      description="Migrate credentials from Bitwarden, 1Password, LastPass, Dashlane, KeePass, Chromium-based browsers, Safari, Firefox, Proton Pass, and RoboForm."
     >
       <div className="space-y-4 pt-2">
         {error && (
@@ -184,7 +185,7 @@ export function ImportExternalModal({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-surface-subtle">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-lg border border-border bg-surface-subtle">
               <div>
                 <span className="text-xs font-semibold text-text-primary">Detected Format</span>
                 <div className="text-xs text-text-muted uppercase font-mono mt-0.5">
@@ -192,7 +193,7 @@ export function ImportExternalModal({
                 </div>
               </div>
 
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <CustomSelect
                   value={selectedFormat}
                   onChange={(val) => handleFormatChange(val as ExternalFormat)}
@@ -209,7 +210,7 @@ export function ImportExternalModal({
                     { value: 'proton_csv', label: 'Proton Pass CSV' },
                     { value: 'roboform_csv', label: 'RoboForm CSV' },
                     { value: 'enpass_csv', label: 'Enpass CSV' },
-                    { value: 'browser_csv', label: 'Chrome / Edge / Firefox CSV' },
+                    { value: 'browser_csv', label: 'Chromium / Edge / Firefox CSV' },
                     { value: 'generic_csv', label: 'Generic CSV' },
                   ]}
                 />

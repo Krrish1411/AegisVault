@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.15] — 2026-12-24
+- **Welcome Screen & Native Android Polish (`VaultMotion.tsx`, `WelcomeScreen.tsx`)**: Added `min-w-0` on hero grid tracks & `RevealBlock`, wrapped preview rows to eliminate 360px right-edge clipping, fixed `sticky top-0`, improved Light-mode badge contrast, hid the desktop Download Hub on native Android, and updated branding to `"Chromium-based browsers"`.
+- **Inline Fingerprint Opt-In & Auto-Lock Race Fix (`CreateVaultModal.tsx`, `RecoverySetupModal.tsx`, `App.tsx`, `biometricAuth.ts`, `SettingsScreen.tsx`)**: Added inline Fingerprint `SquashSwitch` in Create Vault, synced `isRecoverySetupOpen` in `RecoverySetupModal`, and wrapped biometric/autofill prompts in `beginSystemDialog()` / `endSystemDialog()`.
+- **Mobile Shell Overhaul & Android Back Button (`AppShell.tsx`, `MobileBottomNav.tsx`, `Toast.tsx`, `Sheet.tsx`, 5 list screens, `MainActivity.java`, `App.tsx`)**: Full-height solid mobile drawer, 5-column equal bottom nav, safe-area `Toast`/`Sheet`, zero mobile double scrollbars, Settings/Import 360px polish, `OnBackPressedCallback` back handler, and version bump to `1.0.15` (`versionCode 16`).
+
 ## [1.0.14] — 2026-12-24
 - **Notch Safe-Area & 360px Mobile Overflow Fixes (`globals.css`, `WelcomeScreen.tsx`, `AppShell.tsx`, `UnlockScreen.tsx`, `Dialog.tsx`, `CreateVaultModal.tsx`)**: Applied unified `--safe-top`/`--safe-bottom` (`env()` + Capacitor 8 `--safe-area-inset-*`), added `overflow-x-hidden` viewport clamping, responsive mobile header CTA, and wrap-safe dialog/criteria rows to eliminate clipping on 360px phones.
 - **Android Biometric Onboarding Step (`CreateVaultModal.tsx`)**: Added an optional Fingerprint / Face (`BIOMETRIC_STRONG`) setup dialog after `RecoverySetupModal` on native platforms that awaits `appVaultService.setupBiometricUnlock()` before navigating to `/dashboard`.
