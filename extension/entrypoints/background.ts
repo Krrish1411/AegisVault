@@ -5,12 +5,16 @@ import { generateSecureId } from '@aegis/lib/security/ids';
 import { generateTotp } from '@aegis/domain/totp/totpEngine';
 import { generatePassword } from '@aegis/domain/generator/secretGenerator';
 import type { DecryptedVaultDomain, LoginPayload, VaultItemEnvelope } from '@aegis/domain/vault/types';
+import { sha256Hex } from '../lib/clipboardHash';
 import { doesUrlMatchOrigin, getRegistrableDomain, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
 import { createEncryptedVault, decryptVaultPayloadWithKey, reencryptVaultPayload, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
 const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 67108864, timeCost: 3, parallelism: 1 };
 const VAULT_STORAGE_KEY = 'aegis_ext_encrypted_vault_v1';
 const AUTO_LOCK_ALARM = 'aegis_ext_auto_lock';
+const CLIPBOARD_ALARM = 'aegis_ext_clear_clipboard';
+const CLIPBOARD_HASH_KEY = 'aegis_ext_clipboard_hash_v1';
+const CLIPBOARD_CLEAR_MS = 30_000; // Chrome's shortest alarm
 const LOCK_MODE_STORAGE_KEY = 'aegis_ext_lock_mode_v1';
 type LockMode = '5m' | '10m' | 'every_fill';
 let currentLockMode: LockMode = '5m';
@@ -246,6 +250,51 @@ function keepPendingItems(
   };
 }
 
+/** Keeps a hash of what was copied, never the value, and clears after 30 seconds. */
+async function scheduleClipboardClear(value: string): Promise<void> {
+  await sessionSet(CLIPBOARD_HASH_KEY, await sha256Hex(value));
+  browser.alarms.create(CLIPBOARD_ALARM, { when: Date.now() + CLIPBOARD_CLEAR_MS });
+}
+
+async function clearClipboardIfOurs(): Promise<void> {
+  const hash = await sessionGet<string>(CLIPBOARD_HASH_KEY);
+  if (!hash) return;
+  await sessionRemove([CLIPBOARD_HASH_KEY]);
+
+  const offscreen = (globalThis as unknown as {
+    chrome?: {
+      offscreen?: {
+        createDocument: (o: { url: string; reasons: string[]; justification: string }) => Promise<void>;
+        closeDocument: () => Promise<void>;
+      };
+    };
+  }).chrome?.offscreen;
+
+  if (offscreen) {
+    await offscreen
+      .createDocument({
+        url: 'offscreen.html',
+        reasons: ['CLIPBOARD'],
+        justification: 'Clear a copied password from the clipboard after 30 seconds',
+      })
+      .catch(() => undefined); // already open
+    try {
+      await browser.runtime.sendMessage({ type: 'OFFSCREEN_CLEAR_CLIPBOARD', hash });
+    } finally {
+      await offscreen.closeDocument().catch(() => undefined);
+    }
+    return;
+  }
+
+  // Firefox's background page has the clipboard itself
+  try {
+    const current = await navigator.clipboard.readText();
+    if ((await sha256Hex(current)) === hash) await navigator.clipboard.writeText('');
+  } catch {
+    // Nothing more can be done without the permission
+  }
+}
+
 export interface ExtensionLoginSummary {
   id: string;
   title: string;
@@ -272,7 +321,8 @@ export type ExtensionMessage =
   | { type: 'GET_TOTP'; id: string }
   | { type: 'GENERATE_PASSWORD'; length?: number }
   | { type: 'ADD_LOGIN'; title: string; username: string; password: string; url: string }
-  | { type: 'EXPORT_BACKUP'; backupPassword: string };
+  | { type: 'EXPORT_BACKUP'; backupPassword: string }
+  | { type: 'CLIPBOARD_COPIED'; value: string };
 
 export default defineBackground(() => {
   void browser.storage.local.get(LOCK_MODE_STORAGE_KEY).then((res) => {
@@ -291,6 +341,9 @@ export default defineBackground(() => {
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === AUTO_LOCK_ALARM) {
       void lockVault();
+    }
+    if (alarm.name === CLIPBOARD_ALARM) {
+      void clearClipboardIfOurs();
     }
   });
 
@@ -325,6 +378,7 @@ async function handleMessage(
       'GENERATE_PASSWORD',
       'ADD_LOGIN',
       'EXPORT_BACKUP',
+      'CLIPBOARD_COPIED',
     ]);
     if (extOnlyTypes.has(msg.type) && !isExtSender) {
       return { ok: false, error: 'Unauthorized sender' };
@@ -722,6 +776,11 @@ async function handleMessage(
         await rebuildDomainHashIndex(nextDomain);
         await resetAutoLockAlarm();
         return { ok: true, id: item.id };
+      }
+
+      case 'CLIPBOARD_COPIED': {
+        await scheduleClipboardClear(msg.value);
+        return { ok: true };
       }
 
       case 'EXPORT_BACKUP': {

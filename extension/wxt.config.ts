@@ -45,7 +45,7 @@ export default defineConfig({
     '@aegis': aegisSrcDir,
     '@': aegisSrcDir,
   },
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'AegisVault — Zero-Knowledge Password & 2FA',
     description: 'Offline-first zero-knowledge password manager, generator & TOTP autofill for Chromium-based browsers & Firefox.',
     version: '1.0.19',
@@ -55,11 +55,20 @@ export default defineConfig({
       48: 'icon/48.png',
       128: 'icon/128.png',
     },
-    permissions: ['storage', 'alarms', 'idle', 'activeTab', 'tabs'],
+    permissions: [
+      'storage',
+      'alarms',
+      'idle',
+      'activeTab',
+      'tabs',
+      'clipboardRead',
+      'clipboardWrite',
+      ...(browser === 'firefox' ? [] : ['offscreen']),
+    ],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none';",
     },
-  },
+  }),
   vite: () => ({
     plugins: [resolveAegisAliases()],
     resolve: {

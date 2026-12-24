@@ -28,8 +28,6 @@ function toOpenableUrl(raw: string | undefined): string | null {
 }
 
 const PAGE_SIZE = 25;
-const CLIPBOARD_CLEAR_MS = 30_000;
-
 export function App() {
   const params = React.useMemo(() => new URLSearchParams(window.location.search), []);
   const isAutofillMode = params.get('mode') === 'autofill';
@@ -61,19 +59,9 @@ export function App() {
   const [newPin, setNewPin] = React.useState('');
   const [pinMessage, setPinMessage] = React.useState('');
 
-  const scheduleClipboardClear = React.useCallback((expectedValue: string) => {
-    setTimeout(() => {
-      void (async () => {
-        try {
-          const current = await navigator.clipboard.readText();
-          if (current === expectedValue) {
-            await navigator.clipboard.writeText('');
-          }
-        } catch {
-          // Ignore clipboard read permission issues on background timers
-        }
-      })();
-    }, CLIPBOARD_CLEAR_MS);
+  // The background clears the clipboard, because this popup is usually closed by then
+  const scheduleClipboardClear = React.useCallback((value: string) => {
+    void browser.runtime.sendMessage({ type: 'CLIPBOARD_COPIED', value });
   }, []);
 
   const loadState = React.useCallback(async () => {
