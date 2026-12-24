@@ -1,10 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
+import { webcrypto } from 'node:crypto';
 
-// Polyfill crypto.randomUUID and getRandomValues if missing in test environment
-if (!globalThis.crypto) {
-  // @ts-expect-error test polyfill
-  globalThis.crypto = {};
+// Ensure full WebCrypto (including crypto.subtle & randomUUID) is available in jsdom across Node 18+
+if (!globalThis.crypto || !globalThis.crypto.subtle) {
+  Object.defineProperty(globalThis, 'crypto', {
+    value: webcrypto,
+    configurable: true,
+  });
 }
 
 if (!globalThis.crypto.randomUUID) {

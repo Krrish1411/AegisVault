@@ -81,10 +81,16 @@ public class AutofillAuthActivity extends FragmentActivity {
                 ? getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS, AutofillId.class)
                 : getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS);
 
-        if (usernameId == null && usernameIds != null && !usernameIds.isEmpty()) usernameId = usernameIds.get(0);
-        if (passwordId == null && passwordIds != null && !passwordIds.isEmpty()) passwordId = passwordIds.get(0);
+        final AutofillId resolvedUsernameId =
+                (usernameId == null && usernameIds != null && !usernameIds.isEmpty())
+                        ? usernameIds.get(0)
+                        : usernameId;
+        final AutofillId resolvedPasswordId =
+                (passwordId == null && passwordIds != null && !passwordIds.isEmpty())
+                        ? passwordIds.get(0)
+                        : passwordId;
 
-        if ((!pickerMode && recordId == null) || (usernameId == null && passwordId == null)) {
+        if ((!pickerMode && recordId == null) || (resolvedUsernameId == null && resolvedPasswordId == null)) {
             setResult(Activity.RESULT_CANCELED);
             finish();
             return;
@@ -149,9 +155,9 @@ public class AutofillAuthActivity extends FragmentActivity {
                     }
                 }
                 if (pickerMode) {
-                    showVaultPicker(searchHint, matchedIds, usernameId, passwordId);
+                    showVaultPicker(searchHint, matchedIds, resolvedUsernameId, resolvedPasswordId);
                 } else {
-                    releaseDecryptedDataset(recordId, usernameId, passwordId);
+                    releaseDecryptedDataset(recordId, resolvedUsernameId, resolvedPasswordId);
                 }
             }
 

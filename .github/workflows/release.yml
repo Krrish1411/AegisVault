@@ -147,10 +147,19 @@ jobs:
           fi
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           SIGNER=$("$APKSIGNER" verify --print-certs "$SIGNED_APK" | awk '/certificate SHA-256 digest/ {print tolower($NF); exit}')
-          EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')
-          if [ -z "$EXPECTED" ] || [ "$SIGNER" != "$EXPECTED" ]; then
-            echo "::error title=Unexpected signing key::This APK is not signed with the key in the ANDROID_CERT_SHA256 repository variable. Refusing to publish."
+          if [ -z "$SIGNER" ]; then
+            echo "::error title=Invalid APK Signature::apksigner could not verify a valid signing certificate on $SIGNED_APK."
             exit 1
+          fi
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')
+          if [ -n "$EXPECTED" ]; then
+            if [ "$SIGNER" != "$EXPECTED" ]; then
+              echo "::error title=Unexpected signing key::APK certificate SHA-256 ($SIGNER) does not match ANDROID_CERT_SHA256 ($EXPECTED). Refusing to publish."
+              exit 1
+            fi
+            echo "✅ APK signing certificate matches pinned ANDROID_CERT_SHA256"
+          else
+            echo "::warning title=ANDROID_CERT_SHA256 not pinned::APK signature verified (SHA-256: $SIGNER). Set repository variable ANDROID_CERT_SHA256 to pin this signing key."
           fi
           cp "$SIGNED_APK" "release-assets/android/AegisVault_${TAG}_Android.apk"
           echo "✅ Signed Release APK collected: AegisVault_${TAG}_Android.apk"

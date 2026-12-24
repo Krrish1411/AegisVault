@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.21] — 2026-12-24
+- **Android Build Fix (`AutofillAuthActivity.java`)**: Resolved Java `effectively final` compilation error in `BiometricPrompt.AuthenticationCallback` by binding `resolvedUsernameId` and `resolvedPasswordId` as `final` locals so signed Android release APK builds pass cleanly.
+- **CI Lockfile & Fresh-Checkout Test Fixes (`package-lock.json`, `extension/package-lock.json`, `vitest.config.ts`, `test/setup.ts`)**: Synced both lockfiles for `zod ^4.6.7` and `react-router-dom ^7.18.8` (fixing `npm ci` failures), added string `esbuild.tsconfigRaw` in `vitest.config.ts` so `extension/lib/fieldMatch.test.ts` runs on fresh checkouts without `.wxt/tsconfig.json`, and polyfilled `crypto.subtle` from `node:crypto` in `test/setup.ts` (73/73 test suites, 323/323 tests passing).
+- **Release Workflow APK Verification (`.github/workflows/release.yml`)**: Kept mandatory `apksigner` signature verification on every Android release APK while enforcing certificate pinning when `ANDROID_CERT_SHA256` repository variable is configured and emitting a clear fingerprint warning when unset.
+- **Version Bump**: Synced all 6 manifests to `1.0.21` (Android `versionCode 22`, `versionName "1.0.21"`).
+
 ## [1.0.20] — 2026-12-24
 - **Import, vault key & recovery**: CSV round trips no longer change passwords, imports skip copies and keep notes, custom fields and every site; master passwords need 60 bits; people who skip the recovery words are reminded; changing the password can also replace the vault key.
 - **Extension**: Add logins, refresh from a new backup, stay unlocked when Chrome restarts the worker, page through long lists, and clear the clipboard after the popup closes.

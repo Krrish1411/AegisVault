@@ -4,6 +4,14 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  esbuild: {
+    tsconfigRaw: JSON.stringify({
+      compilerOptions: {
+        target: 'es2022',
+        jsx: 'react-jsx',
+      },
+    }),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

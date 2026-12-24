@@ -1,8 +1,8 @@
 # AegisVault — Current State & v1.0 Release Roadmap
 
 ## Verified Baseline
-- **Repo**: `krrish1411/AegisVault` (`v1.0.20` / `versionCode 21`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 63/63 files | `build` passes | `extension` typecheck & build pass | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
+- **Repo**: `krrish1411/AegisVault` (`v1.0.21` / `versionCode 22`).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & build pass | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
 - **v1.0.13 Completed (Phases 1–4)**:
   - **Android Zero-Leak Privacy Gate & Settings Toggle**: `autofill_privacy_mask` (default `true`) shows only `"Unlock AegisVault"` until biometric unlock; single match auto-fills, 2+ matches open `FLAG_SECURE` picker with `★ ` exact matches first.
   - **Browser Extension Zero-Leak Autofill & 6-Digit PIN**: Salted SHA-256 domain hash index (`storage.local`), Argon2id 6-digit session PIN (`storage.session` RAM-only, 5-strike wipe), anti-phishing `sender.url` + cross-origin iframe checks, email+password badge only on matching sites, isolated `chrome-extension://` PIN unlock popup, password peek, 30s clipboard auto-clear, and `5m`/`10m`/`every_fill` auto-lock controls.
