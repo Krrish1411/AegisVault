@@ -36,7 +36,15 @@ export function useFocusTrap(
     if (focusableElements.length > 0) {
       // Small timeout allows animation/portal mount
       const timer = setTimeout(() => {
-        focusableElements[0]?.focus();
+        // A field with autoFocus already has the focus: leave it there
+        if (container.contains(document.activeElement) && document.activeElement !== container) return;
+        // Only a mouse or trackpad user starts in the field; on touch that would open the keyboard
+        const hasFinePointer =
+          typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+        const preferred = hasFinePointer
+          ? container.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
+          : null;
+        (preferred ?? focusableElements[0])?.focus();
       }, 50);
       cleanup = () => clearTimeout(timer);
     } else {

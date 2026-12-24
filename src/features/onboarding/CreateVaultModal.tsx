@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { Shield, Lock, Fingerprint } from 'lucide-react';
+import { AlertTriangle, Lock, Fingerprint } from 'lucide-react';
 import { Dialog } from '@/ui/primitives/Dialog';
 import { Button } from '@/ui/primitives/Button';
 import { Input } from '@/ui/primitives/Input';
@@ -12,6 +12,7 @@ import { RecoverySetupModal } from '@/features/recovery/RecoverySetupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
 import { validateMasterPassword } from '@/security/crypto/passwordPolicy';
+import { setRecoveryCheckPending } from '@/lib/platform/recoveryReminder';
 import { useUiStore } from '@/state/uiStore';
 
 export interface CreateVaultModalProps {
@@ -78,6 +79,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
         vaultName: vaultName.trim(),
         masterPassword: password,
       });
+      setRecoveryCheckPending(true);
 
       let bioEnabledNow = false;
       if (Capacitor.isNativePlatform() && biometricAvailable && enableBiometricOnCreate) {
@@ -94,10 +96,10 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
       }
 
       addToast({
-        title: bioEnabledNow ? 'Vault & Biometrics Ready' : 'Vault Initialized',
+        title: 'Your vault is ready',
         description: bioEnabledNow
-          ? 'Your 256-bit vault is created and hardware Fingerprint unlock is active.'
-          : 'Your 256-bit encrypted vault has been created with BIP39 recovery wrapping.',
+          ? 'Fingerprint unlock is on. Next, write down your recovery words.'
+          : 'Next, write down your recovery words.',
         variant: 'success',
       });
 
@@ -116,8 +118,8 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
-        title="Create Encrypted Vault"
-        description="Your master password protects your 256-bit encryption key across all your vaults. It is never transmitted or persisted in plaintext."
+        title="Create your vault"
+        description="Only you can open it. Your master password never leaves this device."
       >
         <form onSubmit={handleCreate} className="space-y-4 pt-2">
           <div className="space-y-1.5">
@@ -126,6 +128,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
             </label>
             <Input
               id="create-vault-name"
+              data-autofocus
               value={vaultName}
               onChange={(e) => setVaultName(e.target.value)}
               placeholder="e.g. Personal Vault…"
@@ -197,17 +200,21 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
             </div>
           )}
 
-          <div className="rounded-xl border border-border bg-background/70 p-3.5 text-[13px] text-text-secondary space-y-1">
-            <p className="flex items-center gap-2 font-semibold text-ink">
-              <Shield className="h-4 w-4 text-accent" />
-              <span>Zero-Knowledge Cryptographic Invariant</span>
-            </p>
-            <p className="leading-relaxed">
-              Your master password derives an Argon2id wrapping key inside a Web Worker to unlock your random 256-bit Vault Encryption Key locally.
-            </p>
+          <div className="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 p-3.5 text-[13px] leading-relaxed text-text-secondary">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold text-ink">Nobody can reset a forgotten master password</p>
+              <p>You&apos;ll get 24 recovery words next. Keep them on paper.</p>
+              {!Capacitor.isNativePlatform() && !('__TAURI_INTERNALS__' in window) && (
+                <p>
+                  This vault lives in this browser. Clearing the browser&apos;s site data deletes it, so export a backup
+                  after you add your first logins.
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2.5 border-t border-border bg-surface pb-1 pt-3">
             <Button
               type="button"
               variant="ghost"
@@ -220,7 +227,7 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
 
             <Button type="submit" size="sm" isLoading={isCreating} disabled={isCreating} className="gap-2">
               <Lock className="h-3.5 w-3.5" />
-              <span>Create & Encrypt Vault</span>
+              <span>Create vault</span>
             </Button>
           </div>
         </form>
