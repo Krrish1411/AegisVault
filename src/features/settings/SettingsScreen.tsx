@@ -429,7 +429,7 @@ export function SettingsScreen() {
             <CardHeader>
               <CardTitle className="text-base font-semibold">Master Password & Key Management</CardTitle>
               <CardDescription className="text-xs">
-                Update your master passphrase. The underlying Vault Encryption Key is re-wrapped with zero re-encryption delay.
+                Change your master password, check your recovery words, or make the vault harder to guess.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -438,7 +438,7 @@ export function SettingsScreen() {
                   <KeyRound className="h-5 w-5 text-accent shrink-0" />
                   <div>
                     <p className="text-xs font-semibold text-text-primary">Master Passphrase</p>
-                    <p className="text-xs text-text-secondary">Argon2id key derivation & XChaCha20 wrapping</p>
+                    <p className="text-xs text-text-secondary">Opens this vault on this device</p>
                   </div>
                 </div>
 
@@ -450,7 +450,7 @@ export function SettingsScreen() {
                     className="text-xs gap-1.5 text-accent"
                   >
                     <Cpu className="h-3.5 w-3.5" />
-                    <span>Upgrade KDF</span>
+                    <span>Strengthen encryption</span>
                   </Button>
                   <Button
                     size="sm"
@@ -1837,10 +1837,10 @@ export function SettingsScreen() {
                   <Shield className="h-5 w-5 text-accent" />
                   <CardTitle className="text-base font-semibold">About AegisVault</CardTitle>
                 </div>
-                <Badge variant="accent">v1.0.0 Stable</Badge>
+                <Badge variant="accent">v{CURRENT_APP_VERSION}</Badge>
               </div>
               <CardDescription className="text-xs">
-                Zero-knowledge, local-first privacy vault with military-grade authenticated cryptography.
+                A password vault that stays on your device, encrypted with Argon2id and XChaCha20-Poly1305.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

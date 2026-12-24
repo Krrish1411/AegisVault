@@ -177,7 +177,7 @@ export function GeneratorScreen() {
             <span>Secret Generator</span>
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            CSPRNG unbiased entropy engine. Generated exclusively in local memory.
+            Makes random passwords and passphrases on this device.
           </p>
         </div>
 
@@ -573,9 +573,9 @@ export function GeneratorScreen() {
         <CardContent className="p-4 flex items-start gap-3">
           <ShieldCheck className="h-5 w-5 text-accent shrink-0 mt-0.5" />
           <div className="text-xs text-text-secondary space-y-1">
-            <p className="font-semibold text-text-primary">Cryptographic Entropy & Rejection Sampling</p>
+            <p className="font-semibold text-text-primary">How these are made</p>
             <p>
-              AegisVault utilizes browser CSPRNG (<code className="font-mono text-text-primary">crypto.getRandomValues</code>) with rejection sampling to eliminate modulo bias. Secrets never leave local memory and are never persisted to disk or sent across networks.
+              Your device's own secure random numbers pick every character, so each one is equally likely. Nothing is saved or sent unless you save it yourself.
             </p>
           </div>
         </CardContent>

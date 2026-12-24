@@ -85,7 +85,7 @@ export function GeneratorModal({ open, onOpenChange, onSelectSecret }: Generator
       open={open}
       onOpenChange={onOpenChange}
       title="Generate High-Entropy Secret"
-      description="CSPRNG random password generator with unbiased rejection sampling."
+      description="Make a random password on this device."
     >
       <div className="space-y-5 pt-2">
         {/* Tab switcher */}

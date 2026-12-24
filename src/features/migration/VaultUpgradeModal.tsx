@@ -63,8 +63,8 @@ export function VaultUpgradeModal({
       await sqliteVaultRepository.replaceAtomically(upgradedContainer);
 
       addToast({
-        title: 'KDF Parameters Upgraded',
-        description: `Upgraded Argon2id KDF to ${(memoryCost / (1024 * 1024)).toFixed(0)} MB memory cost. Vault key re-wrapped with zero data loss.`,
+        title: 'Encryption strengthened',
+        description: `Each guess at your master password now takes ${(memoryCost / (1024 * 1024)).toFixed(0)} MB of memory.`,
         variant: 'success',
       });
 
@@ -135,7 +135,7 @@ export function VaultUpgradeModal({
           <SecretInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Confirm master passphrase to re-wrap key..."
+            placeholder="Your master password"
             disabled={isUpgrading}
             allowCopy={false}
           />
@@ -159,7 +159,7 @@ export function VaultUpgradeModal({
             className="gap-1.5"
           >
             <ArrowUpCircle className="h-3.5 w-3.5" />
-            <span>{isUpgrading ? 'Upgrading KDF...' : 'Apply KDF Upgrade'}</span>
+            <span>{isUpgrading ? 'Working…' : 'Strengthen encryption'}</span>
           </Button>
         </div>
       </form>

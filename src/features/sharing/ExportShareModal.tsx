@@ -148,12 +148,15 @@ export function ExportShareModal({
             value={role}
             onChange={(val) => setRole(val as SharingRole)}
             options={[
-              { value: 'member', label: 'Member', description: 'Can use and edit shared items' },
-              { value: 'view_only', label: 'View Only', description: 'Read-only access' },
-              { value: 'admin', label: 'Admin', description: 'Full administrative access' },
-              { value: 'restricted', label: 'Restricted', description: 'Minimal access' },
+              { value: 'member', label: 'Member', description: 'Asks them to keep the items up to date' },
+              { value: 'view_only', label: 'View Only', description: 'Asks them not to change the items' },
+              { value: 'admin', label: 'Admin', description: 'Asks them to manage the items' },
+              { value: 'restricted', label: 'Restricted', description: 'Asks them to use the items only when needed' },
             ]}
           />
+          <p className="text-[13px] leading-relaxed text-text-secondary">
+            This is a request, not a lock. Anyone with the file and its passphrase can read and copy everything in it.
+          </p>
         </div>
 
         <div className="space-y-1">

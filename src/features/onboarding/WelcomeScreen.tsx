@@ -305,7 +305,7 @@ export function WelcomeScreen() {
                       className="font-mono text-xs sm:text-[13px] text-ink leading-snug block break-words"
                       title="Only checks GitHub for app updates & developer notices (can be turned off in Settings)."
                     >
-                      Local Vault · 0 Network Calls* · Argon2id 64 MB
+                      Stored on this device · No account · No tracking
                     </span>
                     <span className="text-[11px] text-text-secondary leading-snug block mt-0.5">
                       *Only checks GitHub for updates &amp; notices (toggleable in Settings)
@@ -359,7 +359,7 @@ export function WelcomeScreen() {
                         }`}
                       >
                         {previewCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{previewCopied ? 'Copied · 20s' : 'Copy'}</span>
+                        <span>{previewCopied ? 'Copied' : 'Copy'}</span>
                       </button>
                     </div>
                   </div>
@@ -581,7 +581,7 @@ export function WelcomeScreen() {
                     Platform Download Hub
                   </h2>
                   <p className="text-sm sm:text-base text-text-secondary">
-                    GitHub Releases builds for Android, Linux, Windows, iOS/macOS PWA, and Browser Extensions — or launch directly in your browser enclave.
+                    GitHub Releases builds for Android, Linux, Windows, iOS/macOS PWA, and Browser Extensions — or use it right here in your browser.
                   </p>
                 </div>
                 <Button
@@ -590,7 +590,7 @@ export function WelcomeScreen() {
                   className="gap-2 shrink-0 min-h-[44px]"
                 >
                   <Globe className="h-4 w-4" />
-                  <span>Launch Web Browser Enclave</span>
+                  <span>Open in this browser</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -625,7 +625,7 @@ export function WelcomeScreen() {
                       icon: Globe,
                       title: 'iOS & macOS (PWA)',
                       desc: 'Safari Add to Home Screen / Dock · Zero Install',
-                      cta: 'PWA & Browser Enclave',
+                      cta: 'Install steps',
                     },
                     {
                       tab: 'extension' as PlatformDownloadTab,

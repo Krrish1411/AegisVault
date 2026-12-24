@@ -77,7 +77,7 @@ export function PlatformDownloadModal({
       open={open}
       onOpenChange={onOpenChange}
       title="Download & Verify AegisVault"
-      description="Zero-telemetry builds produced by GitHub Actions workflows. Verify checksums or run instantly inside your browser enclave."
+      description="Every file is built on GitHub from the public code. Check its checksum before you install, or use the app in your browser."
       size="3xl"
     >
       <div className="space-y-5 pt-1">
@@ -157,19 +157,19 @@ export function PlatformDownloadModal({
                   </Badge>
                 </div>
                 <h3 className="text-sm font-bold text-ink">
-                  Immutable Hash Verification
+                  Check your download
                 </h3>
                 <p className="text-[13px] text-text-secondary leading-relaxed">
-                  Verify that the APK from GitHub Releases is bit-for-bit identical to the GitHub Actions build:
+                  Check that the APK you downloaded matches the checksum in SHA256SUMS.txt on the same release:
                 </p>
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
                   <code className="text-xs font-mono text-ink truncate">
-                    sha256sum AegisVault-Release.apk
+                    sha256sum AegisVault_*_Android.apk
                   </code>
                   <button
                     type="button"
                     onClick={() =>
-                      void handleCopyCommand('apk-sha', 'sha256sum AegisVault-Release.apk')
+                      void handleCopyCommand('apk-sha', 'sha256sum AegisVault_*_Android.apk')
                     }
                     aria-label="Copy SHA-256 check command"
                     className="p-1.5 rounded-md text-text-secondary hover:text-ink hover:bg-surface-elevated cursor-pointer shrink-0"
@@ -229,14 +229,14 @@ export function PlatformDownloadModal({
                     <span>Zero Telemetry</span>
                   </span>
                   <Badge variant="warning" className="text-xs font-mono">
-                    Network Verified
+                    Open source
                   </Badge>
                 </div>
                 <h3 className="text-sm font-bold text-ink">
-                  Zero Spyware &amp; Zero Tracking Proof
+                  What the app connects to
                 </h3>
                 <p className="text-[13px] text-text-secondary leading-relaxed">
-                  Zero analytics pixels, zero crash-reporting servers, zero cloud vault sync. <code className="font-mono text-xs text-ink">networkGuard.ts</code> blocks all outbound requests except opt-in HIBP k-Anonymity prefix checks.
+                  Zero analytics pixels, zero crash-reporting servers, zero cloud vault sync. <code className="font-mono text-xs text-ink">networkGuard.ts</code> blocks every request except these: update checks on GitHub (on by default, you can turn them off in Settings), and the sync server you choose.
                 </p>
                 <a
                   href={NETWORK_GUARD_URL}
@@ -296,7 +296,7 @@ export function PlatformDownloadModal({
                 }}
                 className="gap-2 shrink-0 min-h-[44px]"
               >
-                <span>Launch Web Browser Enclave</span>
+                <span>Open in this browser</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -425,7 +425,7 @@ export function PlatformDownloadModal({
                 }}
                 className="gap-2"
               >
-                <span>Or Launch Web Browser Enclave</span>
+                <span>Or open in this browser</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
               <a
@@ -474,7 +474,7 @@ export function PlatformDownloadModal({
             <div className="rounded-xl border border-accent/35 bg-accent/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-sm font-bold text-ink">
-                  Ready in 1 Tap inside your Browser Enclave
+                  Use it right here in your browser
                 </div>
                 <p className="text-[13px] text-text-secondary">
                   Start creating or unlocking your local Argon2id + XChaCha20 vault immediately.
@@ -488,7 +488,7 @@ export function PlatformDownloadModal({
                 }}
                 className="gap-2 shrink-0 min-h-[44px]"
               >
-                <span>Launch Web Browser Enclave</span>
+                <span>Open in this browser</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>

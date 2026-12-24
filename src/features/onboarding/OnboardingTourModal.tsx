@@ -27,7 +27,7 @@ const TOUR_STEPS = [
   {
     icon: KeyRound,
     badge: 'Step 3 of 3 · 24-Word Key & Auto-Backups',
-    title: 'Stay Unbreakable Offline',
+    title: 'Keep a way back in',
     description:
       'Keep your 24-word recovery phrase safe and enable Auto Encrypted Backups in Settings so you never lose access.',
   },

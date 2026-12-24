@@ -20,7 +20,7 @@ describe('SecurityCenterScreen UI', () => {
     expect(screen.getByText('Security Center')).toBeInTheDocument();
     expect(screen.getByText('Re-Scan Vault')).toBeInTheDocument();
     expect(screen.getByText('Export Backup')).toBeInTheDocument();
-    expect(screen.getByText(/Optimal Security Posture|Action Required/i)).toBeInTheDocument();
+    expect(screen.getByText(/in good shape|a few things to fix|need changing/i)).toBeInTheDocument();
   });
 
   it('should render consolidated merged cards for accounts with multiple security findings and isolate single issues on filter click', async () => {
