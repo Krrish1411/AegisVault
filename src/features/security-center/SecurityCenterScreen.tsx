@@ -349,7 +349,7 @@ export function SecurityCenterScreen() {
                 <Key className="h-3.5 w-3.5 text-accent" />
                 <span>BIP39 Recovery</span>
               </div>
-              <p className="text-[11px] text-text-secondary">24-Word Wrap Active</p>
+              <p className="text-[11px] text-text-secondary">24-Word Recovery Key</p>
             </div>
 
             {/* Network Offline */}
@@ -358,7 +358,7 @@ export function SecurityCenterScreen() {
                 <WifiOff className="h-3.5 w-3.5 text-accent" />
                 <span>Network Policy</span>
               </div>
-              <p className="text-[11px] text-text-secondary">0 Outbound Requests</p>
+              <p className="text-[11px] text-text-secondary">Offline Vault · Update Check Only</p>
             </div>
           </div>
         </CardContent>

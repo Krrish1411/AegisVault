@@ -226,7 +226,11 @@ export function ImportExternalModal({
               </div>
 
               <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                {parsedData.items.map((item) => (
+                {parsedData.items.length === 0 ? (
+                  <p className="text-xs text-text-secondary p-3 rounded-md bg-surface-subtle">
+                    No valid login rows found. Expected CSV columns: <code className="font-mono">name/title, url, username, password</code>.
+                  </p>
+                ) : parsedData.items.map((item) => (
                   <div
                     key={item.id}
                     className="flex items-center justify-between p-2 rounded-md bg-surface-subtle text-xs"
@@ -255,7 +259,7 @@ export function ImportExternalModal({
                 variant="default"
                 size="sm"
                 onClick={handleCommitImport}
-                disabled={isImporting}
+                disabled={isImporting || parsedData.items.length === 0}
                 className="gap-1.5"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />

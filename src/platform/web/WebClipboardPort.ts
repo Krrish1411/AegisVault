@@ -78,24 +78,50 @@ export class WebClipboardPort implements ClipboardPort {
     return '';
   }
 
+  private pendingClearOnFocus = false;
+  private focusRetryCleanup: (() => void) | null = null;
+
+  private scheduleRetryOnFocus(): void {
+    this.pendingClearOnFocus = true;
+    if (this.focusRetryCleanup || typeof document === 'undefined' || typeof window === 'undefined') {
+      return;
+    }
+    const retry = () => {
+      if (document.visibilityState !== 'visible' || !this.pendingClearOnFocus) return;
+      this.pendingClearOnFocus = false;
+      if (this.focusRetryCleanup) {
+        this.focusRetryCleanup();
+        this.focusRetryCleanup = null;
+      }
+      void this.clear().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', retry);
+    window.addEventListener('focus', retry);
+    this.focusRetryCleanup = () => {
+      document.removeEventListener('visibilitychange', retry);
+      window.removeEventListener('focus', retry);
+    };
+  }
+
   async clear(): Promise<void> {
     if (this.clearTimer) {
       clearTimeout(this.clearTimer);
       this.clearTimer = null;
     }
 
-    if (this.lastWrittenHash === null) {
+    if (this.lastWrittenHash === null && !this.pendingClearOnFocus) {
       return;
     }
 
     const expectedHash = this.lastWrittenHash;
     this.lastWrittenHash = null;
 
-    if (navigator.clipboard?.readText) {
+    if (expectedHash && navigator.clipboard?.readText) {
       try {
         const current = await navigator.clipboard.readText();
         const currentHash = await this.hashText(current);
         if (currentHash !== expectedHash) {
+          this.pendingClearOnFocus = false;
           return;
         }
       } catch {
@@ -106,11 +132,18 @@ export class WebClipboardPort implements ClipboardPort {
     const nativePlugin = this.getNativeClipboardPlugin();
     if (nativePlugin && typeof nativePlugin.clear === 'function') {
       await nativePlugin.clear();
+      this.pendingClearOnFocus = false;
       return;
     }
 
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText('');
+      try {
+        await navigator.clipboard.writeText('');
+        this.pendingClearOnFocus = false;
+      } catch {
+        if (expectedHash) this.lastWrittenHash = expectedHash;
+        this.scheduleRetryOnFocus();
+      }
     }
   }
 

@@ -239,6 +239,9 @@ export class AppVaultService implements VaultService {
       recoveryPhrase
     );
     await this.repository.create(container);
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => {});
+    }
     stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
 
     // Set in-memory session, sync settings, and build search index
@@ -260,6 +263,9 @@ export class AppVaultService implements VaultService {
     }
 
     const { domain, vaultKey } = await unlockEncryptedVault(input.masterPassword, container);
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => {});
+    }
     stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
     const { lastAt } = getLastAutoBackupMeta();
     if (!lastAt || !lastAt.startsWith(getLocalBackupDateStamp())) {
@@ -458,12 +464,6 @@ export class AppVaultService implements VaultService {
     revokeAllTrackedBlobUrls();
     void import('@/domain/security-center/workerScanClient').then((m) => m.clearCachedSecurityReport());
 
-    try {
-      await webClipboard.clear();
-    } catch {
-      // Best-effort clipboard wipe
-    }
-
     useSessionStore.getState().lock();
 
     if (broadcast && this.syncChannel) {
@@ -475,6 +475,9 @@ export class AppVaultService implements VaultService {
     }
     this.notify();
     logger.info('Vault locked, decrypted memory cleared', { component: 'AppVaultService' });
+
+    // Non-blocking best-effort clipboard wipe (never blocks instant UI lock)
+    void webClipboard.clear().catch(() => {});
   }
 
   async recoverVault(input: RecoverVaultInput): Promise<void> {
@@ -596,6 +599,9 @@ export class AppVaultService implements VaultService {
       await this.repository.replaceAtomically(container);
     } else {
       await this.repository.create(container);
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => {});
+    }
     stageEncryptedAutoBackup(JSON.stringify(container, null, 2));
     }
 

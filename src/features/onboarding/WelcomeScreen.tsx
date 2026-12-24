@@ -393,7 +393,9 @@ export function WelcomeScreen() {
 
                 <div className="px-4 sm:px-5 py-3 border-t border-border bg-surface-subtle text-xs sm:text-[13px] font-mono text-text-secondary flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <span>Auto-clears clipboard</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">Hardware Biometrics Ready</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {isNativeMobile ? 'Hardware Biometrics Ready' : 'Local Browser Storage · Offline'}
+                  </span>
                 </div>
               </div>
             </div>

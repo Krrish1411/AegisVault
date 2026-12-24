@@ -19,6 +19,10 @@ export type ExternalFormat =
   | 'generic_csv'
   | 'unknown';
 
+function unescapeCsvFormulaCell(value: string): string {
+  return /^'[=+\-@]/.test(value) ? value.slice(1) : value;
+}
+
 /**
  * Parses CSV text strictly following RFC 4180.
  * Handles multiline quoted fields, escaped quotes (""), commas, and mixed CRLF/LF line endings.
@@ -49,14 +53,14 @@ export function parseCsvRows(csvText: string): string[][] {
       }
     } else if (char === ',' && !inQuotes) {
       // Cell delimiter
-      currentRow.push(currentCell);
+      currentRow.push(unescapeCsvFormulaCell(currentCell));
       currentCell = '';
     } else if ((char === '\r' || char === '\n') && !inQuotes) {
       // Row delimiter
       if (char === '\r' && i + 1 < len && csvText[i + 1] === '\n') {
         i++; // Consume \n in \r\n
       }
-      currentRow.push(currentCell);
+      currentRow.push(unescapeCsvFormulaCell(currentCell));
       currentCell = '';
       if (currentRow.some((cell) => cell.trim().length > 0)) {
         rows.push(currentRow);
@@ -70,7 +74,7 @@ export function parseCsvRows(csvText: string): string[][] {
 
   // Flush remaining cell and row
   if (currentCell.length > 0 || currentRow.length > 0) {
-    currentRow.push(currentCell);
+    currentRow.push(unescapeCsvFormulaCell(currentCell));
     if (currentRow.some((cell) => cell.trim().length > 0)) {
       rows.push(currentRow);
     }
