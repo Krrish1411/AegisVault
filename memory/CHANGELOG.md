@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.25] — 2026-12-25
+- **Instant Last Backup Sync (`autoBackupQueue.ts`, `ExportBackupModal.tsx`, `DashboardScreen.tsx`)**: Fixed the swapped `aegisvault_last_auto_backup_at` key and added `aegisvault:backup-updated` + `visibilitychange` listeners so Dashboard updates instantaneously for both Auto and Manual backups.
+- **Autofill `::idx` Normalization & Resume Refresh (`AegisSqliteHelper.java`, `SqliteVaultRepository.ts`, `PasswordsScreen.tsx`, `DashboardScreen.tsx`)**: Normalized `${item.id}::${idx}` SQLite IDs across native and JS lookups, refreshed usage on WebView resume, and synced Dashboard `Pinned & Recently Used` with autofill history.
+- **Quick Tile Overlay & Update/Notice Hardening (`QuickFillTileActivity.java`, `AndroidManifest.xml`, `AegisQuickFillTileService.java`, `AutofillAuthActivity.java`, `githubNoticeService.ts`, `SettingsScreen.tsx`, `DeveloperNoticeModal.tsx`, `App.tsx`, `public/dev-notice.json`)**: Isolated Quick Settings Tile into a `singleInstance` empty-`taskAffinity` floating overlay (`finishAndRemoveTask()`), added `dev-notice.json` fallback to Update Checker with typed outcomes, and acknowledged each Developer Notice ID once on close.
+- **Version Bump**: Synced all 6 manifests and both lockfiles to `1.0.25` (Android `versionCode 26`, `versionName "1.0.25"`).
+
 ## [1.0.24] — 2026-12-25
 - **Android 60s Clipboard & 1-Tap Quick Tile (`AutofillAuthActivity.java`, `AegisBiometricPlugin.java`, `biometrics.ts`, `SettingsScreen.tsx`)**: Switched background clipboard auto-clear to an application-context direct clear on a 60s timer (canceling prior timers cleanly), added `requestAddQuickTile` (Android 13+ `StatusBarManager.requestAddTileService`), and added the `Add AegisVault Quick Tile` button in Settings.
 - **Dashboard Auto-Backup Sync & Top Settings Strip (`autoBackupQueue.ts`, `DashboardScreen.tsx`, `SettingsScreen.tsx`, `public/dev-notice.json`)**: Synced `aegisvault_last_backup_at` on auto-backup, updated Dashboard to compare auto/manual timestamps with an `Auto`/`Manual` badge, added a top-level version/update/notice strip in Settings, and refreshed `public/dev-notice.json`.
