@@ -44,8 +44,10 @@ public class AutofillAuthActivity extends FragmentActivity {
     public static final String EXTRA_PICKER_MODE = "aegis_autofill_picker_mode";
     public static final String EXTRA_SEARCH_HINT = "aegis_autofill_search_hint";
     public static final String EXTRA_MATCHED_IDS = "aegis_autofill_matched_ids";
+    public static final String EXTRA_CLIPBOARD_MODE = "aegis_autofill_clipboard_mode";
 
     private byte[] unwrappedDataKey = null;
+    private boolean isClipboardMode = false;
 
     @Override
     protected void onDestroy() {
@@ -112,7 +114,10 @@ public class AutofillAuthActivity extends FragmentActivity {
             resolvedPasswordIds.add(0, passwordId);
         }
 
-        if ((!pickerMode && recordId == null) || (resolvedUsernameIds.isEmpty() && resolvedPasswordIds.isEmpty())) {
+        final boolean clipboardMode = getIntent().getBooleanExtra(EXTRA_CLIPBOARD_MODE, false);
+        this.isClipboardMode = clipboardMode;
+
+        if (!clipboardMode && ((!pickerMode && recordId == null) || (resolvedUsernameIds.isEmpty() && resolvedPasswordIds.isEmpty()))) {
             setResult(Activity.RESULT_CANCELED);
             finish();
             return;
@@ -176,7 +181,7 @@ public class AutofillAuthActivity extends FragmentActivity {
                         return;
                     }
                 }
-                if (pickerMode) {
+                if (pickerMode || clipboardMode) {
                     showVaultPicker(searchHint, matchedIds, resolvedUsernameIds, resolvedPasswordIds);
                 } else {
                     releaseDecryptedDataset(recordId, resolvedUsernameIds, resolvedPasswordIds);
@@ -409,6 +414,22 @@ public class AutofillAuthActivity extends FragmentActivity {
                 unwrappedDataKey = null;
             }
         }
+        if (isClipboardMode) {
+            if (secret != null && !secret.isEmpty()) {
+                copySecretToSensitiveClipboard(secret, "Password copied (clears in 30s)");
+            }
+            try {
+                db.recordAutofillUsage(recordId, System.currentTimeMillis());
+            } catch (Exception ignored) {}
+            setResult(Activity.RESULT_OK);
+            finish();
+            return;
+        }
+
+        if ((passwordIds == null || passwordIds.isEmpty()) && secret != null && !secret.isEmpty()) {
+            copySecretToSensitiveClipboard(secret, "Email filled • Password copied for Step 2 (30s)");
+        }
+
         String title = (rec.title != null && !rec.title.isEmpty()) ? rec.title : "AegisVault Account";
 
         RemoteViews remoteViews = new RemoteViews(getPackageName(), R.layout.aegis_autofill_item);
@@ -450,5 +471,37 @@ public class AutofillAuthActivity extends FragmentActivity {
         replyIntent.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, datasetBuilder.build());
         setResult(Activity.RESULT_OK, replyIntent);
         finish();
+    }
+
+    private void copySecretToSensitiveClipboard(final String secret, final String toastMsg) {
+        final android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        if (cm == null) return;
+        android.content.ClipData clip = android.content.ClipData.newPlainText("AegisVault Password", secret);
+        android.os.PersistableBundle extras = new android.os.PersistableBundle();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+        } else {
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+        }
+        clip.getDescription().setExtras(extras);
+        cm.setPrimaryClip(clip);
+        final String copiedSnapshot = secret;
+        Toast.makeText(getApplicationContext(), toastMsg, Toast.LENGTH_SHORT).show();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                android.content.ClipData current = cm.getPrimaryClip();
+                if (current != null && current.getItemCount() > 0) {
+                    CharSequence text = current.getItemAt(0).getText();
+                    if (text != null && copiedSnapshot.contentEquals(text)) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            cm.clearPrimaryClip();
+                        } else {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""));
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }, 30_000L);
     }
 }

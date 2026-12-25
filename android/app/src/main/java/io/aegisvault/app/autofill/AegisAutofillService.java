@@ -265,15 +265,21 @@ public class AegisAutofillService extends AutofillService {
         }
 
         boolean isManualRequest = (request.getFlags() & FillRequest.FLAG_MANUAL_REQUEST) != 0;
+        boolean hasRealClassifiedAuthField = !usernameIds.isEmpty() || !passwordIds.isEmpty();
+        boolean isBrowserContext = isTrustedBrowser(parseResult.packageName);
+
         if (parseResult.focusedEditableId != null
                 && !passwordIds.contains(parseResult.focusedEditableId)
                 && !usernameIds.contains(parseResult.focusedEditableId)) {
-            // On 2-step SPA logins (e.g. Proton/Google), a hidden email node may keep usernameIds non-empty
-            // while the newly mounted password input is focused — always bind the focused editable field.
-            if (parseResult.focusedEditableLooksLikePassword
-                    || (passwordIds.isEmpty() && (contexts.size() > 1 || !usernameIds.isEmpty() || isManualRequest))) {
+            if (parseResult.focusedEditableLooksLikePassword) {
                 passwordIds.add(0, parseResult.focusedEditableId);
-            } else if (isManualRequest || (usernameIds.isEmpty() && passwordIds.isEmpty())) {
+                hasRealClassifiedAuthField = true;
+            } else if (passwordIds.isEmpty() && isBrowserContext && (contexts.size() > 1 || !usernameIds.isEmpty())) {
+                // 2-step browser SPA login where Step 2 password input is focused
+                passwordIds.add(0, parseResult.focusedEditableId);
+                hasRealClassifiedAuthField = true;
+            } else if (isManualRequest) {
+                // ONLY allow generic focused text box when user explicitly long-pressed -> Autofill
                 usernameIds.add(0, parseResult.focusedEditableId);
             }
         }
@@ -289,17 +295,16 @@ public class AegisAutofillService extends AutofillService {
         FillResponse.Builder responseBuilder = new FillResponse.Builder();
 
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
-        boolean isTrustedBrowser = isTrustedBrowser(parseResult.packageName);
+        boolean isTrustedBrowser = isBrowserContext;
         String searchDomain = (isTrustedBrowser && parseResult.webDomain != null)
                 ? parseResult.webDomain
                 : "";
         Cursor cursor = db.queryAutofillForPackageOrDomain(parseResult.packageName, searchDomain);
 
-        // Always offer to save. onSaveRequest skips a login that is already saved with the same password,
-        // so a changed password or a second account is caught as well.
+        // Only attach SaveInfo when we have a real classified auth field (never on folder/search/note boxes)
         boolean hasSaveInfo = false;
         try {
-            if (passwordId != null) {
+            if (hasRealClassifiedAuthField && passwordId != null) {
                 List<AutofillId> requiredList = new ArrayList<>();
                 List<AutofillId> optionalList = new ArrayList<>();
                 requiredList.add(passwordId);
@@ -318,7 +323,7 @@ public class AegisAutofillService extends AutofillService {
                 saveInfoBuilder.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE);
                 responseBuilder.setSaveInfo(saveInfoBuilder.build());
                 hasSaveInfo = true;
-            } else if (usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            } else if (hasRealClassifiedAuthField && usernameId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 // Multi-step login Step 1 (email/username only): carry FillContext forward without prompting Save yet
                 SaveInfo.Builder delayedBuilder = new SaveInfo.Builder(
                         SaveInfo.SAVE_DATA_TYPE_USERNAME,
@@ -396,7 +401,10 @@ public class AegisAutofillService extends AutofillService {
                             && !inlineSpecs.isEmpty()
                             && inlineDatasetCount < maxInlineCount) {
                         InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                        inlinePresentation = buildInlinePresentation(spec, "Unlock AegisVault", "Biometric required");
+                        String chipSub = !matchedIds.isEmpty()
+                                ? (matchedIds.size() == 1 ? "1 match" : matchedIds.size() + " matches")
+                                : "Unlock";
+                        inlinePresentation = buildInlinePresentation(spec, "AegisVault", chipSub);
                         if (inlinePresentation != null) inlineDatasetCount++;
                     }
                     Dataset.Builder dsBuilder = new Dataset.Builder();
@@ -411,6 +419,42 @@ public class AegisAutofillService extends AutofillService {
                     }
                     responseBuilder.addDataset(dsBuilder.build());
                     datasetCount++;
+
+                    // Compact pinned shield icon chip for quick vault picker access
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            && inlineSpecs != null
+                            && !inlineSpecs.isEmpty()
+                            && inlineDatasetCount < maxInlineCount
+                            && hasRealClassifiedAuthField
+                            && db.getAutofillIndexCount() > 0) {
+                        InlinePresentationSpec pinSpec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
+                        InlinePresentation pinnedShield = buildPinnedShieldPresentation(pinSpec);
+                        if (pinnedShield != null) {
+                            Intent pinIntent = new Intent(this, AutofillAuthActivity.class);
+                            pinIntent.putExtra(AutofillAuthActivity.EXTRA_PICKER_MODE, true);
+                            pinIntent.putExtra(AutofillAuthActivity.EXTRA_SEARCH_HINT, !searchDomain.isEmpty() ? searchDomain : "");
+                            attachAuthExtras(pinIntent, usernameIds, passwordIds);
+                            PendingIntent pinPi = PendingIntent.getActivity(
+                                    this,
+                                    REQUEST_CODE_SEQ.incrementAndGet(),
+                                    pinIntent,
+                                    getAutofillAuthPendingIntentFlags()
+                            );
+                            Dataset.Builder pinBuilder = new Dataset.Builder();
+                            pinBuilder.setAuthentication(pinPi.getIntentSender());
+                            for (AutofillId uid : usernameIds) {
+                                addDatasetValue(pinBuilder, uid, null, unlockViews, pinnedShield);
+                            }
+                            for (AutofillId pid : passwordIds) {
+                                if (!usernameIds.contains(pid)) {
+                                    addDatasetValue(pinBuilder, pid, null, unlockViews, pinnedShield);
+                                }
+                            }
+                            responseBuilder.addDataset(pinBuilder.build());
+                            datasetCount++;
+                            inlineDatasetCount++;
+                        }
+                    }
                 } catch (Exception e) {
                     Log.e(TAG, "Error generating privacy-masked unlock dataset");
                 }
@@ -513,7 +557,7 @@ public class AegisAutofillService extends AutofillService {
                         && !inlineSpecs.isEmpty()
                         && inlineDatasetCount < maxInlineCount) {
                     InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                    pickerInline = buildInlinePresentation(spec, "Choose from AegisVault", "Search vault");
+                    pickerInline = buildInlinePresentation(spec, "AegisVault", "Vault");
                     if (pickerInline != null) inlineDatasetCount++;
                 }
 
@@ -564,7 +608,7 @@ public class AegisAutofillService extends AutofillService {
                             getAutofillAuthPendingIntentFlags()
                     );
                     InlinePresentationSpec spec = inlineSpecs.get(Math.min(inlineDatasetCount, inlineSpecs.size() - 1));
-                    genInline = buildInlinePresentation(spec, "Generate Password", "AegisVault " + genLength + " chars");
+                    genInline = buildInlinePresentation(spec, "New Password", genLength + " chars");
                     if (genInline != null) inlineDatasetCount++;
                 }
 
@@ -638,12 +682,60 @@ public class AegisAutofillService extends AutofillService {
         }
     }
 
+    @RequiresApi(api = Build.VERSION_CODES.R)
+    @Nullable
+    private InlinePresentation buildPinnedShieldPresentation(@Nullable InlinePresentationSpec spec) {
+        if (spec == null) return null;
+        try {
+            Icon icon = Icon.createWithResource(this, R.drawable.ic_shield_blue);
+            InlineSuggestionUi.Content content = InlineSuggestionUi
+                    .newContentBuilder(createInlineAttributionIntent())
+                    .setStartIcon(icon)
+                    .setContentDescription("AegisVault Autofill")
+                    .build();
+            return new InlinePresentation(content.getSlice(), spec, true);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean isExcludedNonAuthMeta(@NonNull String meta) {
+        if (meta.isEmpty()) return false;
+        return meta.contains("folder")
+                || meta.contains("directory")
+                || meta.contains("filename")
+                || meta.contains("file_name")
+                || meta.contains("file name")
+                || meta.contains("rename")
+                || meta.contains("search")
+                || meta.contains("query")
+                || meta.contains("filter")
+                || meta.contains("message")
+                || meta.contains("comment")
+                || meta.contains("caption")
+                || meta.contains("description")
+                || meta.contains("note")
+                || meta.contains("subject")
+                || meta.contains("title")
+                || meta.contains("tag")
+                || meta.contains("address")
+                || meta.contains("city")
+                || meta.contains("zip")
+                || meta.contains("postal")
+                || meta.contains("amount")
+                || meta.contains("price")
+                || meta.contains("otp")
+                || meta.contains("verification");
+    }
+
     @Override
     public void onSaveRequest(@NonNull SaveRequest request, @NonNull SaveCallback callback) {
+        boolean callbackDispatched = false;
         try {
             List<FillContext> contexts = request.getFillContexts();
             if (contexts == null || contexts.isEmpty()) {
                 callback.onSuccess();
+                callbackDispatched = true;
                 return;
             }
 
@@ -673,18 +765,33 @@ public class AegisAutofillService extends AutofillService {
                 }
                 String title = !domain.isEmpty() ? domain : (!pkg.isEmpty() ? cleanPackageName(pkg) : "Website Account");
                 db.saveCapturedCredential(domain, pkg, title, username, password);
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                    android.widget.Toast.makeText(
-                        getApplicationContext(),
-                        "Saved to AegisVault — open app to confirm",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                );
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Intent launchIntent = new Intent(this, MainActivity.class);
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    PendingIntent openPi = PendingIntent.getActivity(
+                            this,
+                            REQUEST_CODE_SEQ.incrementAndGet(),
+                            launchIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    );
+                    callback.onSuccess(openPi.getIntentSender());
+                    callbackDispatched = true;
+                } else {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                        android.widget.Toast.makeText(
+                            getApplicationContext(),
+                            "Saved to AegisVault — open app to confirm",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    );
+                }
             }
         } catch (Exception e) {
             Log.e(TAG, "Error in onSaveRequest");
         } finally {
-            callback.onSuccess();
+            if (!callbackDispatched) {
+                callback.onSuccess();
+            }
         }
     }
 
@@ -781,7 +888,11 @@ public class AegisAutofillService extends AutofillService {
                     + (hintText != null ? hintText : "") + " "
                     + (desc != null ? desc : "")).toLowerCase();
 
-            if (!isPassword && !isUsername) {
+            String allMeta = (htmlName + " " + combinedMeta).toLowerCase(java.util.Locale.ROOT);
+            if (!isPassword && isExcludedNonAuthMeta(allMeta)) {
+                isUsername = false;
+                excludedHtmlType = true;
+            } else if (!isPassword && !isUsername) {
                 if (combinedMeta.contains("password") || combinedMeta.contains("passwd") || combinedMeta.contains("secret")) {
                     isPassword = true;
                 } else if (combinedMeta.contains("email") || combinedMeta.contains("user") || combinedMeta.contains("login") || combinedMeta.contains("account")
