@@ -13,7 +13,7 @@
 
 ## Known Security & Bug Debt (Audited Pass #1 & #2)
 - **Critical Security**: None outstanding in Phases 0–2 (Android APK compilation pending GitHub Actions CI).
-- **Bugs & UX Debt**: `FolderManagerModal.tsx` still uses native `window.confirm` for folder delete; stale `e2e/app.spec.ts` and `PROGRESS.md`. (`importModalOpen` dead state in `AppShell.tsx`, all native `<select>` tags, and cursor/backspace issues resolved.)
+- **Bugs & UX Debt**: None outstanding (`FolderManagerModal.tsx` and `EmergencyAccessModal.tsx` migrated from native `window.confirm` to in-app `ConfirmDialog`; stale root `PROGRESS.md` removed).
 
 ## 6-Phase v1.0 Release Roadmap
 - **Phase 0 (Cleanup & Hygiene)** `[DONE]`: Deleted dead `kdf.ts`, fixed `App.tsx` effect deps, replaced all 21 `Math.random()` IDs with `generateSecureId`, removed `v1SigningEnabled` & stale DuckDuckGo release notes.

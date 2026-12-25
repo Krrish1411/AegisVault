@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.21] — 2026-12-25 (Cleanup)
+- **In-App `ConfirmDialog` (`src/ui/primitives/ConfirmDialog.tsx`, `FolderManagerModal.tsx`, `EmergencyAccessModal.tsx`)**: Replaced remaining native `window.confirm` (`guardedConfirm`) calls with an accessible, focus-trapped, theme-consistent in-app `ConfirmDialog`.
+- **Docs Cleanup (`PROGRESS.md`, `memory/STATE.md`)**: Deleted stale root `PROGRESS.md` and cleared the resolved UX debt item in `memory/STATE.md`.
+
 ## [1.0.21] — 2026-12-24
 - **Android Build Fix (`AutofillAuthActivity.java`)**: Resolved Java `effectively final` compilation error in `BiometricPrompt.AuthenticationCallback` by binding `resolvedUsernameId` and `resolvedPasswordId` as `final` locals so signed Android release APK builds pass cleanly.
 - **CI Lockfile & Fresh-Checkout Test Fixes (`package-lock.json`, `extension/package-lock.json`, `vitest.config.ts`, `test/setup.ts`)**: Synced both lockfiles for `zod ^4.6.7` and `react-router-dom ^7.18.8` (fixing `npm ci` failures), added string `esbuild.tsconfigRaw` in `vitest.config.ts` so `extension/lib/fieldMatch.test.ts` runs on fresh checkouts without `.wxt/tsconfig.json`, and polyfilled `crypto.subtle` from `node:crypto` in `test/setup.ts` (73/73 test suites, 323/323 tests passing).

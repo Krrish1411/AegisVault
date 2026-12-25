@@ -24,7 +24,7 @@ import {
 } from '@/domain/emergency/emergencyAccessEngine';
 import { openPrintableHtmlSafely } from '@/lib/security/sanitize';
 import { useUiStore } from '@/state/uiStore';
-import { guardedConfirm } from '@/lib/platform/systemDialogGuard';
+import { ConfirmDialog } from '@/ui/primitives/ConfirmDialog';
 import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
 import type { EmergencyContact } from '@/domain/vault/types';
 
@@ -45,6 +45,8 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
   const [contacts, setContacts] = React.useState<readonly EmergencyContact[]>([]);
   const [showAddForm, setShowAddForm] = React.useState(false);
   const [showStepUp, setShowStepUp] = React.useState(false);
+  const [contactToDelete, setContactToDelete] = React.useState<EmergencyContact | null>(null);
+  const [isDeletingContact, setIsDeletingContact] = React.useState(false);
 
   // New Contact Form State
   const [name, setName] = React.useState('');
@@ -132,15 +134,25 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
     setShowStepUp(true);
   };
 
-  const handleDeleteContact = async (contact: EmergencyContact) => {
-    if (guardedConfirm(`Remove ${contact.name} from emergency contacts? A file you already gave them still opens with its secret, because AegisVault has no server that could block it.`)) {
+  const handleDeleteContact = (contact: EmergencyContact) => {
+    setContactToDelete(contact);
+  };
+
+  const confirmDeleteContact = async () => {
+    if (!contactToDelete) return;
+    const contact = contactToDelete;
+    setIsDeletingContact(true);
+    try {
       await appVaultService.deleteEmergencyContact(contact.id);
+      setContactToDelete(null);
       refreshContacts();
       addToast({
         title: 'Emergency Contact Removed',
         description: `${contact.name} has been removed.`,
         variant: 'default',
       });
+    } finally {
+      setIsDeletingContact(false);
     }
   };
 
@@ -509,6 +521,22 @@ export function EmergencyAccessModal({ open, onOpenChange }: EmergencyAccessModa
       onOpenChange={setShowStepUp}
       actionLabel="creating an emergency access grant"
       onVerified={performCreateContact}
+    />
+    <ConfirmDialog
+      open={contactToDelete !== null}
+      onOpenChange={(next) => {
+        if (!next) setContactToDelete(null);
+      }}
+      title="Remove Emergency Contact?"
+      description={
+        contactToDelete
+          ? `Remove ${contactToDelete.name} from emergency contacts? A file you already gave them still opens with its secret, because AegisVault has no server that could block it.`
+          : ''
+      }
+      confirmLabel="Remove Contact"
+      variant="danger"
+      isLoading={isDeletingContact}
+      onConfirm={confirmDeleteContact}
     />
     </>
   );

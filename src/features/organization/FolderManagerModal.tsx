@@ -8,7 +8,7 @@ import { buildFolderTree, type FolderNode } from '@/domain/organization/folderTr
 import type { VaultFolder } from '@/domain/vault/types';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
-import { guardedConfirm } from '@/lib/platform/systemDialogGuard';
+import { ConfirmDialog } from '@/ui/primitives/ConfirmDialog';
 
 export interface FolderManagerModalProps {
   open: boolean;
@@ -30,6 +30,7 @@ export function FolderManagerModal({
   const [editingFolderName, setEditingFolderName] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | undefined>(undefined);
+  const [folderToDelete, setFolderToDelete] = React.useState<VaultFolder | null>(null);
 
   const refreshFolders = React.useCallback(() => {
     const domain = appVaultService.getDecryptedVault();
@@ -45,6 +46,7 @@ export function FolderManagerModal({
       setSelectedParentId(undefined);
       setEditingFolderId(null);
       setError(undefined);
+      setFolderToDelete(null);
     }
   }, [open, refreshFolders]);
 
@@ -105,13 +107,19 @@ export function FolderManagerModal({
     }
   };
 
-  const handleDeleteFolder = async (folder: VaultFolder) => {
-    if (!guardedConfirm(`Delete folder "${folder.name}"? Items inside will be moved to root.`)) {
-      return;
-    }
+  const handleDeleteFolder = (folder: VaultFolder) => {
+    setFolderToDelete(folder);
+  };
+
+  const confirmDeleteFolder = async () => {
+    if (!folderToDelete) return;
+    const folder = folderToDelete;
+    setIsSubmitting(true);
+    setError(undefined);
 
     try {
       await appVaultService.deleteFolder(folder.id, 'move_to_root');
+      setFolderToDelete(null);
       refreshFolders();
       onFoldersChanged();
       addToast({
@@ -121,6 +129,8 @@ export function FolderManagerModal({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete folder');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -211,6 +221,7 @@ export function FolderManagerModal({
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
@@ -285,5 +296,22 @@ export function FolderManagerModal({
         </div>
       </div>
     </Dialog>
+    <ConfirmDialog
+      open={folderToDelete !== null}
+      onOpenChange={(next) => {
+        if (!next) setFolderToDelete(null);
+      }}
+      title="Delete Folder?"
+      description={
+        folderToDelete
+          ? `Delete folder "${folderToDelete.name}"? Items inside will be moved to root.`
+          : ''
+      }
+      confirmLabel="Delete Folder"
+      variant="danger"
+      isLoading={isSubmitting}
+      onConfirm={confirmDeleteFolder}
+    />
+    </>
   );
 }
