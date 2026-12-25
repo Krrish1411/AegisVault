@@ -103,7 +103,7 @@ export async function unlockWithBiometric(): Promise<Uint8Array> {
   const unwrapRes = await aegisBiometricClient.unwrapSecretWithBiometric({
     title: 'AegisVault Unlock',
     subtitle: 'Verify fingerprint or face to decrypt your vault',
-    negativeButtonText: 'Use Master Password',
+    negativeButtonText: 'Use password',
   });
 
   if (!unwrapRes.success || !unwrapRes.secretBase64) {

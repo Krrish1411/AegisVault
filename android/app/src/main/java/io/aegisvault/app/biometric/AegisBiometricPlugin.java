@@ -352,7 +352,7 @@ public class AegisBiometricPlugin extends Plugin {
 
                 String title = call.getString("title", "AegisVault Unlock");
                 String subtitle = call.getString("subtitle", "Verify fingerprint or face to decrypt your vault");
-                String negativeButtonText = call.getString("negativeButtonText", "Use Master Password");
+                String negativeButtonText = call.getString("negativeButtonText", "Use password");
 
                 BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
                         .setTitle(title)

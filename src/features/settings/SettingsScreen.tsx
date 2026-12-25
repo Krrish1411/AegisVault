@@ -434,15 +434,15 @@ export function SettingsScreen() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg border border-border bg-surface-subtle">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <KeyRound className="h-5 w-5 text-accent shrink-0" />
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold text-text-primary">Master Passphrase</p>
                     <p className="text-xs text-text-secondary">Opens this vault on this device</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <Button
                     size="sm"
                     variant="outline"
@@ -555,6 +555,9 @@ export function SettingsScreen() {
                         </button>
                       ))}
                     </div>
+                    <p className="text-[11px] text-text-secondary bg-surface/70 border border-border rounded-md px-2.5 py-2 leading-relaxed mt-1.5">
+                      <span className="font-semibold text-text-primary">Brave / Chromium Tip:</span> In your browser Settings → Autofill services, choose <span className="font-medium text-text-primary">Autofill using another service</span> for reliable 2-step logins. You can also add the <span className="font-medium text-text-primary">AegisVault</span> Quick Settings tile from Android&apos;s pull-down shade.
+                    </p>
                     <div className="flex items-center justify-between gap-3 pt-2 mt-1 border-t border-border/50">
                       <div className="space-y-0.5">
                         <p className="text-xs font-medium text-text-primary">

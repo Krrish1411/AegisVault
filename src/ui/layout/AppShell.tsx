@@ -306,22 +306,22 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex h-[100dvh] w-full flex-col page-bg text-ink overflow-hidden">
       {/* Executive Header */}
-      <header className="flex min-h-14 safe-area-top shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 sm:px-6 z-20 backdrop-blur-md">
-        <div className="flex items-center gap-3">
+      <header className="flex min-h-14 safe-area-top shrink-0 items-center justify-between gap-2 max-w-full overflow-x-clip border-b border-line bg-card/90 px-2.5 sm:px-6 z-20 backdrop-blur-md">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss"
+            className="lg:hidden p-2 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] shrink-0 flex items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss"
             aria-label="Toggle Navigation Menu"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
 
-          <NavLink to="/dashboard" className="flex items-center gap-2.5 font-bold tracking-tight text-ink group">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25 shadow-xs transition-transform group-hover:scale-105">
+          <NavLink to="/dashboard" className="flex items-center gap-2.5 font-bold tracking-tight text-ink group min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/25 shadow-xs transition-transform group-hover:scale-105">
               <Shield className="h-4 w-4" />
             </div>
-            <span className="font-display text-base font-extrabold tracking-tight">AegisVault</span>
+            <span className="font-display text-sm sm:text-base font-extrabold tracking-tight truncate">AegisVault</span>
           </NavLink>
 
           <span className="hidden sm:inline-flex ml-2">
@@ -354,12 +354,12 @@ export function AppShell({ children }: AppShellProps) {
         </div>
 
         {/* Right utility items */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             aria-label="Search your vault"
-            className="lg:hidden flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
+            className="lg:hidden flex min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] shrink-0 items-center justify-center rounded-xl text-ink/60 hover:text-ink hover:bg-moss transition-colors cursor-pointer"
           >
             <Search className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -386,7 +386,7 @@ export function AppShell({ children }: AppShellProps) {
               size="sm"
               onClick={handleLock}
               aria-label="Lock Vault"
-              className="gap-1.5 text-xs text-ink border-line hover:bg-moss h-8 font-medium"
+              className="gap-1.5 text-xs text-ink border-line hover:bg-moss h-8 px-2.5 sm:px-3 shrink-0 font-medium"
             >
               <Lock className="h-3.5 w-3.5 text-ink/50" />
               <span className="hidden sm:inline">Lock</span>
