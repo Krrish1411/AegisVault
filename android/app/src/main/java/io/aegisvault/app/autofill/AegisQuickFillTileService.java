@@ -28,10 +28,10 @@ public class AegisQuickFillTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
-        Intent intent = new Intent(this, AutofillAuthActivity.class);
+        Intent intent = new Intent(this, QuickFillTileActivity.class);
         intent.putExtra(AutofillAuthActivity.EXTRA_PICKER_MODE, true);
         intent.putExtra(AutofillAuthActivity.EXTRA_CLIPBOARD_MODE, true);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             PendingIntent pi = PendingIntent.getActivity(

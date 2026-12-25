@@ -426,7 +426,11 @@ public class AutofillAuthActivity extends FragmentActivity {
                 db.recordAutofillUsage(recordId, System.currentTimeMillis());
             } catch (Exception ignored) {}
             setResult(Activity.RESULT_OK);
-            finish();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                finishAndRemoveTask();
+            } else {
+                finish();
+            }
             return;
         }
 

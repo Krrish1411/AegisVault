@@ -34,6 +34,16 @@
             android:excludeFromRecents="true"
             android:theme="@style/Theme.AegisVault.Transparent" />
 
+        <!-- Isolated Overlay for Quick Settings Tile (never pulls MainActivity forward) -->
+        <activity
+            android:name=".autofill.QuickFillTileActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.AegisVault.Transparent" />
+
         <!-- System-wide Android Autofill Service -->
         <service
             android:name=".autofill.AegisAutofillService"
