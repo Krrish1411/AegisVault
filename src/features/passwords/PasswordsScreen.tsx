@@ -130,11 +130,21 @@ export function PasswordsScreen() {
 
   React.useEffect(() => {
     let active = true;
-    void getNativeAllAutofillHistory().then((usage) => {
-      if (active) setAutofillUsageMap(usage);
-    });
+    const loadAutofillUsage = () => {
+      void getNativeAllAutofillHistory().then((usage) => {
+        if (active) setAutofillUsageMap(usage);
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') loadAutofillUsage();
+    };
+    loadAutofillUsage();
+    window.addEventListener('focus', loadAutofillUsage);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
+      window.removeEventListener('focus', loadAutofillUsage);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [items.length, vaultRevision]);
 

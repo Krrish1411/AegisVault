@@ -335,12 +335,20 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         try (Cursor c = db.query(
                 TABLE_AUTOFILL,
                 new String[]{COL_AUTO_LAST_USED_AT, COL_AUTO_PREV_USED_AT},
-                COL_AUTO_ID + " = ?",
-                new String[]{recordId},
+                COL_AUTO_ID + " = ? OR " + COL_AUTO_ID + " LIKE ?",
+                new String[]{recordId, recordId + "::%"},
                 null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                result[0] = c.isNull(0) ? 0L : c.getLong(0);
-                result[1] = c.isNull(1) ? 0L : c.getLong(1);
+            if (c != null) {
+                while (c.moveToNext()) {
+                    long last = c.isNull(0) ? 0L : c.getLong(0);
+                    long prev = c.isNull(1) ? 0L : c.getLong(1);
+                    if (last > result[0]) {
+                        result[0] = last;
+                    }
+                    if (prev > result[1]) {
+                        result[1] = prev;
+                    }
+                }
             }
         }
         return result;

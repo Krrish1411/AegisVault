@@ -40,6 +40,7 @@ import {
   MANUAL_BACKUP_LAST_AT_KEY,
   BACKUP_UPDATED_EVENT,
 } from '@/application/services/autoBackupQueue';
+import { getNativeAllAutofillHistory } from '@/storage/sqlite/SqliteVaultRepository';
 import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 const ONBOARDING_DISMISSED_KEY = 'aegisvault_onboarding_dismissed';
@@ -205,14 +206,39 @@ export function DashboardScreen() {
   };
 
   const clipboardClearMs = useSessionStore((s) => s.clipboardClearSeconds) * 1000;
+  const [autofillUsageMap, setAutofillUsageMap] = React.useState<Record<string, number>>({});
+
+  React.useEffect(() => {
+    let active = true;
+    const loadAutofillUsage = () => {
+      void getNativeAllAutofillHistory().then((usage) => {
+        if (active) setAutofillUsageMap(usage);
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') loadAutofillUsage();
+    };
+    loadAutofillUsage();
+    window.addEventListener('focus', loadAutofillUsage);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', loadAutofillUsage);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [vaultRevision]);
 
   const quickCopyLogins = React.useMemo(() => {
-    const pinned = loginItems.filter((i) => i.favorite);
+    const getRecentActivityMs = (item: VaultItemEnvelope) =>
+      Math.max(autofillUsageMap[item.id] ?? 0, Date.parse(item.updatedAt) || 0);
+    const pinned = loginItems
+      .filter((i) => i.favorite)
+      .sort((a, b) => getRecentActivityMs(b) - getRecentActivityMs(a));
     const others = loginItems
       .filter((i) => !i.favorite)
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      .sort((a, b) => getRecentActivityMs(b) - getRecentActivityMs(a));
     return [...pinned, ...others].slice(0, 6);
-  }, [loginItems]);
+  }, [loginItems, autofillUsageMap]);
 
   const handleCopyUser = async (item: VaultItemEnvelope) => {
     const username = ((item.payload as Partial<LoginPayload> | undefined)?.username ?? '').trim();
@@ -502,6 +528,21 @@ export function DashboardScreen() {
                       <p className="text-[13px] text-text-secondary truncate">
                         {payload.username || 'No username'}
                       </p>
+                      {(autofillUsageMap[item.id] ?? 0) > 0 && (() => {
+                        const ts = autofillUsageMap[item.id] ?? 0;
+                        const diffDays = Math.floor((Date.now() - ts) / 86_400_000);
+                        const label =
+                          diffDays <= 0
+                            ? 'Autofilled today'
+                            : diffDays === 1
+                              ? 'Autofilled 1d ago'
+                              : `Autofilled ${diffDays}d ago`;
+                        return (
+                          <p className="text-[10px] font-mono text-text-muted truncate tabular-nums">
+                            {label}
+                          </p>
+                        );
+                      })()}
                     </div>
                   </button>
 

@@ -454,7 +454,11 @@ export async function getNativeAllAutofillHistory(): Promise<Record<string, numb
     if (!raw || typeof raw !== 'object') return {};
     const clean: Record<string, number> = {};
     for (const [k, v] of Object.entries(raw)) {
-      if (typeof v === 'number' && v > 0) clean[k] = v;
+      if (typeof v === 'number' && v > 0) {
+        const baseId = k.includes('::') ? k.slice(0, k.indexOf('::')) : k;
+        const prev = clean[baseId] ?? 0;
+        if (v > prev) clean[baseId] = v;
+      }
     }
     return clean;
   } catch {
