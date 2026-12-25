@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.24] — 2026-12-25
+- **Android 60s Clipboard & 1-Tap Quick Tile (`AutofillAuthActivity.java`, `AegisBiometricPlugin.java`, `biometrics.ts`, `SettingsScreen.tsx`)**: Switched background clipboard auto-clear to an application-context direct clear on a 60s timer (canceling prior timers cleanly), added `requestAddQuickTile` (Android 13+ `StatusBarManager.requestAddTileService`), and added the `Add AegisVault Quick Tile` button in Settings.
+- **Dashboard Auto-Backup Sync & Top Settings Strip (`autoBackupQueue.ts`, `DashboardScreen.tsx`, `SettingsScreen.tsx`, `public/dev-notice.json`)**: Synced `aegisvault_last_backup_at` on auto-backup, updated Dashboard to compare auto/manual timestamps with an `Auto`/`Manual` badge, added a top-level version/update/notice strip in Settings, and refreshed `public/dev-notice.json`.
+- **Passwords Recently Autofilled Sort (`AegisSqliteHelper.java`, `AegisSqlitePlugin.java`, `SqliteVaultRepository.ts`, `searchIndex.ts`, `PasswordsScreen.tsx`)**: Added bulk `getAllAutofillHistory` SQLite query and `recently_autofilled` sort option with `Last 7 Days` / `Last 30 Days` / `Older / Never Autofilled` bucket headers.
+- **Version Bump**: Synced all 6 manifests and both lockfiles to `1.0.24` (Android `versionCode 25`, `versionName "1.0.24"`).
+
 ## [1.0.23] — 2026-12-25
 - **Mobile UI Overflow & Biometric Label (`AppShell.tsx`, `SettingsScreen.tsx`, `AegisBiometricPlugin.java`, `biometricAuth.ts`)**: Shortened biometric fallback to `"Use password"`, fixed mobile header Lock button overflow (`overflow-x-clip`, `min-w-0`, `shrink-0`), wrapped Settings Master Password button row, and added the Brave/Chromium Autofill tip.
 - **Pro Android Autofill (`AegisAutofillService.java`, `AutofillAuthActivity.java`, `AegisQuickFillTileService.java`, `AndroidManifest.xml`)**: Added strict auth-only field detection (`isExcludedNonAuthMeta`, `hasRealClassifiedAuthField`), crisp short chips + pinned shield icon, locked-vault `SaveCallback.onSuccess(IntentSender)` unlock flow, Step-1-to-Step-2 30s sensitive clipboard helper, and Android Quick Settings Tile.
