@@ -1,12 +1,12 @@
 {
-  "id": "notice-v1.0.24",
-  "title": "AegisVault v1.0.24 — Smarter Android Autofill & Dashboard Sync",
-  "highlight": "Thanks for using AegisVault! This update makes Android autofill smoother, keeps your clipboard safer in the background, and syncs Auto-Backup status right to your Dashboard.",
+  "id": "notice-v1.0.25",
+  "title": "AegisVault v1.0.25 — Instant Sync & Quick Tile Overlay",
+  "highlight": "Thanks for using AegisVault! This hotfix makes Dashboard backup status and autofill history instant, isolates the Quick Settings Tile into a clean floating overlay, and improves update checking.",
   "bullets": [
-    "60-second reliable background clipboard auto-clear with sensitive masking on Android.",
-    "1-tap Add AegisVault Quick Tile button in Settings for quick password copy on any login screen.",
-    "Dashboard now syncs Auto-Backup timestamps alongside Manual backups, plus a new Recently Autofilled sort in Passwords."
+    "Fixed auto-backup timestamp key sync so Dashboard shows Auto/Manual backups immediately.",
+    "Normalized Android autofill IDs so Recently Autofilled and Dashboard Recently Used update accurately on resume.",
+    "Isolated the Quick Settings Tile into a floating overlay and added a rate-limit-free fallback for Update Checker."
   ],
-  "latestVersion": "1.0.24",
+  "latestVersion": "1.0.25",
   "publishedAt": "2026-12-25"
 }

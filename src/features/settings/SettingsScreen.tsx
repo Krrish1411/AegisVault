@@ -51,8 +51,8 @@ import { AccentPickerModal } from '@/ui/navigation/AccentPickerModal';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import {
   CURRENT_APP_VERSION,
+  checkLatestReleaseUpdateWithStatus,
   fetchDeveloperNotice,
-  fetchLatestReleaseUpdate,
   getCachedDeveloperNotice,
   isBackgroundGithubSyncEnabled,
   setBackgroundGithubSyncEnabled,
@@ -388,15 +388,21 @@ export function SettingsScreen() {
   const handleCheckUpdates = async () => {
     setIsCheckingUpdates(true);
     try {
-      const update = await fetchLatestReleaseUpdate(true);
-      if (update) {
-        setUpdateInfo(update);
+      const outcome = await checkLatestReleaseUpdateWithStatus(true);
+      if (outcome.status === 'update_available') {
+        setUpdateInfo(outcome.update);
         setShowUpdateModal(true);
-      } else {
+      } else if (outcome.status === 'up_to_date') {
         addToast({
           title: 'Up to Date',
-          description: `You are running AegisVault v${CURRENT_APP_VERSION}.`,
+          description: `You are running the latest version (v${CURRENT_APP_VERSION}).`,
           variant: 'success',
+        });
+      } else {
+        addToast({
+          title: 'Update Check Failed',
+          description: outcome.reason,
+          variant: 'danger',
         });
       }
     } finally {

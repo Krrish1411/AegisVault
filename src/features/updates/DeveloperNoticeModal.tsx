@@ -20,7 +20,14 @@ export function DeveloperNoticeModal({
   onAcknowledge,
 }: DeveloperNoticeModalProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={notice.title}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onAcknowledge();
+        onOpenChange(nextOpen);
+      }}
+      title={notice.title}
+    >
       <div className="space-y-4">
         <div className="rounded-xl border border-accent/25 bg-accent/10 p-4 space-y-2">
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider font-bold text-accent">

@@ -172,10 +172,20 @@ export async function fetchDeveloperNotice(force = false): Promise<DeveloperNoti
   }
 }
 
-export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUpdateInfo | null> {
-  if (!isBackgroundGithubSyncEnabled() && !force) return null;
-  if (!force && !shouldCheckUpdate()) return null;
+export type UpdateCheckOutcome =
+  | { readonly status: 'update_available'; readonly update: ReleaseUpdateInfo }
+  | { readonly status: 'up_to_date'; readonly latestVersion: string }
+  | { readonly status: 'error'; readonly reason: string };
 
+export async function checkLatestReleaseUpdateWithStatus(force = false): Promise<UpdateCheckOutcome> {
+  if (!isBackgroundGithubSyncEnabled() && !force) {
+    return { status: 'error', reason: 'Background update checks are disabled.' };
+  }
+  if (!force && !shouldCheckUpdate()) {
+    return { status: 'up_to_date', latestVersion: CURRENT_APP_VERSION };
+  }
+
+  // 1. Primary: GitHub Releases API
   try {
     const res = await fetch(LATEST_RELEASE_URL, {
       headers: { Accept: 'application/vnd.github+json' },
@@ -183,40 +193,83 @@ export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUp
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(KEYS.updateLastChecked, String(Date.now()));
     }
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      tag_name?: string;
-      name?: string;
-      body?: string;
-      html_url?: string;
-    };
-    const tag = data.tag_name ?? '';
-    if (!VERSION_PATTERN.test(tag.replace(/^v/i, '')) || !isNewerVersion(tag, CURRENT_APP_VERSION)) {
-      return null;
+    if (res.ok) {
+      const data = (await res.json()) as {
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        html_url?: string;
+      };
+      const tag = data.tag_name ?? '';
+      const cleanTag = tag.replace(/^v/i, '');
+      if (VERSION_PATTERN.test(cleanTag)) {
+        if (isNewerVersion(tag, CURRENT_APP_VERSION)) {
+          const bodyLines = (data.body ?? '')
+            .split('\n')
+            .map((l) => l.replace(/^[-*•]\s*/, '').trim())
+            .filter((l) => l.length > 0 && !l.startsWith('#'))
+            .slice(0, 3);
+          return {
+            status: 'update_available',
+            update: {
+              version: cleanTag,
+              title: data.name || `AegisVault ${tag} is Available!`,
+              highlight: `A new release (${tag}) is ready on GitHub Releases with the latest fixes and improvements.`,
+              bullets:
+                bodyLines.length > 0
+                  ? bodyLines
+                  : [
+                      'Download the latest verified build from GitHub Releases.',
+                      'Your encrypted .aegisvault backups and local database remain 100% compatible.',
+                    ],
+              releaseUrl: data.html_url || 'https://github.com/Krrish1411/AegisVault/releases/latest',
+            },
+          };
+        }
+        return { status: 'up_to_date', latestVersion: cleanTag };
+      }
     }
-
-    const bodyLines = (data.body ?? '')
-      .split('\n')
-      .map((l) => l.replace(/^[-*•]\s*/, '').trim())
-      .filter((l) => l.length > 0 && !l.startsWith('#'))
-      .slice(0, 3);
-
-    return {
-      version: tag.replace(/^v/i, ''),
-      title: data.name || `AegisVault ${tag} is Available!`,
-      highlight: `A new release (${tag}) is ready on GitHub Releases with the latest fixes and improvements.`,
-      bullets:
-        bodyLines.length > 0
-          ? bodyLines
-          : [
-              'Download the latest verified build from GitHub Releases.',
-              'Your encrypted .aegisvault backups and local database remain 100% compatible.',
-            ],
-      releaseUrl: data.html_url || 'https://github.com/Krrish1411/AegisVault/releases/latest',
-    };
   } catch {
-    return null;
+    // Fall through to raw.githubusercontent.com fallback
   }
+
+  // 2. Fallback: raw dev-notice.json (no API rate limit)
+  try {
+    const res = await fetch(DEV_NOTICE_URL, { cache: 'no-store' });
+    if (res.ok) {
+      const data = (await res.json()) as Partial<DeveloperNoticePayload>;
+      const latest = (data.latestVersion ?? '').replace(/^v/i, '');
+      if (VERSION_PATTERN.test(latest)) {
+        if (isNewerVersion(latest, CURRENT_APP_VERSION)) {
+          return {
+            status: 'update_available',
+            update: {
+              version: latest,
+              title: `AegisVault v${latest} is Available!`,
+              highlight: data.highlight || 'A new release is ready on GitHub Releases.',
+              bullets: Array.isArray(data.bullets)
+                ? data.bullets.filter((b): b is string => typeof b === 'string').slice(0, 3)
+                : [],
+              releaseUrl: `https://github.com/Krrish1411/AegisVault/releases/tag/v${latest}`,
+            },
+          };
+        }
+        return { status: 'up_to_date', latestVersion: latest };
+      }
+    }
+  } catch {
+    // Both endpoints unreachable
+  }
+
+  return {
+    status: 'error',
+    reason: 'Could not reach GitHub (offline or rate-limited). Try again later.',
+  };
+}
+
+export async function fetchLatestReleaseUpdate(force = false): Promise<ReleaseUpdateInfo | null> {
+  const outcome = await checkLatestReleaseUpdateWithStatus(force);
+  return outcome.status === 'update_available' ? outcome.update : null;
 }
 
 export function getLocalDateStamp(now = new Date()): string {

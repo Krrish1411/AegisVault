@@ -25,14 +25,13 @@ import { UpdateAvailableModal } from '@/features/updates/UpdateAvailableModal';
 import { getPlatformCapabilities } from '@/lib/platform/capabilities';
 import {
   UPDATE_CHECK_INTERVAL_MS,
-  canShowNoticeToday,
   fetchDeveloperNotice,
   fetchLatestReleaseUpdate,
   getCachedDeveloperNotice,
+  isNoticeUnseen,
   isUpdateDismissed,
   isBackgroundGithubSyncEnabled,
   markNoticeSeen,
-  markNoticeShownToday,
   markUpdateDismissed,
   type DeveloperNoticePayload,
   type ReleaseUpdateInfo,
@@ -261,12 +260,12 @@ export function App() {
       }
 
       // 2. Only if NO update is pending: check Developer Notice (every 6h),
-      //    and show at most ONCE per calendar day.
+      //    and show each unique notice ID automatically AT MOST ONCE.
       const notice = await fetchDeveloperNotice(false);
       if (active && notice) {
         setActiveNotice(notice);
-        if (canShowNoticeToday(notice.id)) {
-          markNoticeShownToday();
+        if (isNoticeUnseen(notice.id)) {
+          markNoticeSeen(notice.id);
           setNoticeModalOpen(true);
         }
       }
