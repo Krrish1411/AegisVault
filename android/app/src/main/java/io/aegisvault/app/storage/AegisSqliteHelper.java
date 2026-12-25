@@ -487,7 +487,7 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         // Only return metadata columns for the locked FillResponse; secret stays encrypted until auth
         Cursor strictCursor = db.query(
                 TABLE_AUTOFILL,
-                new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE},
+                new String[]{COL_AUTO_ID, COL_AUTO_TITLE, COL_AUTO_USERNAME, COL_AUTO_DOMAIN, COL_AUTO_PACKAGE, COL_AUTO_CRED_HASH},
                 where.toString(),
                 args.toArray(new String[0]),
                 null,

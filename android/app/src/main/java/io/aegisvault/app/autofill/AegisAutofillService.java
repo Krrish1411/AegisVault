@@ -861,7 +861,6 @@ public class AegisAutofillService extends AutofillService {
                         isUsername = false;
                     } else if ("password".equals(htmlType) || htmlAuto.contains("password")) {
                         isPassword = true;
-                        if (htmlAuto.contains("new-password")) result.isNewPasswordForm = true;
                     } else if ("email".equals(htmlType) || htmlAuto.contains("username") || htmlAuto.contains("email")) {
                         isUsername = true;
                     } else if ("text".equals(htmlType) || htmlType.isEmpty()) {

@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.21] — 2026-12-25 (Android javac Fix)
+- **Android `javac` Fix (`AegisAutofillService.java`)**: Removed stray `result.isNewPasswordForm = true;` inside `traverseSaveNode` (`SaveParseResult` has no such field).
+- **2-Step Save Hash Fix (`AegisSqliteHelper.java`)**: Added `COL_AUTO_CRED_HASH` to `queryAutofillForPackageOrDomain` projection so `hasMatchingCredentialHash` never throws `IllegalArgumentException`.
+
 ## [1.0.21] — 2026-12-25 (Cleanup)
 - **In-App `ConfirmDialog` (`src/ui/primitives/ConfirmDialog.tsx`, `FolderManagerModal.tsx`, `EmergencyAccessModal.tsx`)**: Replaced remaining native `window.confirm` (`guardedConfirm`) calls with an accessible, focus-trapped, theme-consistent in-app `ConfirmDialog`.
 - **Docs Cleanup (`PROGRESS.md`, `memory/STATE.md`)**: Deleted stale root `PROGRESS.md` and cleared the resolved UX debt item in `memory/STATE.md`.
