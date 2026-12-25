@@ -35,11 +35,14 @@ import { LiveTotpBadge } from '@/features/items/LiveTotpBadge';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
 import { useUiStore } from '@/state/uiStore';
 import { useSessionStore } from '@/state/sessionStore';
+import {
+  AUTO_BACKUP_LAST_AT_KEY,
+  MANUAL_BACKUP_LAST_AT_KEY,
+  BACKUP_UPDATED_EVENT,
+} from '@/application/services/autoBackupQueue';
 import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 const ONBOARDING_DISMISSED_KEY = 'aegisvault_onboarding_dismissed';
-const LAST_BACKUP_KEY = 'aegisvault_last_backup_at';
-const AUTO_BACKUP_LAST_AT_KEY = 'aegisvault_auto_backup_last_at';
 const TOUR_SEEN_KEY = 'aegisvault_tour_seen_v1';
 const DEMO_TOUR_SEEN_KEY = 'aegisvault_demo_tour_seen_v1';
 
@@ -150,11 +153,18 @@ export function DashboardScreen() {
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
     const refresh = () => setBackupCheckTick((t) => t + 1);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', refresh);
+    window.addEventListener(BACKUP_UPDATED_EVENT, refresh);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('storage', refresh);
+      window.removeEventListener(BACKUP_UPDATED_EVENT, refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -170,7 +180,7 @@ export function DashboardScreen() {
     if (typeof localStorage === 'undefined') {
       return { lastBackupAt: null as string | null, lastBackupSource: null as 'auto' | 'manual' | null };
     }
-    const manualMs = parseBackupMs(localStorage.getItem(LAST_BACKUP_KEY));
+    const manualMs = parseBackupMs(localStorage.getItem(MANUAL_BACKUP_LAST_AT_KEY));
     const autoMs = parseBackupMs(localStorage.getItem(AUTO_BACKUP_LAST_AT_KEY));
     if (autoMs >= manualMs && autoMs > 0) {
       return { lastBackupAt: new Date(autoMs).toISOString(), lastBackupSource: 'auto' as const };

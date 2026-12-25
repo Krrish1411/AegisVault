@@ -3,9 +3,17 @@ import { saveRollingBackup } from '@/lib/platform/nativeFileSaver';
 
 const AUTO_BACKUP_ENABLED_KEY = 'aegisvault_auto_backup_enabled';
 const AUTO_BACKUP_DAYS_KEY = 'aegisvault_auto_backup_days';
-const AUTO_BACKUP_LAST_AT_KEY = 'aegisvault_last_auto_backup_at';
+export const AUTO_BACKUP_LAST_AT_KEY = 'aegisvault_last_auto_backup_at';
+export const MANUAL_BACKUP_LAST_AT_KEY = 'aegisvault_last_backup_at';
+export const BACKUP_UPDATED_EVENT = 'aegisvault:backup-updated';
 const AUTO_BACKUP_LAST_PATH_KEY = 'aegisvault_last_auto_backup_path';
 const AUTO_BACKUP_LAST_ERROR_KEY = 'aegisvault_last_auto_backup_error';
+
+export function notifyBackupUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(BACKUP_UPDATED_EVENT));
+  }
+}
 
 export interface AutoBackupFlushResult {
   readonly ok: boolean;
@@ -156,7 +164,7 @@ export async function flushPendingAutoBackup(
       const nowIso = new Date().toISOString();
       try {
         localStorage.setItem(AUTO_BACKUP_LAST_AT_KEY, nowIso);
-        localStorage.setItem('aegisvault_last_backup_at', nowIso);
+        localStorage.setItem(MANUAL_BACKUP_LAST_AT_KEY, nowIso);
         if (saved.path) {
           localStorage.setItem(AUTO_BACKUP_LAST_PATH_KEY, saved.path);
         }
@@ -164,6 +172,7 @@ export async function flushPendingAutoBackup(
       } catch {
         // Non-fatal metadata write failure
       }
+      notifyBackupUpdated();
 
       // Only wipe staged buffer on lock/close so backgrounding keeps it available if user edits later
       if (reason === 'lock' || reason === 'close') {

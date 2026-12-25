@@ -6,6 +6,7 @@ import { Button } from '@/ui/primitives/Button';
 import { SecretInput } from '@/ui/primitives/SecretInput';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { useUiStore } from '@/state/uiStore';
+import { notifyBackupUpdated, MANUAL_BACKUP_LAST_AT_KEY } from '@/application/services/autoBackupQueue';
 import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
 
 interface AegisFileSharePluginType {
@@ -62,7 +63,8 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       }
 
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aegisvault_last_backup_at', new Date().toISOString());
+        localStorage.setItem(MANUAL_BACKUP_LAST_AT_KEY, new Date().toISOString());
+        notifyBackupUpdated();
       }
 
       addToast({
