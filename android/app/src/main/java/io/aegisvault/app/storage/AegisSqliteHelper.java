@@ -346,6 +346,27 @@ public class AegisSqliteHelper extends SQLiteOpenHelper {
         return result;
     }
 
+    public java.util.Map<String, Long> getAllAutofillUsageMap() {
+        java.util.Map<String, Long> map = new java.util.HashMap<>();
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query(
+                TABLE_AUTOFILL,
+                new String[]{COL_AUTO_ID, COL_AUTO_LAST_USED_AT},
+                COL_AUTO_LAST_USED_AT + " > 0",
+                null, null, null, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String id = c.getString(0);
+                    long ts = c.isNull(1) ? 0L : c.getLong(1);
+                    if (id != null && !id.isEmpty() && ts > 0L) {
+                        map.put(id, ts);
+                    }
+                }
+            }
+        }
+        return map;
+    }
+
     public String computeCredentialHash(Context ctx, String domainOrPkg, String username, String password) {
         if (password == null || password.isEmpty()) return "";
         try {

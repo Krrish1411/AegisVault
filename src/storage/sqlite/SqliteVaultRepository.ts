@@ -41,6 +41,7 @@ interface AegisSqlitePluginType {
   getTotalAttachmentBytes(): Promise<{ totalBytes: number }>;
   syncAutofillIndex(options: { items: AutofillIndexItem[] }): Promise<{ success: boolean; syncedCount: number }>;
   getAutofillHistory(options: { id: string }): Promise<{ lastAutofilledAt: number | null; prevAutofilledAt: number | null }>;
+  getAllAutofillHistory(): Promise<{ usage: Record<string, number> }>;
   getCapturedCredentials(): Promise<{ credentials: CapturedCredentialRecord[] }>;
   dismissCapturedCredential(options: { id: string }): Promise<{ success: boolean }>;
   clearCapturedCredentials(): Promise<{ success: boolean }>;
@@ -440,5 +441,23 @@ export async function getNativeAutofillHistory(
     };
   } catch {
     return { lastAutofilledAt: null, prevAutofilledAt: null };
+  }
+}
+
+export async function getNativeAllAutofillHistory(): Promise<Record<string, number>> {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('AegisSqlite')) {
+    return {};
+  }
+  try {
+    const res = await NativeAegisSqlite.getAllAutofillHistory();
+    const raw = res?.usage;
+    if (!raw || typeof raw !== 'object') return {};
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === 'number' && v > 0) clean[k] = v;
+    }
+    return clean;
+  } catch {
+    return {};
   }
 }

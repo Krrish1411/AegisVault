@@ -34,6 +34,7 @@ import { PasswordDetailSheet } from './PasswordDetailSheet';
 import { LiveTotpBadge } from '@/features/items/LiveTotpBadge';
 import { useProgressiveList } from '@/ui/hooks/useProgressiveList';
 import { appVaultService } from '@/application/services/AppVaultService';
+import { getNativeAllAutofillHistory } from '@/storage/sqlite/SqliteVaultRepository';
 import { inMemorySearchIndex, type SortOrder } from '@/domain/organization/searchIndex';
 import { calculatePasswordEntropy } from '@/domain/generator/secretGenerator';
 import { webClipboard } from '@/platform/web/WebClipboardPort';
@@ -45,12 +46,7 @@ import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 export function PasswordsScreen() {
   const [items, setItems] = React.useState<VaultItemEnvelope[]>([]);
-  const {
-    visibleItems,
-    hasMore: hasMoreItems,
-    sentinelRef: itemsSentinelRef,
-    loadMore: loadMoreItems,
-  } = useProgressiveList(items, 60, 60);
+  const [autofillUsageMap, setAutofillUsageMap] = React.useState<Record<string, number>>({});
   const [selectedItem, setSelectedItem] = React.useState<VaultItemEnvelope | null>(null);
 
   // Search & Filter State
@@ -58,6 +54,23 @@ export function PasswordsScreen() {
   const [filterFavoriteOnly, setFilterFavoriteOnly] = React.useState(false);
   const [filterArchivedOnly, setFilterArchivedOnly] = React.useState(false);
   const [sortOrder, setSortOrder] = React.useState<SortOrder>('recently_updated');
+
+  const displayItems = React.useMemo(() => {
+    if (sortOrder !== 'recently_autofilled') return items;
+    return [...items].sort((a, b) => {
+      const ta = autofillUsageMap[a.id] ?? 0;
+      const tb = autofillUsageMap[b.id] ?? 0;
+      if (ta !== tb) return tb - ta;
+      return (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0);
+    });
+  }, [items, sortOrder, autofillUsageMap]);
+
+  const {
+    visibleItems,
+    hasMore: hasMoreItems,
+    sentinelRef: itemsSentinelRef,
+    loadMore: loadMoreItems,
+  } = useProgressiveList(displayItems, 60, 60);
 
   // Modals
   const [showAddEdit, setShowAddEdit] = React.useState(false);
@@ -114,6 +127,16 @@ export function PasswordsScreen() {
   React.useEffect(() => {
     refreshVault();
   }, [refreshVault, vaultRevision]);
+
+  React.useEffect(() => {
+    let active = true;
+    void getNativeAllAutofillHistory().then((usage) => {
+      if (active) setAutofillUsageMap(usage);
+    });
+    return () => {
+      active = false;
+    };
+  }, [items.length, vaultRevision]);
 
   // Reset showPassword and history states when changing selectedItem
   React.useEffect(() => {
@@ -277,6 +300,7 @@ export function PasswordsScreen() {
 
   const sortOptions: SelectOption<SortOrder>[] = [
     { value: 'custom', label: 'Custom Order (Reorder)' },
+    { value: 'recently_autofilled', label: 'Recently Autofilled' },
     { value: 'recently_updated', label: 'Recently Updated' },
     { value: 'title_asc', label: 'Name (A to Z)' },
     { value: 'title_desc', label: 'Name (Z to A)' },
@@ -461,9 +485,39 @@ export function PasswordsScreen() {
                   vaults.find((v) => v.id === item.vaultId)?.name ||
                   (item.vaultId === 'vault-work' ? 'Work' : 'Personal');
 
+                const nowMsForBucket = Date.now();
+                const getBucket = (id: string): string => {
+                  const ts = autofillUsageMap[id] ?? 0;
+                  if (ts > 0 && nowMsForBucket - ts <= 7 * 86_400_000) return 'Last 7 Days';
+                  if (ts > 0 && nowMsForBucket - ts <= 30 * 86_400_000) return 'Last 30 Days';
+                  return 'Older / Never Autofilled';
+                };
+                const bucketLabel = sortOrder === 'recently_autofilled' ? getBucket(item.id) : null;
+                const prevBucketLabel =
+                  sortOrder === 'recently_autofilled' && idx > 0
+                    ? getBucket(visibleItems[idx - 1]!.id)
+                    : null;
+                const showBucketHeader = bucketLabel !== null && bucketLabel !== prevBucketLabel;
+                const autofillTs = autofillUsageMap[item.id] ?? 0;
+                const autofillRelLabel =
+                  sortOrder === 'recently_autofilled' && autofillTs > 0
+                    ? (() => {
+                        const diffDays = Math.floor((nowMsForBucket - autofillTs) / 86_400_000);
+                        if (diffDays <= 0) return 'Autofilled today';
+                        if (diffDays === 1) return 'Autofilled 1d ago';
+                        if (diffDays < 30) return `Autofilled ${diffDays}d ago`;
+                        return `Autofilled ${new Date(autofillTs).toLocaleDateString()}`;
+                      })()
+                    : null;
+
                 return (
+                  <React.Fragment key={item.id}>
+                    {showBucketHeader && (
+                      <div className="sticky top-0 z-10 px-4 py-1.5 bg-surface-elevated/95 backdrop-blur-xs border-y border-border/60 text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+                        {bucketLabel}
+                      </div>
+                    )}
                   <div
-                    key={item.id}
                     draggable={sortOrder === 'custom'}
                     onDragStart={() => setDraggedIndex(idx)}
                     onDragOver={(e) => {
@@ -507,6 +561,11 @@ export function PasswordsScreen() {
                         <p className="text-[13px] text-text-secondary truncate">
                           {payload.username || 'No username'}
                         </p>
+                        {autofillRelLabel && (
+                          <p className="text-[10px] font-mono text-text-muted truncate tabular-nums">
+                            {autofillRelLabel}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -601,6 +660,7 @@ export function PasswordsScreen() {
                       )}
                     </div>
                   </div>
+                  </React.Fragment>
                 );
                 })}
                 {hasMoreItems && (

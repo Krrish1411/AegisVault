@@ -292,6 +292,22 @@ public class AegisSqlitePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getAllAutofillHistory(PluginCall call) {
+        try {
+            java.util.Map<String, Long> usageMap = dbHelper.getAllAutofillUsageMap();
+            JSObject usageObj = new JSObject();
+            for (java.util.Map.Entry<String, Long> entry : usageMap.entrySet()) {
+                usageObj.put(entry.getKey(), entry.getValue());
+            }
+            JSObject ret = new JSObject();
+            ret.put("usage", usageObj);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to read all autofill history: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
     public void dismissCapturedCredential(PluginCall call) {
         String id = call.getString("id");
         if (id == null || id.isEmpty()) {

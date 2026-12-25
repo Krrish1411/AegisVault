@@ -2,6 +2,7 @@ import type { DecryptedVaultDomain, VaultItemEnvelope } from '@/domain/vault/typ
 
 export type SortOrder =
   | 'custom'
+  | 'recently_autofilled'
   | 'recently_updated'
   | 'oldest_updated'
   | 'title_asc'
@@ -156,6 +157,7 @@ export class InMemorySearchIndex {
           if (ao !== bo) return ao - bo;
           return getUpdatedMs(b) - getUpdatedMs(a);
         });
+      case 'recently_autofilled':
       case 'recently_updated':
         return sorted.sort((a, b) => getUpdatedMs(b) - getUpdatedMs(a));
       case 'oldest_updated':
