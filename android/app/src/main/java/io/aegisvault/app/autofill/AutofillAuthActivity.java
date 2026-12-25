@@ -68,29 +68,51 @@ public class AutofillAuthActivity extends FragmentActivity {
         String searchHint = getIntent().getStringExtra(EXTRA_SEARCH_HINT);
         java.util.ArrayList<String> matchedIds = getIntent().getStringArrayListExtra(EXTRA_MATCHED_IDS);
         String recordId = getIntent().getStringExtra(EXTRA_RECORD_ID);
-        AutofillId usernameId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? getIntent().getParcelableExtra(EXTRA_USERNAME_ID, AutofillId.class)
-                : getIntent().getParcelableExtra(EXTRA_USERNAME_ID);
-        AutofillId passwordId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? getIntent().getParcelableExtra(EXTRA_PASSWORD_ID, AutofillId.class)
-                : getIntent().getParcelableExtra(EXTRA_PASSWORD_ID);
-        java.util.ArrayList<AutofillId> usernameIds = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS, AutofillId.class)
-                : getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS);
-        java.util.ArrayList<AutofillId> passwordIds = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS, AutofillId.class)
-                : getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS);
+        AutofillId usernameId;
+        AutofillId passwordId;
+        java.util.ArrayList<AutofillId> usernameIds;
+        java.util.ArrayList<AutofillId> passwordIds;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            usernameId = getIntent().getParcelableExtra(EXTRA_USERNAME_ID, AutofillId.class);
+            passwordId = getIntent().getParcelableExtra(EXTRA_PASSWORD_ID, AutofillId.class);
+            usernameIds = getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS, AutofillId.class);
+            passwordIds = getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS, AutofillId.class);
+        } else {
+            @SuppressWarnings("deprecation")
+            AutofillId legacyUser = getIntent().getParcelableExtra(EXTRA_USERNAME_ID);
+            @SuppressWarnings("deprecation")
+            AutofillId legacyPass = getIntent().getParcelableExtra(EXTRA_PASSWORD_ID);
+            @SuppressWarnings("deprecation")
+            java.util.ArrayList<AutofillId> legacyUsers = getIntent().getParcelableArrayListExtra(EXTRA_USERNAME_IDS);
+            @SuppressWarnings("deprecation")
+            java.util.ArrayList<AutofillId> legacyPasses = getIntent().getParcelableArrayListExtra(EXTRA_PASSWORD_IDS);
+            usernameId = legacyUser;
+            passwordId = legacyPass;
+            usernameIds = legacyUsers;
+            passwordIds = legacyPasses;
+        }
 
-        final AutofillId resolvedUsernameId =
-                (usernameId == null && usernameIds != null && !usernameIds.isEmpty())
-                        ? usernameIds.get(0)
-                        : usernameId;
-        final AutofillId resolvedPasswordId =
-                (passwordId == null && passwordIds != null && !passwordIds.isEmpty())
-                        ? passwordIds.get(0)
-                        : passwordId;
+        final java.util.ArrayList<AutofillId> resolvedUsernameIds = new java.util.ArrayList<>();
+        if (usernameIds != null) {
+            for (AutofillId id : usernameIds) {
+                if (id != null && !resolvedUsernameIds.contains(id)) resolvedUsernameIds.add(id);
+            }
+        }
+        if (usernameId != null && !resolvedUsernameIds.contains(usernameId)) {
+            resolvedUsernameIds.add(0, usernameId);
+        }
 
-        if ((!pickerMode && recordId == null) || (resolvedUsernameId == null && resolvedPasswordId == null)) {
+        final java.util.ArrayList<AutofillId> resolvedPasswordIds = new java.util.ArrayList<>();
+        if (passwordIds != null) {
+            for (AutofillId id : passwordIds) {
+                if (id != null && !resolvedPasswordIds.contains(id)) resolvedPasswordIds.add(id);
+            }
+        }
+        if (passwordId != null && !resolvedPasswordIds.contains(passwordId)) {
+            resolvedPasswordIds.add(0, passwordId);
+        }
+
+        if ((!pickerMode && recordId == null) || (resolvedUsernameIds.isEmpty() && resolvedPasswordIds.isEmpty())) {
             setResult(Activity.RESULT_CANCELED);
             finish();
             return;
@@ -155,9 +177,9 @@ public class AutofillAuthActivity extends FragmentActivity {
                     }
                 }
                 if (pickerMode) {
-                    showVaultPicker(searchHint, matchedIds, resolvedUsernameId, resolvedPasswordId);
+                    showVaultPicker(searchHint, matchedIds, resolvedUsernameIds, resolvedPasswordIds);
                 } else {
-                    releaseDecryptedDataset(recordId, resolvedUsernameId, resolvedPasswordId);
+                    releaseDecryptedDataset(recordId, resolvedUsernameIds, resolvedPasswordIds);
                 }
             }
 
@@ -215,8 +237,8 @@ public class AutofillAuthActivity extends FragmentActivity {
     private void showVaultPicker(
             String searchHint,
             java.util.ArrayList<String> matchedIds,
-            AutofillId usernameId,
-            AutofillId passwordId
+            final java.util.ArrayList<AutofillId> usernameIds,
+            final java.util.ArrayList<AutofillId> passwordIds
     ) {
         java.util.Set<String> matchedSet = matchedIds != null
                 ? new java.util.HashSet<>(matchedIds)
@@ -328,7 +350,7 @@ public class AutofillAuthActivity extends FragmentActivity {
             listView.setOnItemClickListener((parent, view, position, rowId) -> {
                 dialog.dismiss();
                 if (position >= 0 && position < filtered.size()) {
-                    releaseDecryptedDataset(filtered.get(position).id, usernameId, passwordId);
+                    releaseDecryptedDataset(filtered.get(position).id, usernameIds, passwordIds);
                 } else {
                     setResult(Activity.RESULT_CANCELED);
                     finish();
@@ -354,8 +376,8 @@ public class AutofillAuthActivity extends FragmentActivity {
 
     private void releaseDecryptedDataset(
             String recordId,
-            AutofillId usernameId,
-            AutofillId passwordId
+            java.util.List<AutofillId> usernameIds,
+            java.util.List<AutofillId> passwordIds
     ) {
         AegisSqliteHelper db = AegisSqliteHelper.getInstance(this);
         AegisSqliteHelper.AutofillCredentialRecord rec = db.getAutofillRecordForAuth(recordId);
@@ -397,13 +419,21 @@ public class AutofillAuthActivity extends FragmentActivity {
         Dataset.Builder datasetBuilder = new Dataset.Builder();
         boolean hasAnyValue = false;
 
-        if (usernameId != null && rec.username != null && !rec.username.isEmpty()) {
-            datasetBuilder.setValue(usernameId, AutofillValue.forText(rec.username), remoteViews);
-            hasAnyValue = true;
+        if (passwordIds != null && secret != null && !secret.isEmpty()) {
+            for (AutofillId pid : passwordIds) {
+                if (pid != null) {
+                    datasetBuilder.setValue(pid, AutofillValue.forText(secret), remoteViews);
+                    hasAnyValue = true;
+                }
+            }
         }
-        if (passwordId != null && secret != null && !secret.isEmpty()) {
-            datasetBuilder.setValue(passwordId, AutofillValue.forText(secret), remoteViews);
-            hasAnyValue = true;
+        if (usernameIds != null && rec.username != null && !rec.username.isEmpty()) {
+            for (AutofillId uid : usernameIds) {
+                if (uid != null && (passwordIds == null || !passwordIds.contains(uid))) {
+                    datasetBuilder.setValue(uid, AutofillValue.forText(rec.username), remoteViews);
+                    hasAnyValue = true;
+                }
+            }
         }
 
         if (!hasAnyValue) {
