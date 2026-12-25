@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.22] — 2026-12-25
+- **Android 2-Step SPA Autofill (`AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Collected and bound all candidate username/password `AutofillId`s (focused fields first), fixed the Step-2 SPA `focusedEditableId` fallback when hidden email nodes remain mounted, and wired `EXTRA_USERNAME_IDS`/`EXTRA_PASSWORD_IDS` end-to-end through biometric auth and dataset release.
+- **Universal Keyboard & OEM Store Compatibility (`AegisAutofillService.java`)**: Added `addDatasetValue()` with API 28/30 guards and `MATCH_ALL_PATTERN` across all 4 dataset blocks, hardened `buildInlinePresentation()` against empty subtitles, and expanded `TRUSTED_APP_STORES` with Xiaomi, Oppo/Realme, Vivo, Huawei, and OnePlus stores.
+- **Version Bump**: Synced all 6 manifests and both lockfiles to `1.0.22` (Android `versionCode 23`, `versionName "1.0.22"`).
+
 ## [1.0.21] — 2026-12-25 (Android javac Fix)
 - **Android `javac` Fix (`AegisAutofillService.java`)**: Removed stray `result.isNewPasswordForm = true;` inside `traverseSaveNode` (`SaveParseResult` has no such field).
 - **2-Step Save Hash Fix (`AegisSqliteHelper.java`)**: Added `COL_AUTO_CRED_HASH` to `queryAutofillForPackageOrDomain` projection so `hasMatchingCredentialHash` never throws `IllegalArgumentException`.
