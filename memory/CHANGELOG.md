@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.0.23] — 2026-12-25
+- **Mobile UI Overflow & Biometric Label (`AppShell.tsx`, `SettingsScreen.tsx`, `AegisBiometricPlugin.java`, `biometricAuth.ts`)**: Shortened biometric fallback to `"Use password"`, fixed mobile header Lock button overflow (`overflow-x-clip`, `min-w-0`, `shrink-0`), wrapped Settings Master Password button row, and added the Brave/Chromium Autofill tip.
+- **Pro Android Autofill (`AegisAutofillService.java`, `AutofillAuthActivity.java`, `AegisQuickFillTileService.java`, `AndroidManifest.xml`)**: Added strict auth-only field detection (`isExcludedNonAuthMeta`, `hasRealClassifiedAuthField`), crisp short chips + pinned shield icon, locked-vault `SaveCallback.onSuccess(IntentSender)` unlock flow, Step-1-to-Step-2 30s sensitive clipboard helper, and Android Quick Settings Tile.
+- **Version Bump**: Synced all 6 manifests and both lockfiles to `1.0.23` (Android `versionCode 24`, `versionName "1.0.23"`).
+
 ## [1.0.22] — 2026-12-25
 - **Android 2-Step SPA Autofill (`AegisAutofillService.java`, `AutofillAuthActivity.java`)**: Collected and bound all candidate username/password `AutofillId`s (focused fields first), fixed the Step-2 SPA `focusedEditableId` fallback when hidden email nodes remain mounted, and wired `EXTRA_USERNAME_IDS`/`EXTRA_PASSWORD_IDS` end-to-end through biometric auth and dataset release.
 - **Universal Keyboard & OEM Store Compatibility (`AegisAutofillService.java`)**: Added `addDatasetValue()` with API 28/30 guards and `MATCH_ALL_PATTERN` across all 4 dataset blocks, hardened `buildInlinePresentation()` against empty subtitles, and expanded `TRUSTED_APP_STORES` with Xiaomi, Oppo/Realme, Vivo, Huawei, and OnePlus stores.
