@@ -43,6 +43,7 @@ export interface AegisBiometricPluginInterface {
   }): Promise<BiometricUnwrapResult>;
   checkAutofillStatus(): Promise<AutofillStatusResult>;
   openAutofillSettings(): Promise<{ success: boolean }>;
+  requestAddQuickTile(): Promise<{ supported: boolean; status: string }>;
   bindAutofillAuthKey(): Promise<{ success: boolean; error?: string }>;
   getAutofillGeneratorLength(): Promise<{ length: number }>;
   setAutofillGeneratorLength(options: { length: number }): Promise<{ length: number }>;
@@ -83,6 +84,9 @@ export const AegisBiometric = registerPlugin<AegisBiometricPluginInterface>('Aeg
     },
     async openAutofillSettings() {
       return { success: false };
+    },
+    async requestAddQuickTile() {
+      return { supported: false, status: 'unsupported_platform' };
     },
     async bindAutofillAuthKey() {
       return { success: false };
@@ -132,6 +136,9 @@ export const aegisBiometricClient = {
   },
   openAutofillSettings: async (): Promise<{ success: boolean }> => {
     return await AegisBiometric.openAutofillSettings();
+  },
+  requestAddQuickTile: async (): Promise<{ supported: boolean; status: string }> => {
+    return await AegisBiometric.requestAddQuickTile();
   },
   bindAutofillAuthKey: async (): Promise<{ success: boolean; error?: string }> => {
     return await AegisBiometric.bindAutofillAuthKey();

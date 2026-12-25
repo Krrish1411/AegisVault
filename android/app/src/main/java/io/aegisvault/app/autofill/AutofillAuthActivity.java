@@ -46,6 +46,10 @@ public class AutofillAuthActivity extends FragmentActivity {
     public static final String EXTRA_MATCHED_IDS = "aegis_autofill_matched_ids";
     public static final String EXTRA_CLIPBOARD_MODE = "aegis_autofill_clipboard_mode";
 
+    private static final android.os.Handler CLIPBOARD_CLEAR_HANDLER =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private static Runnable pendingClipboardClearRunnable = null;
+
     private byte[] unwrappedDataKey = null;
     private boolean isClipboardMode = false;
 
@@ -416,7 +420,7 @@ public class AutofillAuthActivity extends FragmentActivity {
         }
         if (isClipboardMode) {
             if (secret != null && !secret.isEmpty()) {
-                copySecretToSensitiveClipboard(secret, "Password copied (clears in 30s)");
+                copySecretToSensitiveClipboard(secret, "Password copied (60s) — long-press password box → Paste");
             }
             try {
                 db.recordAutofillUsage(recordId, System.currentTimeMillis());
@@ -427,7 +431,7 @@ public class AutofillAuthActivity extends FragmentActivity {
         }
 
         if ((passwordIds == null || passwordIds.isEmpty()) && secret != null && !secret.isEmpty()) {
-            copySecretToSensitiveClipboard(secret, "Email filled • Password copied for Step 2 (30s)");
+            copySecretToSensitiveClipboard(secret, "Email filled • Password copied (60s) — long-press password box → Paste");
         }
 
         String title = (rec.title != null && !rec.title.isEmpty()) ? rec.title : "AegisVault Account";
@@ -474,9 +478,11 @@ public class AutofillAuthActivity extends FragmentActivity {
     }
 
     private void copySecretToSensitiveClipboard(final String secret, final String toastMsg) {
+        final android.content.Context appCtx = getApplicationContext();
         final android.content.ClipboardManager cm =
-                (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                (android.content.ClipboardManager) appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
         if (cm == null) return;
+
         android.content.ClipData clip = android.content.ClipData.newPlainText("AegisVault Password", secret);
         android.os.PersistableBundle extras = new android.os.PersistableBundle();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -486,22 +492,29 @@ public class AutofillAuthActivity extends FragmentActivity {
         }
         clip.getDescription().setExtras(extras);
         cm.setPrimaryClip(clip);
-        final String copiedSnapshot = secret;
-        Toast.makeText(getApplicationContext(), toastMsg, Toast.LENGTH_SHORT).show();
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+
+        Toast.makeText(appCtx, toastMsg, Toast.LENGTH_LONG).show();
+
+        if (pendingClipboardClearRunnable != null) {
+            CLIPBOARD_CLEAR_HANDLER.removeCallbacks(pendingClipboardClearRunnable);
+        }
+
+        pendingClipboardClearRunnable = () -> {
             try {
-                android.content.ClipData current = cm.getPrimaryClip();
-                if (current != null && current.getItemCount() > 0) {
-                    CharSequence text = current.getItemAt(0).getText();
-                    if (text != null && copiedSnapshot.contentEquals(text)) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            cm.clearPrimaryClip();
-                        } else {
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""));
-                        }
+                android.content.ClipboardManager delayedCm =
+                        (android.content.ClipboardManager) appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (delayedCm != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        delayedCm.clearPrimaryClip();
+                    } else {
+                        delayedCm.setPrimaryClip(android.content.ClipData.newPlainText("", ""));
                     }
                 }
-            } catch (Exception ignored) {}
-        }, 30_000L);
+            } catch (Exception ignored) {
+            } finally {
+                pendingClipboardClearRunnable = null;
+            }
+        };
+        CLIPBOARD_CLEAR_HANDLER.postDelayed(pendingClipboardClearRunnable, 60_000L);
     }
 }

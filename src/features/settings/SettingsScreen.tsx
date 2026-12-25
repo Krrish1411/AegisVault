@@ -558,6 +558,40 @@ export function SettingsScreen() {
                     <p className="text-[11px] text-text-secondary bg-surface/70 border border-border rounded-md px-2.5 py-2 leading-relaxed mt-1.5">
                       <span className="font-semibold text-text-primary">Brave / Chromium Tip:</span> In your browser Settings → Autofill services, choose <span className="font-medium text-text-primary">Autofill using another service</span> for reliable 2-step logins. You can also add the <span className="font-medium text-text-primary">AegisVault</span> Quick Settings tile from Android&apos;s pull-down shade.
                     </p>
+                    <div className="pt-2 space-y-1.5">
+                      <p className="text-[11px] text-text-secondary leading-relaxed">
+                        <span className="font-semibold text-text-primary">Quick Settings Tile:</span> Pull down Android&apos;s Quick Settings shade on any login screen and tap <span className="font-medium text-text-primary">AegisVault</span> to unlock and copy a password in 1 tap (useful when a browser hides the keyboard autofill bar).
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-xs gap-1.5"
+                        onClick={async () => {
+                          const res = await aegisBiometricClient.requestAddQuickTile();
+                          if (res.status === 'added') {
+                            addToast({
+                              title: 'Quick Tile Added',
+                              description: 'AegisVault is now in your Android Quick Settings shade.',
+                              variant: 'success',
+                            });
+                          } else if (res.status === 'already_added') {
+                            addToast({
+                              title: 'Already Added',
+                              description: 'The AegisVault tile is already in your Quick Settings shade.',
+                              variant: 'default',
+                            });
+                          } else if (res.status === 'manual_required') {
+                            addToast({
+                              title: 'Add Manually (Android 12 or older)',
+                              description: 'Pull down Quick Settings → tap Edit (pencil icon) → drag AegisVault into your active tiles.',
+                              variant: 'default',
+                            });
+                          }
+                        }}
+                      >
+                        Add AegisVault Quick Tile
+                      </Button>
+                    </div>
                     <div className="flex items-center justify-between gap-3 pt-2 mt-1 border-t border-border/50">
                       <div className="space-y-0.5">
                         <p className="text-xs font-medium text-text-primary">

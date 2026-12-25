@@ -1,8 +1,11 @@
 package io.aegisvault.app.biometric;
 
+import android.app.StatusBarManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -28,6 +31,8 @@ import java.util.concurrent.Executor;
 
 import javax.crypto.Cipher;
 
+import io.aegisvault.app.R;
+import io.aegisvault.app.autofill.AegisQuickFillTileService;
 import io.aegisvault.app.security.AegisKeystoreCrypto;
 
 /**
@@ -483,6 +488,54 @@ public class AegisBiometricPlugin extends Plugin {
             }
         } else {
             call.reject("Android Autofill is not supported on this Android version (< API 26)");
+        }
+    }
+
+    @PluginMethod
+    public void requestAddQuickTile(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                android.content.Context ctx = getContext();
+                StatusBarManager sbm = ctx.getSystemService(StatusBarManager.class);
+                if (sbm == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("supported", false);
+                    ret.put("status", "unavailable");
+                    call.resolve(ret);
+                    return;
+                }
+                ComponentName tileComponent = new ComponentName(ctx, AegisQuickFillTileService.class);
+                Icon tileIcon = Icon.createWithResource(ctx, R.drawable.ic_shield_blue);
+                sbm.requestAddTileService(
+                        tileComponent,
+                        "AegisVault",
+                        tileIcon,
+                        ctx.getMainExecutor(),
+                        resultCode -> {
+                            JSObject ret = new JSObject();
+                            ret.put("supported", true);
+                            if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                                ret.put("status", "added");
+                            } else if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                ret.put("status", "already_added");
+                            } else {
+                                ret.put("status", "dismissed");
+                            }
+                            call.resolve(ret);
+                        }
+                );
+            } catch (Exception e) {
+                Log.w(TAG, "requestAddQuickTile failed", e);
+                JSObject ret = new JSObject();
+                ret.put("supported", false);
+                ret.put("status", "error");
+                call.resolve(ret);
+            }
+        } else {
+            JSObject ret = new JSObject();
+            ret.put("supported", false);
+            ret.put("status", "manual_required");
+            call.resolve(ret);
         }
     }
 
