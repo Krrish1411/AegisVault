@@ -31,3 +31,9 @@
 - Deleting means `moveItemToTrash()`. Items in the bin have `archived: true` and `deletedAt`. Only the bin and the 30-day clean-up call `deleteItem()`.
 - Android: no autofill match from an app's name. Browser web addresses are trusted only through `isTrustedBrowser()`.
 - Releases: only `publish-release` has write access, and the APK must match `ANDROID_CERT_SHA256`.
+
+## v1.1.0 invariants (Extension v2)
+- Extension `style.css` scopes fixed popup dimensions strictly to `body[data-view="popup"]`; `vault.html` uses `body[data-view="fulltab"]` with the 3-column `.fulltab-grid`.
+- All new extension CRUD/import handlers (`CREATE_NEW_VAULT`, `IMPORT_EXTERNAL_FILE`, `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS`, `SET_THEME`, `RECORD_USAGE`) stay guarded by `extOnlyTypes` + `isExtensionPageSender`.
+- `CHECK_CAPTURE_LOGIN` and `SAVE_CAPTURED_LOGIN` enforce `getEffectiveContentOrigin(sender)` + `isAllowedAutofillOrigin`.
+- Zero `"Chrome"` mentions in any user-facing extension UI text or `public/dev-notice.json`.

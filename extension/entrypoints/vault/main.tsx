@@ -5,8 +5,6 @@ import '../popup/style.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <div style={{ maxWidth: 640, margin: '24px auto' }}>
-      <App />
-    </div>
+    <App viewMode="fulltab" />
   </React.StrictMode>
 );

@@ -1,8 +1,12 @@
 # AegisVault — Current State & v1.0 Release Roadmap
 
 ## Verified Baseline
-- **Repo**: `krrish1411/AegisVault` (`v1.0.25` / `versionCode 26`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & build pass | **Graphify**: AST knowledge graph active in `graphify-out/` (2,317 nodes, 6,280 edges, 123 communities).
+- **Repo**: `krrish1411/AegisVault` (`v1.1.0` / `versionCode 27`).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass (1.55 MB each) | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **v1.1.0 Completed (Browser Extension v2 Native Overhaul)**:
+  - **Obsidian Light/Dark/System Design System & 3-Column Full Tab**: Scoped `body[data-view="popup"]` (`384×580px`) vs `body[data-view="fulltab"]` (`100%`), added `data-theme="dark"|"light"|"system"` tokens, modularized into `extension/components/` (`types.ts`, `VaultItemRow.tsx`, `ItemDetailPane.tsx`, `GeneratorPanel.tsx`, `ImportWizard.tsx`, `SettingsPanel.tsx`).
+  - **Full CRUD, Multi-Manager Import & Create Vault**: Reused `externalImporters.ts` inside `background.ts` for Bitwarden/Proton Pass/1Password/LastPass/Dashlane/KeePass/Brave/Edge/Firefox CSV/JSON import, added `CREATE_NEW_VAULT`, `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS` (read-only Cards & Notes), `RECORD_USAGE`, `SET_THEME`, and `CHECK_CAPTURE_LOGIN`/`SAVE_CAPTURED_LOGIN`.
+  - **1-Click Popup Fill, Save Banner, Inline Generator & Shortcuts**: Added `Ctrl+Shift+L` (`autofill-current-site`) + `Ctrl+Shift+Y`, always-available Shadow DOM shield icon on auth fields with inline `Generate & Fill Strong Password`, top-right Save/Update Login banner on form submit, 2-step SPA email+clipboard helper, and 1-click `Fill` buttons in Popup.
 - **v1.0.13 Completed (Phases 1–4)**:
   - **Android Zero-Leak Privacy Gate & Settings Toggle**: `autofill_privacy_mask` (default `true`) shows only `"Unlock AegisVault"` until biometric unlock; single match auto-fills, 2+ matches open `FLAG_SECURE` picker with `★ ` exact matches first.
   - **Browser Extension Zero-Leak Autofill & 6-Digit PIN**: Salted SHA-256 domain hash index (`storage.local`), Argon2id 6-digit session PIN (`storage.session` RAM-only, 5-strike wipe), anti-phishing `sender.url` + cross-origin iframe checks, email+password badge only on matching sites, isolated `chrome-extension://` PIN unlock popup, password peek, 30s clipboard auto-clear, and `5m`/`10m`/`every_fill` auto-lock controls.

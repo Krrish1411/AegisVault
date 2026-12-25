@@ -48,7 +48,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'AegisVault — Zero-Knowledge Password & 2FA',
     description: 'Offline-first zero-knowledge password manager, generator & TOTP autofill for Chromium-based browsers & Firefox.',
-    version: '1.0.25',
+    version: '1.1.0',
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',
@@ -65,6 +65,16 @@ export default defineConfig({
       'clipboardWrite',
       ...(browser === 'firefox' ? [] : ['offscreen']),
     ],
+    commands: {
+      _execute_action: {
+        suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
+        description: 'Open AegisVault popup',
+      },
+      'autofill-current-site': {
+        suggested_key: { default: 'Ctrl+Shift+L', mac: 'Command+Shift+L' },
+        description: 'Autofill matching login on current page',
+      },
+    },
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none';",
     },

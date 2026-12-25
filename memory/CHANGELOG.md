@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.1.0] — 2026-12-25
+- **Obsidian Light/Dark/System Extension UI & 3-Column Full Tab (`style.css`, `popup/`, `vault/`, `extension/components/`)**: Scoped popup dimensions via `data-view="popup"` (`384×580px`) and unlocked full-viewport 3-column Master-Detail in `vault.html`; added modular `VaultItemRow`, `ItemDetailPane`, `GeneratorPanel`, `ImportWizard`, and `SettingsPanel`.
+- **Multi-Manager Import, Create Vault & Full CRUD (`background.ts`, `ImportWizard.tsx`)**: Added `CREATE_NEW_VAULT`, `IMPORT_EXTERNAL_FILE` (reusing `externalImporters.ts` for Bitwarden/Proton/1Pass/CSV), `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS` (Cards & Notes), `RECORD_USAGE`, and `SET_THEME`.
+- **1-Click Fill, Save/Update Banner, Inline Generator & Shortcuts (`wxt.config.ts`, `content.ts`, `popup/App.tsx`)**: Added `Ctrl+Shift+L` (`autofill-current-site`), always-available shield icon with inline generator, Shadow DOM Save/Update Login capture banner on form submit, 2-step SPA clipboard helper, and 1-click popup `Fill`.
+- **Version Bump**: Synced all 6 manifests, both lockfiles, and `public/dev-notice.json` to `1.1.0` (Android `versionCode 27`).
+
 ## [1.0.25] — 2026-12-25
 - **Instant Last Backup Sync (`autoBackupQueue.ts`, `ExportBackupModal.tsx`, `DashboardScreen.tsx`)**: Fixed the swapped `aegisvault_last_auto_backup_at` key and added `aegisvault:backup-updated` + `visibilitychange` listeners so Dashboard updates instantaneously for both Auto and Manual backups.
 - **Autofill `::idx` Normalization & Resume Refresh (`AegisSqliteHelper.java`, `SqliteVaultRepository.ts`, `PasswordsScreen.tsx`, `DashboardScreen.tsx`)**: Normalized `${item.id}::${idx}` SQLite IDs across native and JS lookups, refreshed usage on WebView resume, and synced Dashboard `Pinned & Recently Used` with autofill history.

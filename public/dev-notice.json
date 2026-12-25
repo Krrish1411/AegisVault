@@ -1,12 +1,12 @@
 {
-  "id": "notice-v1.0.25",
-  "title": "AegisVault v1.0.25 — Instant Sync & Quick Tile Overlay",
-  "highlight": "Thanks for using AegisVault! This hotfix makes Dashboard backup status and autofill history instant, isolates the Quick Settings Tile into a clean floating overlay, and improves update checking.",
+  "id": "notice-v1.1.0",
+  "title": "AegisVault v1.1.0 — Browser Extension v2 Overhaul",
+  "highlight": "The browser extension has been rebuilt from the ground up with Light/Dark/System themes, a true 3-column Master-Detail Full Tab, multi-manager import, 1-click popup fill, Save/Update Login capture, inline generator, and Ctrl+Shift+L autofill.",
   "bullets": [
-    "Fixed auto-backup timestamp key sync so Dashboard shows Auto/Manual backups immediately.",
-    "Normalized Android autofill IDs so Recently Autofilled and Dashboard Recently Used update accurately on resume.",
-    "Isolated the Quick Settings Tile into a floating overlay and added a rate-limit-free fallback for Update Checker."
+    "Added Obsidian Light/Dark/System themes and a true 3-column Master-Detail Full Tab (vault.html).",
+    "Added multi-manager import (Bitwarden, Proton Pass, 1Password, Brave/Chromium, Edge, Firefox CSV), Create New Vault, and full CRUD with Cards & Notes viewer.",
+    "Added 1-click Fill from Popup, Save/Update Login capture banner, inline Password Generator, and Ctrl+Shift+L keyboard shortcut."
   ],
-  "latestVersion": "1.0.25",
+  "latestVersion": "1.1.0",
   "publishedAt": "2026-12-25"
 }
