@@ -39,6 +39,7 @@ import type { VaultItemEnvelope, LoginPayload } from '@/domain/vault/types';
 
 const ONBOARDING_DISMISSED_KEY = 'aegisvault_onboarding_dismissed';
 const LAST_BACKUP_KEY = 'aegisvault_last_backup_at';
+const AUTO_BACKUP_LAST_AT_KEY = 'aegisvault_auto_backup_last_at';
 const TOUR_SEEN_KEY = 'aegisvault_tour_seen_v1';
 const DEMO_TOUR_SEEN_KEY = 'aegisvault_demo_tour_seen_v1';
 
@@ -144,11 +145,42 @@ export function DashboardScreen() {
     [loginItems]
   );
 
-  const lastBackupAt = React.useMemo(() => {
-    if (typeof localStorage === 'undefined') return null;
-    return localStorage.getItem(LAST_BACKUP_KEY);
+  const [backupCheckTick, setBackupCheckTick] = React.useState(0);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const refresh = () => setBackupCheckTick((t) => t + 1);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  const parseBackupMs = (raw: string | null): number => {
+    if (!raw) return 0;
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 0) return asNum;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+
+  const { lastBackupAt, lastBackupSource } = React.useMemo(() => {
+    if (typeof localStorage === 'undefined') {
+      return { lastBackupAt: null as string | null, lastBackupSource: null as 'auto' | 'manual' | null };
+    }
+    const manualMs = parseBackupMs(localStorage.getItem(LAST_BACKUP_KEY));
+    const autoMs = parseBackupMs(localStorage.getItem(AUTO_BACKUP_LAST_AT_KEY));
+    if (autoMs >= manualMs && autoMs > 0) {
+      return { lastBackupAt: new Date(autoMs).toISOString(), lastBackupSource: 'auto' as const };
+    }
+    if (manualMs > 0) {
+      return { lastBackupAt: new Date(manualMs).toISOString(), lastBackupSource: 'manual' as const };
+    }
+    return { lastBackupAt: null, lastBackupSource: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vaultRevision, showExportModal]);
+  }, [vaultRevision, showExportModal, backupCheckTick]);
 
   const hasSavedLogin = loginItems.length > 0;
   const hasImported = items.length >= 3;
@@ -387,9 +419,16 @@ export function DashboardScreen() {
           className="lg:pl-6 space-y-1 pt-4 sm:pt-0 text-left hover:text-accent transition-colors cursor-pointer"
         >
           <p className="text-[13px] text-text-secondary font-medium">Last Encrypted Backup</p>
-          <p className="text-sm font-mono font-semibold text-ink tabular-nums pt-1.5">
-            {lastBackupAt ? new Date(lastBackupAt).toLocaleDateString() : 'Not backed up yet'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1.5">
+            <p className="text-sm font-mono font-semibold text-ink tabular-nums">
+              {lastBackupAt ? new Date(lastBackupAt).toLocaleDateString() : 'Not backed up yet'}
+            </p>
+            {lastBackupSource && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-accent/15 text-accent border border-accent/25">
+                {lastBackupSource === 'auto' ? 'Auto' : 'Manual'}
+              </span>
+            )}
+          </div>
         </button>
       </section>
 

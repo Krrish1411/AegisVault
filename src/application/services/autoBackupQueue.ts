@@ -156,6 +156,7 @@ export async function flushPendingAutoBackup(
       const nowIso = new Date().toISOString();
       try {
         localStorage.setItem(AUTO_BACKUP_LAST_AT_KEY, nowIso);
+        localStorage.setItem('aegisvault_last_backup_at', nowIso);
         if (saved.path) {
           localStorage.setItem(AUTO_BACKUP_LAST_PATH_KEY, saved.path);
         }

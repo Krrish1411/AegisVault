@@ -1,11 +1,12 @@
 {
-  "id": "notice-v1.0.0-launch",
-  "title": "Hey! Actually Using AegisVault?",
-  "highlight": "If you're actually using AegisVault (and not just peeking at it 👀), drop a quick hi and tell me how it's going — it genuinely makes my day!",
+  "id": "notice-v1.0.24",
+  "title": "AegisVault v1.0.24 — Smarter Android Autofill & Dashboard Sync",
+  "highlight": "Thanks for using AegisVault! This update makes Android autofill smoother, keeps your clipboard safer in the background, and syncs Auto-Backup status right to your Dashboard.",
   "bullets": [
-    "v1.0.0 brings Obsidian milled-glass UI, Bank Account sub-record linking, randomized recovery verification, custom ordering, and Tauri/WXT builds.",
-    "Found a bug or have a feature idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice."
+    "60-second reliable background clipboard auto-clear with sensitive masking on Android.",
+    "1-tap Add AegisVault Quick Tile button in Settings for quick password copy on any login screen.",
+    "Dashboard now syncs Auto-Backup timestamps alongside Manual backups, plus a new Recently Autofilled sort in Passwords."
   ],
-  "latestVersion": "1.0.0",
-  "publishedAt": "2026-12-16"
+  "latestVersion": "1.0.24",
+  "publishedAt": "2026-12-25"
 }

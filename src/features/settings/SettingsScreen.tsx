@@ -369,6 +369,41 @@ export function SettingsScreen() {
     });
   };
 
+  const handleOpenDeveloperNotice = async () => {
+    const notice = await fetchDeveloperNotice(true);
+    if (notice) {
+      setActiveNotice(notice);
+      setShowNoticeModal(true);
+    } else if (activeNotice) {
+      setShowNoticeModal(true);
+    } else {
+      addToast({
+        title: 'No Developer Notice',
+        description: 'Could not fetch developer notice right now (offline or empty).',
+        variant: 'default',
+      });
+    }
+  };
+
+  const handleCheckUpdates = async () => {
+    setIsCheckingUpdates(true);
+    try {
+      const update = await fetchLatestReleaseUpdate(true);
+      if (update) {
+        setUpdateInfo(update);
+        setShowUpdateModal(true);
+      } else {
+        addToast({
+          title: 'Up to Date',
+          description: `You are running AegisVault v${CURRENT_APP_VERSION}.`,
+          variant: 'success',
+        });
+      }
+    } finally {
+      setIsCheckingUpdates(false);
+    }
+  };
+
   return (
     <>
       <div className="space-y-8 animate-fade-in w-full">
@@ -379,6 +414,42 @@ export function SettingsScreen() {
             <p className="mt-1 text-sm text-text-secondary">
               Organized controls for Obsidian appearance, session hardening, encrypted backups, sync, and vault data.
             </p>
+          </div>
+
+          {/* Compact Top-Level Version / Update / Notice Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="text-xs font-semibold text-ink">AegisVault</span>
+              <Badge variant="default" className="text-[10px] font-mono tabular-nums">
+                v{CURRENT_APP_VERSION}
+              </Badge>
+              {updateInfo && (
+                <Badge variant="success" className="text-[10px]">
+                  Update available
+                </Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                isLoading={isCheckingUpdates}
+                onClick={handleCheckUpdates}
+                className="text-xs gap-1.5"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-accent" />
+                <span>Check Updates</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleOpenDeveloperNotice}
+                className="text-xs gap-1.5"
+              >
+                <Bell className="h-3.5 w-3.5 text-accent" />
+                <span>Developer Notice</span>
+              </Button>
+            </div>
           </div>
 
           {/* Section Switcher Bar */}
@@ -1695,21 +1766,7 @@ export function SettingsScreen() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={async () => {
-                    const notice = await fetchDeveloperNotice(true);
-                    if (notice) {
-                      setActiveNotice(notice);
-                      setShowNoticeModal(true);
-                    } else if (activeNotice) {
-                      setShowNoticeModal(true);
-                    } else {
-                      addToast({
-                        title: 'No Developer Notice',
-                        description: 'Could not fetch developer notice right now (offline or empty).',
-                        variant: 'default',
-                      });
-                    }
-                  }}
+                  onClick={handleOpenDeveloperNotice}
                   className="text-xs gap-1.5"
                 >
                   <Bell className="h-3.5 w-3.5 text-accent" />
@@ -1720,24 +1777,7 @@ export function SettingsScreen() {
                   size="sm"
                   variant="outline"
                   isLoading={isCheckingUpdates}
-                  onClick={async () => {
-                    setIsCheckingUpdates(true);
-                    try {
-                      const update = await fetchLatestReleaseUpdate(true);
-                      if (update) {
-                        setUpdateInfo(update);
-                        setShowUpdateModal(true);
-                      } else {
-                        addToast({
-                          title: 'Up to Date',
-                          description: `You are running AegisVault v${CURRENT_APP_VERSION}.`,
-                          variant: 'success',
-                        });
-                      }
-                    } finally {
-                      setIsCheckingUpdates(false);
-                    }
-                  }}
+                  onClick={handleCheckUpdates}
                   className="text-xs gap-1.5"
                 >
                   <RefreshCw className="h-3.5 w-3.5 text-accent" />
