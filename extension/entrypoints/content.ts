@@ -280,11 +280,17 @@ export default defineContentScript({
           .menu {
             position: absolute; top: 30px; right: 0; min-width: 256px; max-width: 316px;
             background: #111827; color: #F8FAFC; border: 1px solid #1E293B;
-            border-radius: 10px; padding: 6px;
-            box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 14px 32px rgba(0,0,0,.55);
-            display: none;
+            border-radius: 11px; padding: 6px;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 16px 36px rgba(0,0,0,.58);
+            transform-origin: top right;
+            opacity: 0; transform: translate3d(0, -4px, 0) scale(0.97);
+            pointer-events: none;
+            transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
           }
-          .menu.open { display: block; }
+          .menu.open { opacity: 1; transform: translate3d(0, 0, 0) scale(1); pointer-events: auto; }
+          @media (prefers-reduced-motion: reduce) {
+            .menu { transition-duration: 0.01ms !important; }
+          }
           .hdr { font-size: 11px; color: #94A3B8; padding: 4px 8px; border-bottom: 1px solid #1E293B; margin-bottom: 4px; }
           .item {
             display: flex; align-items: center; justify-content: space-between; gap: 6px;

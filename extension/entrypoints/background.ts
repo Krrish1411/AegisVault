@@ -10,9 +10,22 @@ import {
   type CardPayload,
   type DecryptedVaultDomain,
   type LoginPayload,
+  type PasswordHistoryEntry,
   type ThemeMode,
   type VaultItemEnvelope,
+  type VaultItemType,
 } from '@aegis/domain/vault/types';
+import {
+  detectSimpleCardBrand,
+  getCategoryForType,
+  ITEM_TYPE_LABELS,
+  maskAadhaarNumber,
+  type CategoryCounts,
+  type PaletteMode,
+  type SortMode,
+  type UniversalItemSummary,
+  type VaultCategory,
+} from '../components/types';
 import { sha256Hex } from '../lib/clipboardHash';
 import { doesUrlMatchOrigin, getRegistrableDomain, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
@@ -25,13 +38,109 @@ const CLIPBOARD_HASH_KEY = 'aegis_ext_clipboard_hash_v1';
 const CLIPBOARD_CLEAR_MS = 30_000; // Chrome's shortest alarm
 const LOCK_MODE_STORAGE_KEY = 'aegis_ext_lock_mode_v1';
 const THEME_STORAGE_KEY = 'aegis_ext_theme_v1';
+const PALETTE_STORAGE_KEY = 'aegis_ext_palette_v1';
 const USAGE_MAP_KEY = 'aegis_ext_usage_map_v1';
 const CARD_TYPES: ReadonlySet<string> = new Set(['credit_card', 'debit_card']);
 const NOTE_TYPES: ReadonlySet<string> = new Set(['secure_note']);
 type LockMode = '5m' | '10m' | 'every_fill';
 let currentLockMode: LockMode = '5m';
 let currentTheme: ThemeMode = 'dark';
+let currentPalette: PaletteMode = 'luma';
 const DEFAULT_AUTO_LOCK_MINUTES = 10;
+
+function normalizePaletteMode(raw: unknown): PaletteMode | null {
+  if (raw === 'luma' || raw === 'proton') return raw;
+  return null;
+}
+
+function computeCategoryCounts(items: readonly VaultItemEnvelope[]): CategoryCounts {
+  const counts: CategoryCounts = {
+    all: 0,
+    favorites: 0,
+    passwords: 0,
+    banking: 0,
+    cards: 0,
+    identity: 0,
+    notes: 0,
+    developer: 0,
+  };
+  for (const item of items) {
+    if (item.archived) continue;
+    counts.all++;
+    if (item.favorite) counts.favorites++;
+    const bucket = getCategoryForType(item.type);
+    counts[bucket]++;
+  }
+  return counts;
+}
+
+function summarizeUniversalItem(
+  item: VaultItemEnvelope,
+  usageMap: Record<string, string>
+): UniversalItemSummary {
+  const p = (item.payload ?? {}) as Record<string, unknown>;
+  const category = getCategoryForType(item.type);
+  const urls = Array.isArray(p.urls) ? (p.urls as string[]) : [];
+  const str = (k: string) => (typeof p[k] === 'string' ? (p[k] as string).trim() : '');
+  const rawCard = str('cardNumber').replace(/\s+/g, '');
+  const cardLast4 = rawCard.length >= 4 ? rawCard.slice(-4) : undefined;
+  const cardBrand = rawCard ? detectSimpleCardBrand(rawCard) : undefined;
+  const bankName = str('bankName') || undefined;
+
+  let subtitle = '';
+  if (category === 'passwords') {
+    subtitle = str('username') || urls[0] || 'No username';
+  } else if (category === 'banking') {
+    if (item.type === 'upi' || item.type === 'upi_pin') {
+      subtitle = str('upiId') || str('bankName') || 'UPI';
+    } else if (item.type === 'bank_login') {
+      subtitle = str('username') || str('customerId') || bankName || 'NetBanking';
+    } else {
+      const acct = str('accountNumber').replace(/\s+/g, '');
+      subtitle = bankName
+        ? acct.length >= 4
+          ? `${bankName} ••••${acct.slice(-4)}`
+          : bankName
+        : str('accountHolderName') || 'Banking';
+    }
+  } else if (category === 'cards') {
+    subtitle = cardLast4
+      ? `${cardBrand ?? 'CARD'} •••• ${cardLast4}`
+      : str('cardholderName') || 'Payment card';
+  } else if (category === 'identity') {
+    if (item.type === 'aadhaar' && str('aadhaarNumber')) {
+      subtitle = maskAadhaarNumber(str('aadhaarNumber'));
+    } else if (item.type === 'pan' && str('panNumber')) {
+      subtitle = str('panNumber').toUpperCase();
+    } else if (item.type === 'passport' && str('passportNumber')) {
+      subtitle = str('passportNumber').toUpperCase();
+    } else {
+      subtitle = str('fullName') || str('email') || str('policyNumber') || str('city') || ITEM_TYPE_LABELS[item.type] || 'Identity';
+    }
+  } else if (category === 'notes') {
+    const body = str('content') || str('note') || str('notes');
+    subtitle = body.slice(0, 54).replace(/\s+/g, ' ') || 'Secure note';
+  } else {
+    subtitle = str('serviceName') || str('blockchain') || str('endpoint') || str('keyType') || ITEM_TYPE_LABELS[item.type] || 'Secret';
+  }
+
+  return {
+    id: item.id,
+    type: item.type,
+    category,
+    title: item.title,
+    subtitle,
+    badge: ITEM_TYPE_LABELS[item.type] ?? item.type,
+    favorite: Boolean(item.favorite),
+    hasTotp: Boolean(str('totpSecret') || (item.type === 'totp' && str('secret'))),
+    urls,
+    lastUsedAt: usageMap[item.id] ?? null,
+    updatedAt: item.updatedAt,
+    cardBrand,
+    cardLast4,
+    bankName,
+  };
+}
 
 function normalizeThemeMode(raw: unknown): ThemeMode | null {
   if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
@@ -353,12 +462,25 @@ export type ExtensionMessage =
   | { type: 'CLEAR_PIN' }
   | { type: 'SET_PREFS'; lockMode: LockMode | '5min' | '10min' }
   | { type: 'SET_THEME'; theme: ThemeMode }
+  | { type: 'SET_PALETTE'; palette: PaletteMode }
   | { type: 'UNLOCK_WITH_PIN'; pin: string }
   | { type: 'HAS_MATCH_FOR_ORIGIN' }
   | { type: 'OPEN_UNLOCK_POPUP' }
   | { type: 'FILL_TAB_CREDENTIAL'; tabId: number; id: string }
   | { type: 'GET_MATCHES'; origin: string }
   | { type: 'SEARCH_LOGINS'; query: string; limit?: number; filter?: 'all' | 'favorites' | 'totp' | 'logins' }
+  | { type: 'LIST_ITEMS'; category: VaultCategory; query?: string; sort?: SortMode; limit?: number }
+  | { type: 'GET_FULL_ITEM'; id: string }
+  | {
+      type: 'UPSERT_ITEM';
+      id?: string;
+      itemType: VaultItemType;
+      title: string;
+      favorite?: boolean;
+      tags?: string[];
+      payload: Record<string, unknown>;
+    }
+  | { type: 'GET_HEALTH_SUMMARY' }
   | { type: 'GET_CREDENTIALS'; id: string; origin?: string }
   | { type: 'GET_ITEM_DETAIL'; id: string }
   | { type: 'LIST_OTHER_ITEMS'; category: 'cards' | 'notes'; query?: string }
@@ -385,16 +507,16 @@ export type ExtensionMessage =
   | { type: 'CLIPBOARD_COPIED'; value: string };
 
 export default defineBackground(() => {
-  void browser.storage.local.get([LOCK_MODE_STORAGE_KEY, THEME_STORAGE_KEY]).then((res) => {
-    const normalized = normalizeLockMode(res[LOCK_MODE_STORAGE_KEY]);
-    if (normalized) {
-      currentLockMode = normalized;
-    }
-    const theme = normalizeThemeMode(res[THEME_STORAGE_KEY]);
-    if (theme) {
-      currentTheme = theme;
-    }
-  });
+  void browser.storage.local
+    .get([LOCK_MODE_STORAGE_KEY, THEME_STORAGE_KEY, PALETTE_STORAGE_KEY])
+    .then((res) => {
+      const normalized = normalizeLockMode(res[LOCK_MODE_STORAGE_KEY]);
+      if (normalized) currentLockMode = normalized;
+      const theme = normalizeThemeMode(res[THEME_STORAGE_KEY]);
+      if (theme) currentTheme = theme;
+      const palette = normalizePaletteMode(res[PALETTE_STORAGE_KEY]);
+      if (palette) currentPalette = palette;
+    });
   browser.idle.setDetectionInterval(DEFAULT_AUTO_LOCK_MINUTES * 60);
   void (
     browser.storage as unknown as {
@@ -482,9 +604,14 @@ async function handleMessage(
       'CLEAR_PIN',
       'SET_PREFS',
       'SET_THEME',
+      'SET_PALETTE',
       'UNLOCK_WITH_PIN',
       'FILL_TAB_CREDENTIAL',
       'SEARCH_LOGINS',
+      'LIST_ITEMS',
+      'GET_FULL_ITEM',
+      'UPSERT_ITEM',
+      'GET_HEALTH_SUMMARY',
       'GET_ITEM_DETAIL',
       'LIST_OTHER_ITEMS',
       'ADD_LOGIN',
@@ -505,15 +632,19 @@ async function handleMessage(
           VAULT_STORAGE_KEY,
           LOCK_MODE_STORAGE_KEY,
           THEME_STORAGE_KEY,
+          PALETTE_STORAGE_KEY,
         ]);
         const normalized = normalizeLockMode(stored[LOCK_MODE_STORAGE_KEY]);
         if (normalized) currentLockMode = normalized;
         const theme = normalizeThemeMode(stored[THEME_STORAGE_KEY]);
         if (theme) currentTheme = theme;
+        const palette = normalizePaletteMode(stored[PALETTE_STORAGE_KEY]);
+        if (palette) currentPalette = palette;
         const hasVault = Boolean(stored[VAULT_STORAGE_KEY]);
         const isUnlocked = Boolean(inMemoryVaultKey && inMemoryDomain);
         const hasPin = Boolean(await sessionGet(PIN_SESSION_KEY));
         if (isUnlocked) await resetAutoLockAlarm();
+        const counts = inMemoryDomain ? computeCategoryCounts(inMemoryDomain.items) : undefined;
         return {
           ok: true,
           hasVault,
@@ -521,12 +652,263 @@ async function handleMessage(
           hasPin,
           lockMode: currentLockMode,
           theme: currentTheme,
+          palette: currentPalette,
           vaultName: inMemoryDomain?.metadata.name ?? 'AegisVault',
           itemCount: inMemoryDomain?.items.filter((i) => !i.archived && LOGIN_TYPES.has(i.type)).length ?? 0,
           cardsCount: inMemoryDomain?.items.filter((i) => !i.archived && CARD_TYPES.has(i.type)).length ?? 0,
           notesCount: inMemoryDomain?.items.filter((i) => !i.archived && NOTE_TYPES.has(i.type)).length ?? 0,
+          counts,
           pendingCount: (await getPendingIds()).length,
           backupDate: inMemoryDomain?.metadata.updatedAt ?? null,
+        };
+      }
+
+      case 'SET_PALETTE': {
+        const normalized = normalizePaletteMode(msg.palette);
+        if (!normalized) return { ok: false, error: 'Invalid palette' };
+        currentPalette = normalized;
+        await browser.storage.local.set({ [PALETTE_STORAGE_KEY]: currentPalette });
+        return { ok: true, palette: currentPalette };
+      }
+
+      case 'LIST_ITEMS': {
+        if (!inMemoryDomain) return { ok: false, locked: true, results: [], matchCount: 0 };
+        await resetAutoLockAlarm();
+        const usageMap = await getUsageMap();
+        const q = (msg.query ?? '').trim().toLowerCase();
+        const sort = msg.sort ?? 'recent';
+        const limit = Math.min(500, Math.max(25, msg.limit ?? 80));
+        const matches: UniversalItemSummary[] = [];
+        for (const item of inMemoryDomain.items) {
+          if (item.archived) continue;
+          const bucket = getCategoryForType(item.type);
+          if (msg.category === 'favorites' && !item.favorite) continue;
+          if (
+            msg.category !== 'all' &&
+            msg.category !== 'favorites' &&
+            msg.category !== 'dashboard' &&
+            bucket !== msg.category
+          ) {
+            continue;
+          }
+          if (q) {
+            const p = (item.payload ?? {}) as Record<string, unknown>;
+            const acct = typeof p.accountNumber === 'string' ? p.accountNumber.slice(-4) : '';
+            const cardLast = typeof p.cardNumber === 'string' ? p.cardNumber.replace(/\s+/g, '').slice(-4) : '';
+            const haystack = [
+              item.title,
+              item.type,
+              ...(item.tags ?? []),
+              typeof p.username === 'string' ? p.username : '',
+              typeof p.bankName === 'string' ? p.bankName : '',
+              typeof p.upiId === 'string' ? p.upiId : '',
+              typeof p.cardholderName === 'string' ? p.cardholderName : '',
+              typeof p.panNumber === 'string' ? p.panNumber : '',
+              typeof p.passportNumber === 'string' ? p.passportNumber : '',
+              typeof p.notes === 'string' ? p.notes : '',
+              acct,
+              cardLast,
+              ...(Array.isArray(p.urls) ? (p.urls as string[]) : []),
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!haystack.includes(q)) continue;
+          }
+          matches.push(summarizeUniversalItem(item, usageMap));
+        }
+        matches.sort((a, b) => {
+          if (sort === 'title') return a.title.localeCompare(b.title);
+          if (sort === 'updated') return b.updatedAt.localeCompare(a.updatedAt);
+          if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
+          const aTime = a.lastUsedAt ?? '';
+          const bTime = b.lastUsedAt ?? '';
+          if (aTime !== bTime) return bTime.localeCompare(aTime);
+          return b.updatedAt.localeCompare(a.updatedAt);
+        });
+        return {
+          ok: true,
+          results: matches.slice(0, limit),
+          matchCount: matches.length,
+          counts: computeCategoryCounts(inMemoryDomain.items),
+        };
+      }
+
+      case 'GET_FULL_ITEM': {
+        if (!inMemoryDomain) return { ok: false, locked: true };
+        await resetAutoLockAlarm();
+        const item = inMemoryDomain.items.find((i) => i.id === msg.id && !i.archived);
+        if (!item) return { ok: false, error: 'Item not found' };
+        const usageMap = await getUsageMap();
+        return {
+          ok: true,
+          item: {
+            id: item.id,
+            type: item.type,
+            category: getCategoryForType(item.type),
+            title: item.title,
+            favorite: Boolean(item.favorite),
+            tags: item.tags ?? [],
+            payload: (item.payload ?? {}) as Record<string, unknown>,
+            passwordHistory: item.passwordHistory ?? [],
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+            lastUsedAt: usageMap[item.id] ?? null,
+          },
+        };
+      }
+
+      case 'UPSERT_ITEM': {
+        if (!inMemoryDomain || !inMemoryVaultKey) return { ok: false, locked: true };
+        const stored = await browser.storage.local.get(VAULT_STORAGE_KEY);
+        const container = stored[VAULT_STORAGE_KEY] as EncryptedVaultContainer | undefined;
+        if (!container) return { ok: false, error: 'No vault found.' };
+        const now = new Date().toISOString();
+        const cleanTitle = msg.title.trim() || ITEM_TYPE_LABELS[msg.itemType] || 'Untitled';
+        const pending = new Set(await getPendingIds());
+        let savedId = msg.id;
+        let nextItems: VaultItemEnvelope[];
+
+        if (msg.id) {
+          let found = false;
+          nextItems = inMemoryDomain.items.map((item) => {
+            if (item.id !== msg.id) return item;
+            found = true;
+            const prevPayload = (item.payload ?? {}) as Record<string, unknown>;
+            const nextPayload = { ...prevPayload, ...msg.payload };
+            let nextHistory: readonly PasswordHistoryEntry[] | undefined = item.passwordHistory;
+            const prevPw = typeof prevPayload.password === 'string' ? prevPayload.password : '';
+            const newPw = typeof nextPayload.password === 'string' ? nextPayload.password : '';
+            if (prevPw && newPw && prevPw !== newPw && LOGIN_TYPES.has(msg.itemType)) {
+              const entry: PasswordHistoryEntry = {
+                id: generateSecureId('pwh'),
+                password: prevPw,
+                archivedAt: now,
+              };
+              nextHistory = [entry, ...(item.passwordHistory ?? [])].slice(0, 10);
+            }
+            return {
+              ...item,
+              type: msg.itemType,
+              title: cleanTitle,
+              favorite: msg.favorite ?? item.favorite,
+              tags: msg.tags ?? item.tags,
+              payload: nextPayload,
+              passwordHistory: nextHistory,
+              updatedAt: now,
+            };
+          });
+          if (!found) return { ok: false, error: 'Item not found.' };
+          pending.add(msg.id);
+        } else {
+          savedId = generateSecureId('ext');
+          const created: VaultItemEnvelope = {
+            id: savedId,
+            type: msg.itemType,
+            title: cleanTitle,
+            favorite: Boolean(msg.favorite),
+            archived: false,
+            tags: msg.tags ?? ['extension'],
+            createdAt: now,
+            updatedAt: now,
+            payload: msg.payload,
+          };
+          nextItems = [created, ...inMemoryDomain.items];
+          pending.add(savedId);
+        }
+
+        const nextDomain: DecryptedVaultDomain = {
+          ...inMemoryDomain,
+          metadata: { ...inMemoryDomain.metadata, updatedAt: now },
+          items: nextItems,
+        };
+        const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
+        await browser.storage.local.set({
+          [VAULT_STORAGE_KEY]: nextContainer,
+          [PENDING_IDS_KEY]: Array.from(pending),
+        });
+        inMemoryDomain = nextDomain;
+        await rebuildDomainHashIndex(nextDomain);
+        await resetAutoLockAlarm();
+        return { ok: true, id: savedId };
+      }
+
+      case 'GET_HEALTH_SUMMARY': {
+        if (!inMemoryDomain) {
+          return {
+            ok: false,
+            locked: true,
+            score: 0,
+            totalLogins: 0,
+            weakIds: [],
+            reusedGroups: [],
+            oldPasswordIds: [],
+            missingTotpCount: 0,
+            itemsById: {},
+          };
+        }
+        await resetAutoLockAlarm();
+        const logins = inMemoryDomain.items.filter((i) => !i.archived && LOGIN_TYPES.has(i.type));
+        const weakIds: string[] = [];
+        const oldPasswordIds: string[] = [];
+        const pwBuckets = new Map<string, string[]>();
+        const itemsById: Record<string, { id: string; title: string; subtitle: string; type: VaultItemType; updatedAt: string }> = {};
+        let missingTotpCount = 0;
+        const oldCutoffMs = Date.now() - 180 * 24 * 60 * 60 * 1000;
+
+        for (const item of logins) {
+          const p = (item.payload ?? {}) as Partial<LoginPayload>;
+          const pw = p.password ?? '';
+          itemsById[item.id] = {
+            id: item.id,
+            title: item.title,
+            subtitle: p.username || p.urls?.[0] || 'No username',
+            type: item.type,
+            updatedAt: item.updatedAt,
+          };
+          if (!p.totpSecret) missingTotpCount++;
+          const hasUpper = /[A-Z]/.test(pw);
+          const hasLower = /[a-z]/.test(pw);
+          const hasNum = /[0-9]/.test(pw);
+          const hasSym = /[^A-Za-z0-9]/.test(pw);
+          const classes = [hasUpper, hasLower, hasNum, hasSym].filter(Boolean).length;
+          if (pw.length > 0 && (pw.length < 12 || (pw.length < 16 && classes < 3))) {
+            weakIds.push(item.id);
+          }
+          if (pw.length > 0) {
+            const hash = await sha256Hex(pw);
+            const list = pwBuckets.get(hash) ?? [];
+            list.push(item.id);
+            pwBuckets.set(hash, list);
+          }
+          const updatedMs = Date.parse(item.updatedAt);
+          if (!Number.isNaN(updatedMs) && updatedMs < oldCutoffMs) {
+            oldPasswordIds.push(item.id);
+          }
+        }
+
+        const reusedGroups = Array.from(pwBuckets.entries())
+          .filter(([, ids]) => ids.length > 1)
+          .map(([passwordHash, itemIds]) => ({ passwordHash, itemIds }));
+
+        const total = logins.length;
+        let score = 100;
+        if (total > 0) {
+          const reusedCount = reusedGroups.reduce((sum, g) => sum + g.itemIds.length, 0);
+          score -= Math.round((weakIds.length / total) * 45);
+          score -= Math.round((reusedCount / total) * 35);
+          score -= Math.round((oldPasswordIds.length / total) * 15);
+          score = Math.max(0, Math.min(100, score));
+        }
+
+        return {
+          ok: true,
+          score,
+          totalLogins: total,
+          weakIds,
+          reusedGroups,
+          oldPasswordIds,
+          missingTotpCount,
+          itemsById,
         };
       }
 

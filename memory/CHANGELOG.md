@@ -2,6 +2,12 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.2.0] — 2026-12-25
+- **Obsidian Design System, Palettes & Motion Kit (`style.css`, `motion.tsx`)**: Added 1-to-1 `Luma Cyan` + `Proton Violet` palettes, `.ext-page-bg`/`.vault-panel`/`.hero-weave`/`.hero-sheen`, popup `392×600px`, `useSlidingPill`, `CopyChipButton`, `HoldToDeleteButton`, and `prefers-reduced-motion`.
+- **Universal 29-Type Engine & Rich Viewers (`background.ts`, `types.ts`, `VisualPaymentCard.tsx`, `UniversalItemPane.tsx`, `UniversalItemForm.tsx`)**: Added `LIST_ITEMS`, `GET_FULL_ITEM`, `UPSERT_ITEM` (with `passwordHistory`), `GET_HEALTH_SUMMARY`, `SET_PALETTE`, interactive 3D card preview, and full Banking/UPI/Identity/Docs/Notes/Dev viewers & editors.
+- **Dashboard, Health Center & Second-App Shell (`ExtensionDashboard.tsx`, `ExtensionHealthView.tsx`, `SettingsPanel.tsx`, `popup/App.tsx`, `content.ts`)**: Added Hero + KPI Dashboard, offline Security Health Center, Palette switcher, sliding-pill Popup & 3-column Full-Tab shell, and polished Shadow DOM dropdown animation.
+- **Version Bump**: Synced all 6 manifests, both lockfiles, and `public/dev-notice.json` to `1.2.0` (Android `versionCode 28`).
+
 ## [1.1.0] — 2026-12-25
 - **Obsidian Light/Dark/System Extension UI & 3-Column Full Tab (`style.css`, `popup/`, `vault/`, `extension/components/`)**: Scoped popup dimensions via `data-view="popup"` (`384×580px`) and unlocked full-viewport 3-column Master-Detail in `vault.html`; added modular `VaultItemRow`, `ItemDetailPane`, `GeneratorPanel`, `ImportWizard`, and `SettingsPanel`.
 - **Multi-Manager Import, Create Vault & Full CRUD (`background.ts`, `ImportWizard.tsx`)**: Added `CREATE_NEW_VAULT`, `IMPORT_EXTERNAL_FILE` (reusing `externalImporters.ts` for Bitwarden/Proton/1Pass/CSV), `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS` (Cards & Notes), `RECORD_USAGE`, and `SET_THEME`.

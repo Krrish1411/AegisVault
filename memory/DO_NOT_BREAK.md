@@ -37,3 +37,9 @@
 - All new extension CRUD/import handlers (`CREATE_NEW_VAULT`, `IMPORT_EXTERNAL_FILE`, `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS`, `SET_THEME`, `RECORD_USAGE`) stay guarded by `extOnlyTypes` + `isExtensionPageSender`.
 - `CHECK_CAPTURE_LOGIN` and `SAVE_CAPTURED_LOGIN` enforce `getEffectiveContentOrigin(sender)` + `isAllowedAutofillOrigin`.
 - Zero `"Chrome"` mentions in any user-facing extension UI text or `public/dev-notice.json`.
+
+## v1.2.0 invariants (Second-App Extension & Motion)
+- `data-theme` (`dark`/`light`/`system`) and `data-palette` (`luma`/`proton`) sync from `background.ts` to `document.documentElement`.
+- `LIST_ITEMS`, `GET_FULL_ITEM`, `UPSERT_ITEM`, `GET_HEALTH_SUMMARY`, and `SET_PALETTE` remain guarded by `extOnlyTypes` + `isExtensionPageSender`.
+- `GET_HEALTH_SUMMARY` compares reused passwords by SHA-256 hash only — never returns plaintext passwords.
+- Extension motion stays GPU-composited (`transform`/`opacity`), wraps hover lifts/3D tilt in fine-pointer/reduced-motion guards, and keeps `HoldToDeleteButton` on destructive deletes.

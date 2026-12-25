@@ -1,7 +1,44 @@
+import type { PasswordHistoryEntry, VaultItemType } from '@aegis/domain/vault/types';
+
 export type LockMode = '5m' | '10m' | 'every_fill';
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type PaletteMode = 'luma' | 'proton';
 export type ViewMode = 'popup' | 'fulltab';
-export type FilterCategory = 'all' | 'favorites' | 'logins' | 'totp' | 'cards' | 'notes';
+export type SortMode = 'recent' | 'title' | 'updated';
+
+export type VaultCategory =
+  | 'dashboard'
+  | 'all'
+  | 'favorites'
+  | 'passwords'
+  | 'banking'
+  | 'cards'
+  | 'identity'
+  | 'notes'
+  | 'developer'
+  | 'health'
+  | 'generator'
+  | 'import'
+  | 'settings';
+
+export type ItemCategoryBucket =
+  | 'passwords'
+  | 'banking'
+  | 'cards'
+  | 'identity'
+  | 'notes'
+  | 'developer';
+
+export interface CategoryCounts {
+  all: number;
+  favorites: number;
+  passwords: number;
+  banking: number;
+  cards: number;
+  identity: number;
+  notes: number;
+  developer: number;
+}
 
 export interface ExtensionLoginSummary {
   id: string;
@@ -12,6 +49,49 @@ export interface ExtensionLoginSummary {
   urls: readonly string[];
   lastUsedAt?: string | null;
   updatedAt?: string;
+}
+
+export interface UniversalItemSummary {
+  id: string;
+  type: VaultItemType;
+  category: ItemCategoryBucket;
+  title: string;
+  subtitle: string;
+  badge: string;
+  favorite: boolean;
+  hasTotp: boolean;
+  urls: readonly string[];
+  lastUsedAt?: string | null;
+  updatedAt: string;
+  cardBrand?: string;
+  cardLast4?: string;
+  bankName?: string;
+}
+
+export interface FullItemRecord {
+  id: string;
+  type: VaultItemType;
+  category: ItemCategoryBucket;
+  title: string;
+  favorite: boolean;
+  tags: readonly string[];
+  payload: Record<string, unknown>;
+  passwordHistory: readonly PasswordHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt?: string | null;
+}
+
+export interface HealthSummaryResponse {
+  ok: boolean;
+  locked?: boolean;
+  score: number;
+  totalLogins: number;
+  weakIds: string[];
+  reusedGroups: Array<{ passwordHash: string; itemIds: string[] }>;
+  oldPasswordIds: string[];
+  missingTotpCount: number;
+  itemsById: Record<string, { id: string; title: string; subtitle: string; type: VaultItemType; updatedAt: string }>;
 }
 
 export interface OtherItemSummary {
@@ -58,12 +138,74 @@ export interface StatusResponse {
   itemCount: number;
   cardsCount?: number;
   notesCount?: number;
+  counts?: CategoryCounts;
   hasPin?: boolean;
   lockMode?: LockMode;
   theme?: ThemeMode;
+  palette?: PaletteMode;
   backupDate?: string | null;
   pendingCount?: number;
 }
+
+export const CATEGORY_ITEM_TYPES: Record<ItemCategoryBucket, ReadonlySet<string>> = {
+  passwords: new Set(['login', 'email', 'application']),
+  banking: new Set(['bank_account', 'bank_login', 'bank_profile', 'upi', 'upi_pin', 'atm_pin']),
+  cards: new Set(['debit_card', 'credit_card']),
+  identity: new Set([
+    'identity',
+    'address',
+    'pan',
+    'aadhaar',
+    'passport',
+    'driving_license',
+    'voter_id',
+    'tax_id',
+    'insurance',
+    'emergency_contact',
+    'document',
+  ]),
+  notes: new Set(['secure_note']),
+  developer: new Set(['api_key', 'ssh_key', 'wallet_seed', 'private_key', 'totp', 'custom']),
+};
+
+export function getCategoryForType(type: string): ItemCategoryBucket {
+  for (const [cat, set] of Object.entries(CATEGORY_ITEM_TYPES) as Array<[ItemCategoryBucket, ReadonlySet<string>]>) {
+    if (set.has(type)) return cat;
+  }
+  return 'developer';
+}
+
+export const ITEM_TYPE_LABELS: Record<string, string> = {
+  login: 'Login',
+  email: 'Email',
+  application: 'App',
+  bank_account: 'Bank Account',
+  bank_login: 'NetBanking',
+  bank_profile: 'Bank Profile',
+  debit_card: 'Debit Card',
+  credit_card: 'Credit Card',
+  upi: 'UPI',
+  upi_pin: 'UPI PIN',
+  atm_pin: 'ATM PIN',
+  identity: 'Identity',
+  address: 'Address',
+  pan: 'PAN Card',
+  aadhaar: 'Aadhaar',
+  passport: 'Passport',
+  driving_license: 'Driving License',
+  voter_id: 'Voter ID',
+  tax_id: 'Tax ID',
+  insurance: 'Insurance',
+  emergency_contact: 'Emergency Contact',
+  secure_note: 'Secure Note',
+  totp: '2FA Token',
+  api_key: 'API Key',
+  ssh_key: 'SSH Key',
+  wallet_seed: 'Wallet Seed',
+  private_key: 'Private Key',
+  document: 'Document',
+  custom: 'Custom',
+};
 
 /** Only http and https addresses are opened, so a saved "javascript:" value can't run. */
 export function toOpenableUrl(raw: string | undefined): string | null {
@@ -84,6 +226,22 @@ export function getHostname(raw: string | undefined): string {
   } catch {
     return raw.trim();
   }
+}
+
+export function maskAadhaarNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 4) return '••••';
+  return `XXXX XXXX ${digits.slice(-4)}`;
+}
+
+export function detectSimpleCardBrand(num: string): string {
+  const digits = num.replace(/\D/g, '');
+  if (/^4/.test(digits)) return 'VISA';
+  if (/^5[1-5]|^2[2-7]/.test(digits)) return 'MASTERCARD';
+  if (/^3[47]/.test(digits)) return 'AMEX';
+  if (/^(60|65|81|82|508)/.test(digits)) return 'RUPAY';
+  if (/^6(?:011|5)/.test(digits)) return 'DISCOVER';
+  return 'CARD';
 }
 
 const MONOGRAM_TONES = [

@@ -13,31 +13,53 @@ import {
   Settings,
   Upload,
   LayoutGrid,
-  ArrowLeft,
-  Save,
+  Landmark,
+  ShieldCheck,
+  Terminal,
+  LayoutDashboard,
+  Activity,
   Eye,
   EyeOff,
   Zap,
 } from 'lucide-react';
 import {
   getHostname,
+  getMonogram,
   type ExtensionLoginSummary,
-  type FilterCategory,
-  type OtherItemSummary,
+  type FullItemRecord,
+  type HealthSummaryResponse,
+  type PaletteMode,
+  type SortMode,
   type StatusResponse,
   type ThemeMode,
+  type UniversalItemSummary,
+  type VaultCategory,
   type ViewMode,
 } from '../../components/types';
-import { VaultItemRow, OtherItemRow } from '../../components/VaultItemRow';
-import { ItemDetailPane } from '../../components/ItemDetailPane';
+import { VaultItemRow } from '../../components/VaultItemRow';
+import { UniversalItemPane } from '../../components/UniversalItemPane';
+import { UniversalItemForm } from '../../components/UniversalItemForm';
+import { ExtensionDashboard } from '../../components/ExtensionDashboard';
+import { ExtensionHealthView } from '../../components/ExtensionHealthView';
 import { GeneratorPanel } from '../../components/GeneratorPanel';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SettingsPanel } from '../../components/SettingsPanel';
+import { useSlidingPill } from '../../components/motion';
 
-const PAGE_SIZE = 40;
+const PAGE_SIZE = 50;
 
-type PopupTab = 'vault' | 'generator' | 'settings';
-type RightMode = 'empty' | 'detail' | 'add' | 'generator' | 'import' | 'settings';
+type PopupTab = 'vault' | 'dashboard' | 'generator' | 'settings';
+type RightMode = 'empty' | 'detail' | 'form';
+
+const POPUP_PILLS: Array<{ id: VaultCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'passwords', label: 'Passwords' },
+  { id: 'banking', label: 'Banks' },
+  { id: 'cards', label: 'Cards' },
+  { id: 'identity', label: 'Identity' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'developer', label: 'Dev' },
+];
 
 export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
   const params = React.useMemo(() => new URLSearchParams(window.location.search), []);
@@ -47,50 +69,49 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
 
   const [status, setStatus] = React.useState<StatusResponse | null>(null);
   const [theme, setTheme] = React.useState<ThemeMode>('dark');
+  const [palette, setPalette] = React.useState<PaletteMode>('luma');
   const [currentTabId, setCurrentTabId] = React.useState<number>(paramTabId);
   const [tabOrigin, setTabOrigin] = React.useState<string>(paramOrigin);
 
   const [matches, setMatches] = React.useState<ExtensionLoginSummary[]>([]);
-  const [items, setItems] = React.useState<ExtensionLoginSummary[]>([]);
-  const [otherItems, setOtherItems] = React.useState<OtherItemSummary[]>([]);
+  const [items, setItems] = React.useState<UniversalItemSummary[]>([]);
   const [matchCount, setMatchCount] = React.useState(0);
   const [visibleLimit, setVisibleLimit] = React.useState(PAGE_SIZE);
+  const [health, setHealth] = React.useState<HealthSummaryResponse | null>(null);
 
   const [query, setQuery] = React.useState('');
-  const [filter, setFilter] = React.useState<FilterCategory>('all');
+  const [category, setCategory] = React.useState<VaultCategory>(
+    viewMode === 'fulltab' ? 'dashboard' : 'all'
+  );
+  const [sortMode, setSortMode] = React.useState<SortMode>('recent');
   const [popupTab, setPopupTab] = React.useState<PopupTab>('vault');
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [editingItem, setEditingItem] = React.useState<FullItemRecord | null>(null);
   const [rightMode, setRightMode] = React.useState<RightMode>('empty');
-  const [generatorCallback, setGeneratorCallback] = React.useState<((pw: string) => void) | null>(null);
 
   // Auth state
   const [unlockMethod, setUnlockMethod] = React.useState<'pin' | 'password'>('password');
   const [password, setPassword] = React.useState('');
   const [pin, setPin] = React.useState('');
   const [showUnlockPw, setShowUnlockPw] = React.useState(false);
+  const [authShake, setAuthShake] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
 
-  // Add login form state
-  const [newLogin, setNewLogin] = React.useState({
-    title: '',
-    url: '',
-    username: '',
-    password: '',
-    totpSecret: '',
-    notes: '',
-  });
-  const [showNewPw, setShowNewPw] = React.useState(false);
-
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const popupPill = useSlidingPill(category, status?.isUnlocked ? 'open' : 'closed');
+  const bottomNavPill = useSlidingPill(popupTab, status?.isUnlocked ? 'open' : 'closed');
 
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // '/' keyboard shortcut to focus search
+  React.useEffect(() => {
+    document.documentElement.setAttribute('data-palette', palette);
+  }, [palette]);
+
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -100,11 +121,18 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
       ) {
         e.preventDefault();
         searchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        if (rightMode !== 'empty') {
+          setRightMode('empty');
+          setEditingItem(null);
+        } else if (query) {
+          setQuery('');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [rightMode, query]);
 
   const flashCopied = React.useCallback((key: string) => {
     setCopiedKey(key);
@@ -128,35 +156,34 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
   );
 
   const loadList = React.useCallback(
-    async (q: string, cat: FilterCategory, limit = PAGE_SIZE) => {
-      if (cat === 'cards' || cat === 'notes') {
-        const res = (await browser.runtime.sendMessage({
-          type: 'LIST_OTHER_ITEMS',
-          category: cat,
-          query: q,
-        })) as { ok: boolean; results?: OtherItemSummary[] };
-        setOtherItems(res.results ?? []);
-        setItems([]);
-        setMatchCount(res.results?.length ?? 0);
-        return;
-      }
+    async (q: string, cat: VaultCategory, sort: SortMode, limit = PAGE_SIZE) => {
+      const targetCat: VaultCategory =
+        cat === 'dashboard' || cat === 'health' || cat === 'generator' || cat === 'import' || cat === 'settings'
+          ? 'all'
+          : cat;
       const res = (await browser.runtime.sendMessage({
-        type: 'SEARCH_LOGINS',
+        type: 'LIST_ITEMS',
+        category: targetCat,
         query: q,
+        sort,
         limit,
-        filter: cat,
-      })) as { ok: boolean; results?: ExtensionLoginSummary[]; matchCount?: number };
+      })) as { ok: boolean; results?: UniversalItemSummary[]; matchCount?: number };
       setItems(res.results ?? []);
-      setOtherItems([]);
       setMatchCount(res.matchCount ?? 0);
     },
     []
   );
 
+  const loadHealth = React.useCallback(async () => {
+    const res = (await browser.runtime.sendMessage({ type: 'GET_HEALTH_SUMMARY' })) as HealthSummaryResponse;
+    if (res?.ok) setHealth(res);
+  }, []);
+
   const loadState = React.useCallback(async () => {
     const s = (await browser.runtime.sendMessage({ type: 'GET_STATUS' })) as StatusResponse;
     setStatus(s);
     if (s.theme) setTheme(s.theme);
+    if (s.palette) setPalette(s.palette);
     if (!s.isUnlocked) {
       setUnlockMethod(s.hasPin ? 'pin' : 'password');
     }
@@ -169,7 +196,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
         if (!tabId && tabs[0]?.id) tabId = tabs[0].id;
         if (!origin && tabs[0]?.url) origin = new URL(tabs[0].url).origin;
       } catch {
-        // Non-standard tab
+        // Ignore restricted tab URLs
       }
     }
     setCurrentTabId(tabId);
@@ -185,9 +212,10 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
       } else {
         setMatches([]);
       }
-      await loadList(query, filter, visibleLimit);
+      await loadList(query, category, sortMode, visibleLimit);
+      void loadHealth();
     }
-  }, [paramOrigin, paramTabId, query, filter, visibleLimit, loadList]);
+  }, [paramOrigin, paramTabId, query, category, sortMode, visibleLimit, loadList, loadHealth]);
 
   React.useEffect(() => {
     void loadState();
@@ -199,23 +227,33 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     await browser.runtime.sendMessage({ type: 'SET_THEME', theme: next });
   };
 
-  const handleSearchChange = (nextQuery: string) => {
-    setQuery(nextQuery);
-    setVisibleLimit(PAGE_SIZE);
-    void loadList(nextQuery, filter, PAGE_SIZE);
+  const handlePaletteChange = async (next: PaletteMode) => {
+    setPalette(next);
+    await browser.runtime.sendMessage({ type: 'SET_PALETTE', palette: next });
   };
 
-  const handleFilterChange = (nextFilter: FilterCategory) => {
-    setFilter(nextFilter);
+  const handleCategoryChange = (next: VaultCategory) => {
+    setCategory(next);
     setVisibleLimit(PAGE_SIZE);
-    if (viewMode === 'fulltab') {
-      setRightMode(selectedId ? 'detail' : 'empty');
+    setEditingItem(null);
+    if (viewMode === 'popup') {
+      if (next === 'dashboard') {
+        setPopupTab('dashboard');
+      } else if (next === 'generator') {
+        setPopupTab('generator');
+      } else if (next === 'settings' || next === 'import') {
+        setPopupTab('settings');
+      } else {
+        setPopupTab('vault');
+        setSelectedId(null);
+        setRightMode('empty');
+      }
     } else {
-      setSelectedId(null);
-      setRightMode('empty');
-      setPopupTab('vault');
+      if (next === 'dashboard' || next === 'health' || next === 'generator' || next === 'import' || next === 'settings') {
+        setRightMode('empty');
+      }
     }
-    void loadList(query, nextFilter, PAGE_SIZE);
+    void loadList(query, next, sortMode, PAGE_SIZE);
   };
 
   const handleUnlock = async (e: React.FormEvent) => {
@@ -230,6 +268,8 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     setLoading(false);
     if (!res.ok) {
       setError(res.error ?? 'Unlock failed.');
+      setAuthShake(true);
+      window.setTimeout(() => setAuthShake(false), 360);
       if (res.pinWiped) setUnlockMethod('password');
       return;
     }
@@ -241,10 +281,11 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
   const handleLock = async () => {
     await browser.runtime.sendMessage({ type: 'LOCK' });
     setSelectedId(null);
+    setEditingItem(null);
     setRightMode('empty');
     setMatches([]);
     setItems([]);
-    setOtherItems([]);
+    setHealth(null);
     await loadState();
   };
 
@@ -302,46 +343,19 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
   };
 
   const handleOpenAdd = () => {
-    setNewLogin({
-      title: tabOrigin ? getHostname(tabOrigin) : '',
-      url: tabOrigin || '',
-      username: '',
-      password: '',
-      totpSecret: '',
-      notes: '',
-    });
+    setEditingItem(null);
     setSelectedId(null);
-    setRightMode('add');
+    setRightMode('form');
     if (viewMode === 'popup') setPopupTab('vault');
-  };
-
-  const handleCreateLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    const res = (await browser.runtime.sendMessage({
-      type: 'ADD_LOGIN',
-      title: newLogin.title,
-      url: newLogin.url,
-      username: newLogin.username,
-      password: newLogin.password,
-      totpSecret: newLogin.totpSecret,
-      notes: newLogin.notes,
-    })) as { ok: boolean; id?: string; error?: string };
-    setLoading(false);
-    if (!res.ok) {
-      setError(res.error ?? 'Could not save login.');
-      return;
+    else if (
+      category === 'dashboard' ||
+      category === 'health' ||
+      category === 'generator' ||
+      category === 'import' ||
+      category === 'settings'
+    ) {
+      setCategory('all');
     }
-    setNotice('Login saved locally.');
-    setNewLogin({ title: '', url: '', username: '', password: '', totpSecret: '', notes: '' });
-    if (res.id) {
-      setSelectedId(res.id);
-      setRightMode('detail');
-    } else {
-      setRightMode('empty');
-    }
-    await loadState();
   };
 
   const openFullTab = () => {
@@ -350,27 +364,26 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     if (viewMode === 'popup') window.close();
   };
 
-  const openGeneratorForForm = (cb: (pw: string) => void) => {
-    setGeneratorCallback(() => cb);
-    if (viewMode === 'popup') {
-      setPopupTab('generator');
-    } else {
-      setRightMode('generator');
-    }
+  const openItemDetail = (id: string) => {
+    setSelectedId(id);
+    setEditingItem(null);
+    setRightMode('detail');
+    if (viewMode === 'popup') setPopupTab('vault');
+    else if (category === 'dashboard' || category === 'health') setCategory('all');
   };
 
   if (!status) {
     return (
-      <div className="ext-shell" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
+      <div className="ext-shell ext-page-bg" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
         Loading AegisVault…
       </div>
     );
   }
 
-  // Onboarding (no vault yet)
+  // Onboarding
   if (!status.hasVault) {
     return (
-      <div className="ext-shell">
+      <div className="ext-shell ext-page-bg">
         <div className="ext-header">
           <div className="ext-brand">
             <div className="ext-logo" aria-hidden="true">
@@ -384,7 +397,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
             </div>
           </div>
           {viewMode === 'popup' && (
-            <button type="button" className="ext-icon-btn" onClick={openFullTab} aria-label="Open full tab" title="Open Full Tab">
+            <button type="button" className="ext-icon-btn" onClick={openFullTab} aria-label="Open full tab">
               <Maximize2 size={15} />
             </button>
           )}
@@ -405,10 +418,10 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     );
   }
 
-  // Locked screen
+  // Locked Screen
   if (!status.isUnlocked) {
     return (
-      <div className="ext-shell">
+      <div className="ext-shell ext-page-bg">
         <div className="ext-header">
           <div className="ext-brand">
             <div className="ext-logo" aria-hidden="true">
@@ -422,25 +435,24 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
             </div>
           </div>
           {viewMode === 'popup' && (
-            <button type="button" className="ext-icon-btn" onClick={openFullTab} aria-label="Open full tab" title="Open Full Tab">
+            <button type="button" className="ext-icon-btn" onClick={openFullTab} aria-label="Open full tab">
               <Maximize2 size={15} />
             </button>
           )}
         </div>
-
         <div className="ext-scroll" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <form
-            className="ext-card"
+            className={`vault-panel panel-enter${authShake ? ' shake-error' : ''}`}
             onSubmit={(e) => void handleUnlock(e)}
-            style={{ width: '100%', maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 12 }}
+            style={{ width: '100%', maxWidth: 340, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
           >
             <div style={{ textAlign: 'center' }}>
-              <div className="ext-logo" style={{ width: 44, height: 44, margin: '0 auto 8px' }}>
-                <Lock size={20} />
+              <div className="ext-logo" style={{ width: 46, height: 46, margin: '0 auto 10px' }}>
+                <Lock size={21} />
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>Unlock AegisVault</div>
+              <div style={{ fontSize: 15.5, fontWeight: 700 }}>Unlock AegisVault</div>
               <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
-                Keys stay strictly in browser RAM.
+                Decrypted vault stays strictly in browser RAM.
               </div>
             </div>
 
@@ -448,7 +460,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 <button
                   type="button"
-                  className={`ext-btn${unlockMethod === 'pin' ? ' ext-btn-primary' : ''}`}
+                  className={`ext-btn tactile-btn${unlockMethod === 'pin' ? ' ext-btn-primary' : ''}`}
                   onClick={() => {
                     setUnlockMethod('pin');
                     setError('');
@@ -458,7 +470,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
                 </button>
                 <button
                   type="button"
-                  className={`ext-btn${unlockMethod === 'password' ? ' ext-btn-primary' : ''}`}
+                  className={`ext-btn tactile-btn${unlockMethod === 'password' ? ' ext-btn-primary' : ''}`}
                   onClick={() => {
                     setUnlockMethod('password');
                     setError('');
@@ -481,7 +493,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
                   maxLength={6}
                   autoFocus
                   className="ext-input mono"
-                  style={{ textAlign: 'center', fontSize: 18, letterSpacing: '0.28em' }}
+                  style={{ textAlign: 'center', fontSize: 19, letterSpacing: '0.28em' }}
                   value={pin}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="••••••"
@@ -514,7 +526,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
               </div>
             )}
 
-            <button type="submit" className="ext-btn ext-btn-primary" style={{ minHeight: 38 }} disabled={loading}>
+            <button type="submit" className="ext-btn ext-btn-primary tactile-btn" style={{ minHeight: 38 }} disabled={loading}>
               {loading ? 'Unlocking…' : 'Unlock Vault'}
             </button>
           </form>
@@ -523,10 +535,10 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     );
   }
 
-  // Dedicated Autofill picker popup (?mode=autofill)
+  // Dedicated Autofill Picker Popup
   if (isAutofillMode) {
     return (
-      <div className="ext-shell">
+      <div className="ext-shell ext-page-bg">
         <div className="ext-header">
           <div className="ext-brand">
             <div className="ext-logo">
@@ -544,7 +556,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
         <div className="ext-scroll" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {error && <div className="ext-alert ext-alert-error">{error}</div>}
           {matches.length === 0 ? (
-            <div className="ext-card" style={{ textAlign: 'center', color: 'var(--muted)' }}>
+            <div className="vault-panel" style={{ padding: 16, textAlign: 'center', color: 'var(--muted)' }}>
               No logins match {getHostname(tabOrigin)}.
             </div>
           ) : (
@@ -569,134 +581,107 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
 
   const hostLabel = getHostname(tabOrigin);
   const currentMatchIds = new Set(matches.map((m) => m.id));
-  const isOtherCategory = filter === 'cards' || filter === 'notes';
+  const counts = status.counts;
 
-  const renderAddForm = (showBack: boolean) => (
-    <form
-      onSubmit={(e) => void handleCreateLogin(e)}
-      style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 520 }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {showBack && (
-          <button type="button" className="ext-icon-btn" onClick={() => setRightMode('empty')} aria-label="Back">
-            <ArrowLeft size={16} />
-          </button>
-        )}
-        <div style={{ fontSize: 14, fontWeight: 700 }}>New Login</div>
-      </div>
-
-      {error && <div className="ext-alert ext-alert-error">{error}</div>}
-
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div>
-          <label className="ext-label" htmlFor="add-title">Title</label>
-          <input
-            id="add-title"
-            className="ext-input"
-            value={newLogin.title}
-            onChange={(e) => setNewLogin({ ...newLogin, title: e.target.value })}
-            placeholder="e.g. GitHub"
-          />
+  const renderUniversalRow = (item: UniversalItemSummary) => {
+    const tone = getMonogram(item.title);
+    const isPasswordLike = item.category === 'passwords' || item.type === 'bank_login';
+    if (isPasswordLike) {
+      return (
+        <VaultItemRow
+          key={item.id}
+          item={{
+            id: item.id,
+            title: item.title,
+            username: item.subtitle,
+            hasTotp: item.hasTotp,
+            favorite: item.favorite,
+            urls: item.urls,
+          }}
+          selected={selectedId === item.id && rightMode === 'detail'}
+          isCurrentSite={currentMatchIds.has(item.id)}
+          copiedKey={copiedKey}
+          onSelect={openItemDetail}
+          onFill={(id) => void handleFillTab(id)}
+          onCopyUser={(id) => void handleCopyUser(id)}
+          onCopyPass={(id) => void handleCopyPass(id)}
+          onCopyTotp={(id) => void handleCopyTotp(id)}
+        />
+      );
+    }
+    return (
+      <div
+        key={item.id}
+        className={`ext-item-row lift-card${selectedId === item.id && rightMode === 'detail' ? ' selected' : ''}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => openItemDetail(item.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openItemDetail(item.id);
+          }
+        }}
+      >
+        <div
+          className="ext-monogram"
+          style={{ background: tone.bg, color: tone.fg, borderColor: 'transparent' }}
+        >
+          {tone.initials}
         </div>
-        <div>
-          <label className="ext-label" htmlFor="add-url">Website URL</label>
-          <input
-            id="add-url"
-            className="ext-input"
-            value={newLogin.url}
-            spellCheck={false}
-            onChange={(e) => setNewLogin({ ...newLogin, url: e.target.value })}
-            placeholder="https://github.com"
-          />
-        </div>
-        <div>
-          <label className="ext-label" htmlFor="add-user">Username / Email</label>
-          <input
-            id="add-user"
-            className="ext-input"
-            value={newLogin.username}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setNewLogin({ ...newLogin, username: e.target.value })}
-            placeholder="you@example.com"
-          />
-        </div>
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-            <label className="ext-label" htmlFor="add-pw" style={{ marginBottom: 0 }}>Password</label>
-            <button
-              type="button"
-              className="ext-btn ext-btn-ghost"
-              style={{ minHeight: 22, padding: '0 6px', fontSize: 11, color: 'var(--accent-hover)' }}
-              onClick={() => openGeneratorForForm((pw) => setNewLogin((prev) => ({ ...prev, password: pw })))}
-            >
-              <Wand2 size={11} /> Generate
-            </button>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span style={{ fontWeight: 600, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {item.title}
+            </span>
+            {item.favorite && <Star size={10} fill="var(--warning)" color="var(--warning)" />}
           </div>
-          <div style={{ position: 'relative' }}>
-            <input
-              id="add-pw"
-              type={showNewPw ? 'text' : 'password'}
-              className="ext-input mono"
-              style={{ paddingRight: 36 }}
-              value={newLogin.password}
-              autoComplete="new-password"
-              onChange={(e) => setNewLogin({ ...newLogin, password: e.target.value })}
-              placeholder="Enter password…"
-            />
-            <button
-              type="button"
-              className="ext-icon-btn"
-              style={{ position: 'absolute', right: 3, top: 3, width: 30, height: 30 }}
-              aria-label={showNewPw ? 'Hide password' : 'Show password'}
-              onClick={() => setShowNewPw((v) => !v)}
-            >
-              {showNewPw ? <EyeOff size={14} /> : <Eye size={14} />}
-            </button>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {item.subtitle}
           </div>
         </div>
-        <div>
-          <label className="ext-label" htmlFor="add-totp">2FA / TOTP Secret (optional)</label>
-          <input
-            id="add-totp"
-            className="ext-input mono"
-            value={newLogin.totpSecret}
-            spellCheck={false}
-            onChange={(e) => setNewLogin({ ...newLogin, totpSecret: e.target.value })}
-            placeholder="JBSWY3DPEHPK3PXP…"
-          />
-        </div>
-        <div>
-          <label className="ext-label" htmlFor="add-notes">Notes (optional)</label>
-          <textarea
-            id="add-notes"
-            className="ext-textarea"
-            value={newLogin.notes}
-            onChange={(e) => setNewLogin({ ...newLogin, notes: e.target.value })}
-            placeholder="Recovery hints…"
-          />
-        </div>
-        <button type="submit" className="ext-btn ext-btn-primary" disabled={loading}>
-          <Save size={13} /> {loading ? 'Saving…' : 'Save Login'}
-        </button>
+        <span
+          style={{
+            fontSize: 9.5,
+            fontWeight: 700,
+            padding: '2px 6px',
+            borderRadius: 999,
+            background: 'var(--surface-elevated)',
+            color: 'var(--muted)',
+            flexShrink: 0,
+          }}
+        >
+          {item.badge}
+        </span>
       </div>
-    </form>
-  );
+    );
+  };
 
-  // FULL-TAB 3-COLUMN MASTER-DETAIL MODE
+  // FULL-TAB 3-COLUMN NATIVE SECOND-APP SHELL
   if (viewMode === 'fulltab') {
-    const navItems: Array<{ id: FilterCategory; label: string; icon: React.ComponentType<{ size?: number }>; count?: number }> = [
-      { id: 'all', label: 'All Logins', icon: LayoutGrid, count: status.itemCount },
-      { id: 'favorites', label: 'Favorites', icon: Star },
-      { id: 'totp', label: '2FA / TOTP', icon: KeyRound },
-      { id: 'cards', label: 'Cards', icon: CreditCard, count: status.cardsCount ?? 0 },
-      { id: 'notes', label: 'Secure Notes', icon: FileText, count: status.notesCount ?? 0 },
+    const isWideView =
+      category === 'dashboard' ||
+      category === 'health' ||
+      category === 'generator' ||
+      category === 'import' ||
+      category === 'settings';
+
+    const sidebarNav: Array<{ id: VaultCategory; label: string; icon: React.ComponentType<{ size?: number }>; count?: number }> = [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'all', label: 'All Items', icon: LayoutGrid, count: counts?.all },
+      { id: 'favorites', label: 'Favorites', icon: Star, count: counts?.favorites },
+      { id: 'passwords', label: 'Passwords & 2FA', icon: KeyRound, count: counts?.passwords },
+      { id: 'banking', label: 'Banks & UPI', icon: Landmark, count: counts?.banking },
+      { id: 'cards', label: 'Cards', icon: CreditCard, count: counts?.cards },
+      { id: 'identity', label: 'Identity & Docs', icon: ShieldCheck, count: counts?.identity },
+      { id: 'notes', label: 'Secure Notes', icon: FileText, count: counts?.notes },
+      { id: 'developer', label: 'Developer Keys', icon: Terminal, count: counts?.developer },
     ];
 
     return (
-      <div className="fulltab-grid">
-        {/* Column 1: Sidebar */}
-        <aside className="fulltab-sidebar" style={{ padding: 14, gap: 16 }}>
+      <div className={`fulltab-grid ext-page-bg${isWideView ? ' wide-view' : ''}`}>
+        {/* Sidebar */}
+        <aside className="fulltab-sidebar" style={{ padding: 14, gap: 12 }}>
           <div className="ext-brand">
             <div className="ext-logo" style={{ width: 34, height: 34 }}>
               <Shield size={17} />
@@ -704,18 +689,22 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
             <div style={{ minWidth: 0 }}>
               <div className="ext-title">{status.vaultName}</div>
               <div className="ext-subtitle">
-                <span className="ext-dot" aria-hidden="true" /> Offline • RAM Only
+                <span className="ext-dot" aria-hidden="true" /> Private / Offline
               </div>
             </div>
           </div>
 
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: 3 }} aria-label="Vault sections">
-            {navItems.map(({ id, label, icon: Icon, count }) => (
+          <button type="button" className="ext-btn ext-btn-primary tactile-btn" style={{ width: '100%' }} onClick={handleOpenAdd}>
+            <Plus size={14} /> New Item
+          </button>
+
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }} aria-label="Vault navigation">
+            {sidebarNav.map(({ id, label, icon: Icon, count }) => (
               <button
                 key={id}
                 type="button"
-                className={`fulltab-nav-item${filter === id && rightMode !== 'generator' && rightMode !== 'import' && rightMode !== 'settings' ? ' active' : ''}`}
-                onClick={() => handleFilterChange(id)}
+                className={`fulltab-nav-item${category === id ? ' active' : ''}`}
+                onClick={() => handleCategoryChange(id)}
               >
                 <Icon size={15} />
                 <span>{label}</span>
@@ -726,122 +715,94 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
 
           <div style={{ height: 1, background: 'var(--border)' }} />
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <button
-              type="button"
-              className={`fulltab-nav-item${rightMode === 'generator' ? ' active' : ''}`}
-              onClick={() => {
-                setGeneratorCallback(null);
-                setRightMode('generator');
-              }}
-            >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <button type="button" className={`fulltab-nav-item${category === 'health' ? ' active' : ''}`} onClick={() => handleCategoryChange('health')}>
+              <Activity size={15} /> Security Health
+            </button>
+            <button type="button" className={`fulltab-nav-item${category === 'generator' ? ' active' : ''}`} onClick={() => handleCategoryChange('generator')}>
               <Wand2 size={15} /> Generator
             </button>
-            <button
-              type="button"
-              className={`fulltab-nav-item${rightMode === 'import' ? ' active' : ''}`}
-              onClick={() => setRightMode('import')}
-            >
-              <Upload size={15} /> Import / Export
+            <button type="button" className={`fulltab-nav-item${category === 'import' ? ' active' : ''}`} onClick={() => handleCategoryChange('import')}>
+              <Upload size={15} /> Import / Sync
             </button>
-            <button
-              type="button"
-              className={`fulltab-nav-item${rightMode === 'settings' ? ' active' : ''}`}
-              onClick={() => setRightMode('settings')}
-            >
+            <button type="button" className={`fulltab-nav-item${category === 'settings' ? ' active' : ''}`} onClick={() => handleCategoryChange('settings')}>
               <Settings size={15} /> Settings
             </button>
           </div>
 
           <div style={{ marginTop: 'auto' }}>
-            <button type="button" className="ext-btn" style={{ width: '100%' }} onClick={() => void handleLock()}>
+            <button type="button" className="ext-btn tactile-btn" style={{ width: '100%' }} onClick={() => void handleLock()}>
               <Lock size={14} /> Lock Vault
             </button>
           </div>
         </aside>
 
-        {/* Column 2: Item List */}
-        <section className="fulltab-list">
-          <div style={{ padding: 12, borderBottom: '1px solid var(--border)', display: 'flex', gap: 8 }}>
-            <div style={{ position: 'relative', flex: 1 }}>
-              <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
-              <input
-                ref={searchInputRef}
-                className="ext-input"
-                style={{ paddingLeft: 32 }}
-                value={query}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Search vault… (/)"
-                aria-label="Search vault"
-              />
+        {/* Middle Item List */}
+        {!isWideView && (
+          <section className="fulltab-list">
+            <div style={{ padding: 12, borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
+                <input
+                  ref={searchInputRef}
+                  className="ext-input"
+                  style={{ paddingLeft: 32 }}
+                  value={query}
+                  onChange={(e) => {
+                    const q = e.target.value;
+                    setQuery(q);
+                    void loadList(q, category, sortMode, PAGE_SIZE);
+                  }}
+                  placeholder="Search all records… (/)"
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
+                <span className="tabular-nums" style={{ color: 'var(--muted)' }}>{matchCount} item(s)</span>
+                <select
+                  aria-label="Sort items"
+                  value={sortMode}
+                  onChange={(e) => {
+                    const next = e.target.value as SortMode;
+                    setSortMode(next);
+                    void loadList(query, category, next, visibleLimit);
+                  }}
+                  style={{ fontSize: 11, border: '1px solid var(--border)', borderRadius: 6, padding: '2px 6px' }}
+                >
+                  <option value="recent">Recently Used</option>
+                  <option value="updated">Recently Updated</option>
+                  <option value="title">A–Z</option>
+                </select>
+              </div>
             </div>
-            <button type="button" className="ext-btn ext-btn-primary" onClick={handleOpenAdd}>
-              <Plus size={14} /> New
-            </button>
-          </div>
 
-          <div className="ext-scroll" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {isOtherCategory ? (
-              otherItems.length === 0 ? (
-                <div style={{ padding: 20, textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>
-                  No {filter === 'cards' ? 'cards' : 'secure notes'} found in this backup.
+            <div className="ext-scroll" style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {items.length === 0 ? (
+                <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>
+                  No matching items in this section.
                 </div>
               ) : (
-                otherItems.map((item) => (
-                  <OtherItemRow
-                    key={item.id}
-                    item={item}
-                    selected={selectedId === item.id && rightMode === 'detail'}
-                    onSelect={(id) => {
-                      setSelectedId(id);
-                      setRightMode('detail');
-                    }}
-                  />
-                ))
-              )
-            ) : items.length === 0 ? (
-              <div style={{ padding: 20, textAlign: 'center', color: 'var(--muted)', fontSize: 12.5 }}>
-                No matching logins.
-              </div>
-            ) : (
-              <>
-                {items.map((item) => (
-                  <VaultItemRow
-                    key={item.id}
-                    item={item}
-                    selected={selectedId === item.id && rightMode === 'detail'}
-                    isCurrentSite={currentMatchIds.has(item.id)}
-                    copiedKey={copiedKey}
-                    onSelect={(id) => {
-                      setSelectedId(id);
-                      setRightMode('detail');
-                    }}
-                    onFill={(id) => void handleFillTab(id)}
-                    onCopyUser={(id) => void handleCopyUser(id)}
-                    onCopyPass={(id) => void handleCopyPass(id)}
-                    onCopyTotp={(id) => void handleCopyTotp(id)}
-                  />
-                ))}
-                {items.length < matchCount && (
-                  <button
-                    type="button"
-                    className="ext-btn"
-                    style={{ width: '100%', marginTop: 4 }}
-                    onClick={() => {
-                      const next = visibleLimit + PAGE_SIZE;
-                      setVisibleLimit(next);
-                      void loadList(query, filter, next);
-                    }}
-                  >
-                    Load more ({matchCount - items.length} remaining)
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </section>
+                <>
+                  {items.map(renderUniversalRow)}
+                  {items.length < matchCount && (
+                    <button
+                      type="button"
+                      className="ext-btn tactile-btn"
+                      onClick={() => {
+                        const next = visibleLimit + PAGE_SIZE;
+                        setVisibleLimit(next);
+                        void loadList(query, category, sortMode, next);
+                      }}
+                    >
+                      Load more ({matchCount - items.length} left)
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
 
-        {/* Column 3: Detail / Editor / Tool Pane */}
+        {/* Right Workspace Pane */}
         <main className="fulltab-detail">
           {notice && (
             <div style={{ padding: '10px 16px 0' }}>
@@ -854,64 +815,84 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
             </div>
           )}
 
-          {rightMode === 'detail' && selectedId ? (
-            <ItemDetailPane
-              itemId={selectedId}
-              isCurrentSite={currentMatchIds.has(selectedId)}
-              copiedKey={copiedKey}
-              onFill={(id) => void handleFillTab(id)}
-              onCopy={(text, key) => void copySecret(text, key)}
-              onChanged={() => void loadState()}
-              onDeleted={() => {
-                setSelectedId(null);
-                setRightMode('empty');
-                setNotice('Login deleted.');
-                void loadState();
-              }}
-              onOpenGenerator={openGeneratorForForm}
+          {category === 'dashboard' ? (
+            <ExtensionDashboard
+              status={status}
+              health={health}
+              siteMatches={matches}
+              recentItems={items}
+              tabOrigin={tabOrigin}
+              onNavigate={handleCategoryChange}
+              onAddNew={handleOpenAdd}
+              onFillTab={(id) => void handleFillTab(id)}
+              onSelectItem={openItemDetail}
             />
-          ) : rightMode === 'add' ? (
-            renderAddForm(false)
-          ) : rightMode === 'generator' ? (
-            <GeneratorPanel
-              copiedKey={copiedKey}
-              onCopy={(val, key) => void copySecret(val, key)}
-              onUsePassword={
-                generatorCallback
-                  ? (pw) => {
-                      generatorCallback(pw);
-                      setGeneratorCallback(null);
-                      setRightMode(selectedId ? 'detail' : 'add');
-                    }
-                  : undefined
-              }
+          ) : category === 'health' ? (
+            <ExtensionHealthView
+              health={health}
+              onRefresh={() => void loadHealth()}
+              onSelectFix={openItemDetail}
             />
-          ) : rightMode === 'import' ? (
+          ) : category === 'generator' ? (
+            <GeneratorPanel copiedKey={copiedKey} onCopy={(v, k) => void copySecret(v, k)} />
+          ) : category === 'import' ? (
             <ImportWizard
               hasVault={status.hasVault}
               isUnlocked={status.isUnlocked}
               onComplete={(msg) => {
                 if (msg) setNotice(msg);
-                setRightMode('empty');
+                setCategory('all');
                 void loadState();
               }}
             />
-          ) : rightMode === 'settings' ? (
+          ) : category === 'settings' ? (
             <SettingsPanel
               status={status}
               theme={theme}
+              palette={palette}
               onThemeChange={(t) => void handleThemeChange(t)}
-              onOpenImport={() => setRightMode('import')}
+              onPaletteChange={(p) => void handlePaletteChange(p)}
+              onOpenImport={() => setCategory('import')}
               onRefresh={() => void loadState()}
+            />
+          ) : rightMode === 'form' ? (
+            <UniversalItemForm
+              existingItem={editingItem}
+              defaultUrl={tabOrigin}
+              onCancel={() => setRightMode(editingItem ? 'detail' : 'empty')}
+              onSaved={(id) => {
+                setSelectedId(id);
+                setEditingItem(null);
+                setRightMode('detail');
+                setNotice('Saved & encrypted locally.');
+                void loadState();
+              }}
+            />
+          ) : rightMode === 'detail' && selectedId ? (
+            <UniversalItemPane
+              itemId={selectedId}
+              isCurrentSite={currentMatchIds.has(selectedId)}
+              onFill={(id) => void handleFillTab(id)}
+              onEdit={(rec) => {
+                setEditingItem(rec);
+                setRightMode('form');
+              }}
+              onChanged={() => void loadState()}
+              onDeleted={() => {
+                setSelectedId(null);
+                setRightMode('empty');
+                setNotice('Item deleted.');
+                void loadState();
+              }}
             />
           ) : (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', padding: 24, textAlign: 'center', gap: 10 }}>
               <div className="ext-logo" style={{ width: 52, height: 52 }}>
                 <Shield size={24} />
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>Select an item to inspect</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>Select an item to view or edit</div>
               <div style={{ fontSize: 12.5, maxWidth: 320 }}>
-                Press <span className="mono">/</span> to search instantly, or <span className="mono">Ctrl+Shift+L</span> on any login page to autofill.
+                Press <span className="mono">/</span> to search across all 29 item types, or <span className="mono">Ctrl+Shift+L</span> to autofill.
               </div>
             </div>
           )}
@@ -920,10 +901,9 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
     );
   }
 
-  // POPUP MODE (384×580px)
+  // POPUP MODE (392×600px)
   return (
-    <div className="ext-shell">
-      {/* Top Bar */}
+    <div className="ext-shell ext-page-bg">
       <header className="ext-header">
         <div className="ext-brand">
           <div className="ext-logo" aria-hidden="true">
@@ -932,12 +912,12 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
           <div style={{ minWidth: 0 }}>
             <div className="ext-title">{status.vaultName}</div>
             <div className="ext-subtitle">
-              <span className="ext-dot" aria-hidden="true" /> Offline • {status.itemCount} logins
+              <span className="ext-dot" aria-hidden="true" /> Offline • {counts?.all ?? status.itemCount} items
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <button type="button" className="ext-icon-btn" onClick={handleOpenAdd} aria-label="Add login" title="Add Login">
+          <button type="button" className="ext-icon-btn" onClick={handleOpenAdd} aria-label="New item" title="New Item">
             <Plus size={16} />
           </button>
           <button type="button" className="ext-icon-btn" onClick={openFullTab} aria-label="Open full tab" title="Open Full Tab">
@@ -949,7 +929,6 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="ext-scroll">
         {notice && (
           <div style={{ padding: '8px 12px 0' }}>
@@ -962,29 +941,31 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
           </div>
         )}
 
-        {popupTab === 'generator' ? (
-          <GeneratorPanel
-            copiedKey={copiedKey}
-            onCopy={(val, key) => void copySecret(val, key)}
-            onUsePassword={
-              generatorCallback
-                ? (pw) => {
-                    generatorCallback(pw);
-                    setGeneratorCallback(null);
-                    setPopupTab('vault');
-                  }
-                : undefined
-            }
+        {popupTab === 'dashboard' ? (
+          <ExtensionDashboard
+            status={status}
+            health={health}
+            siteMatches={matches}
+            recentItems={items}
+            tabOrigin={tabOrigin}
+            isPopup
+            onNavigate={handleCategoryChange}
+            onAddNew={handleOpenAdd}
+            onOpenFullTab={openFullTab}
+            onFillTab={(id) => void handleFillTab(id)}
+            onSelectItem={openItemDetail}
           />
+        ) : popupTab === 'generator' ? (
+          <GeneratorPanel copiedKey={copiedKey} onCopy={(val, key) => void copySecret(val, key)} />
         ) : popupTab === 'settings' ? (
-          rightMode === 'import' ? (
+          category === 'import' ? (
             <ImportWizard
               hasVault={status.hasVault}
               isUnlocked={status.isUnlocked}
-              onCancel={() => setRightMode('empty')}
+              onCancel={() => setCategory('all')}
               onComplete={(msg) => {
                 if (msg) setNotice(msg);
-                setRightMode('empty');
+                setCategory('all');
                 setPopupTab('vault');
                 void loadState();
               }}
@@ -993,37 +974,50 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
             <SettingsPanel
               status={status}
               theme={theme}
+              palette={palette}
               onThemeChange={(t) => void handleThemeChange(t)}
-              onOpenImport={() => setRightMode('import')}
+              onPaletteChange={(p) => void handlePaletteChange(p)}
+              onOpenImport={() => setCategory('import')}
               onRefresh={() => void loadState()}
             />
           )
+        ) : rightMode === 'form' ? (
+          <UniversalItemForm
+            existingItem={editingItem}
+            defaultUrl={tabOrigin}
+            onCancel={() => setRightMode(editingItem ? 'detail' : 'empty')}
+            onSaved={(id) => {
+              setSelectedId(id);
+              setEditingItem(null);
+              setRightMode('detail');
+              setNotice('Saved locally.');
+              void loadState();
+            }}
+          />
         ) : rightMode === 'detail' && selectedId ? (
-          <ItemDetailPane
+          <UniversalItemPane
             itemId={selectedId}
             isCurrentSite={currentMatchIds.has(selectedId)}
             showBack
-            copiedKey={copiedKey}
             onBack={() => {
               setSelectedId(null);
               setRightMode('empty');
             }}
             onFill={(id) => void handleFillTab(id)}
-            onCopy={(text, key) => void copySecret(text, key)}
+            onEdit={(rec) => {
+              setEditingItem(rec);
+              setRightMode('form');
+            }}
             onChanged={() => void loadState()}
             onDeleted={() => {
               setSelectedId(null);
               setRightMode('empty');
-              setNotice('Login deleted.');
+              setNotice('Item deleted.');
               void loadState();
             }}
-            onOpenGenerator={openGeneratorForForm}
           />
-        ) : rightMode === 'add' ? (
-          renderAddForm(true)
         ) : (
           <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {/* Search & Filter Pills */}
             <div style={{ position: 'sticky', top: 0, background: 'var(--bg)', paddingBottom: 4, zIndex: 2, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ position: 'relative' }}>
                 <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--muted)' }} />
@@ -1032,29 +1026,26 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
                   className="ext-input"
                   style={{ paddingLeft: 32 }}
                   value={query}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder="Search logins… (/)"
-                  aria-label="Search logins"
+                  onChange={(e) => {
+                    const q = e.target.value;
+                    setQuery(q);
+                    void loadList(q, category, sortMode, PAGE_SIZE);
+                  }}
+                  placeholder="Search logins, banks, cards… (/)"
                 />
               </div>
 
-              <div className="ext-pill-row" role="tablist" aria-label="Filter items">
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'favorites', label: 'Favorites' },
-                    { id: 'totp', label: '2FA' },
-                    { id: 'cards', label: 'Cards' },
-                    { id: 'notes', label: 'Notes' },
-                  ] as const
-                ).map((pill) => (
+              <div ref={popupPill.containerRef} className="ext-pill-row sliding-pill-track" role="tablist" aria-label="Vault categories">
+                <div className="sliding-pill-thumb" style={popupPill.thumbStyle} aria-hidden="true" />
+                {POPUP_PILLS.map((pill) => (
                   <button
                     key={pill.id}
+                    ref={popupPill.registerItem(pill.id)}
                     type="button"
                     role="tab"
-                    aria-selected={filter === pill.id}
-                    className={`ext-pill${filter === pill.id ? ' active' : ''}`}
-                    onClick={() => handleFilterChange(pill.id)}
+                    aria-selected={category === pill.id}
+                    className={`ext-pill${category === pill.id ? ' active' : ''}`}
+                    onClick={() => handleCategoryChange(pill.id)}
                   >
                     {pill.label}
                   </button>
@@ -1062,8 +1053,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
               </div>
             </div>
 
-            {/* Current Site Matches */}
-            {!query && filter === 'all' && matches.length > 0 && (
+            {!query && category === 'all' && matches.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className="ext-section-hdr">
                   <span>This Site ({hostLabel})</span>
@@ -1075,10 +1065,7 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
                     item={m}
                     isCurrentSite
                     copiedKey={copiedKey}
-                    onSelect={(id) => {
-                      setSelectedId(id);
-                      setRightMode('detail');
-                    }}
+                    onSelect={openItemDetail}
                     onFill={(id) => void handleFillTab(id)}
                     onCopyUser={(id) => void handleCopyUser(id)}
                     onCopyPass={(id) => void handleCopyPass(id)}
@@ -1088,121 +1075,51 @@ export function App({ viewMode = 'popup' }: { viewMode?: ViewMode }) {
               </div>
             )}
 
-            {/* Main List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="ext-section-hdr">
-                <span>
-                  {isOtherCategory
-                    ? filter === 'cards'
-                      ? 'Payment Cards'
-                      : 'Secure Notes'
-                    : query
-                      ? 'Search Results'
-                      : filter === 'all'
-                        ? 'Pinned & Recently Used'
-                        : filter === 'favorites'
-                          ? 'Favorites'
-                          : '2FA / TOTP'}
-                </span>
+                <span>{query ? 'Search Results' : category === 'all' ? 'Pinned & Recently Used' : category.toUpperCase()}</span>
                 <span>{matchCount}</span>
               </div>
-
-              {isOtherCategory ? (
-                otherItems.length === 0 ? (
-                  <div className="ext-card" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                    No {filter === 'cards' ? 'cards' : 'notes'} in this backup.
-                  </div>
-                ) : (
-                  otherItems.map((item) => (
-                    <OtherItemRow
-                      key={item.id}
-                      item={item}
-                      onSelect={(id) => {
-                        setSelectedId(id);
-                        setRightMode('detail');
-                      }}
-                    />
-                  ))
-                )
-              ) : items.length === 0 ? (
-                <div className="ext-card" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
-                  No matching logins.
+              {items.length === 0 ? (
+                <div className="vault-panel" style={{ padding: 16, textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
+                  No matching items.
                 </div>
               ) : (
-                <>
-                  {items.map((item) => (
-                    <VaultItemRow
-                      key={item.id}
-                      item={item}
-                      isCurrentSite={currentMatchIds.has(item.id)}
-                      copiedKey={copiedKey}
-                      onSelect={(id) => {
-                        setSelectedId(id);
-                        setRightMode('detail');
-                      }}
-                      onFill={(id) => void handleFillTab(id)}
-                      onCopyUser={(id) => void handleCopyUser(id)}
-                      onCopyPass={(id) => void handleCopyPass(id)}
-                      onCopyTotp={(id) => void handleCopyTotp(id)}
-                    />
-                  ))}
-                  {items.length < matchCount && (
-                    <button
-                      type="button"
-                      className="ext-btn"
-                      style={{ width: '100%' }}
-                      onClick={() => {
-                        const next = visibleLimit + PAGE_SIZE;
-                        setVisibleLimit(next);
-                        void loadList(query, filter, next);
-                      }}
-                    >
-                      Show more ({matchCount - items.length} left)
-                    </button>
-                  )}
-                </>
+                items.map(renderUniversalRow)
               )}
             </div>
           </div>
         )}
       </div>
 
-      {/* Bottom Navigation Bar */}
-      <nav className="ext-bottom-nav" aria-label="Primary navigation">
-        <button
-          type="button"
-          className={`ext-nav-btn${popupTab === 'vault' ? ' active' : ''}`}
-          onClick={() => {
-            setPopupTab('vault');
-            setRightMode('empty');
-            setSelectedId(null);
-          }}
-        >
-          <Shield size={16} />
-          <span>Vault</span>
-        </button>
-        <button
-          type="button"
-          className={`ext-nav-btn${popupTab === 'generator' ? ' active' : ''}`}
-          onClick={() => {
-            setGeneratorCallback(null);
-            setPopupTab('generator');
-          }}
-        >
-          <Wand2 size={16} />
-          <span>Generator</span>
-        </button>
-        <button
-          type="button"
-          className={`ext-nav-btn${popupTab === 'settings' ? ' active' : ''}`}
-          onClick={() => {
-            setPopupTab('settings');
-            setRightMode('empty');
-          }}
-        >
-          <Settings size={16} />
-          <span>Settings</span>
-        </button>
+      {/* Fixed Bottom Navigation with Sliding Pill */}
+      <nav ref={bottomNavPill.containerRef} className="ext-bottom-nav sliding-pill-track nav-track" aria-label="Primary navigation">
+        <div className="sliding-pill-thumb" style={bottomNavPill.thumbStyle} aria-hidden="true" />
+        {(
+          [
+            { id: 'vault', label: 'Vault', icon: Shield },
+            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { id: 'generator', label: 'Generator', icon: Wand2 },
+            { id: 'settings', label: 'Settings', icon: Settings },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            ref={bottomNavPill.registerItem(id)}
+            type="button"
+            className={`ext-nav-btn${popupTab === id ? ' active' : ''}`}
+            onClick={() => {
+              setPopupTab(id);
+              if (id === 'vault') {
+                setRightMode('empty');
+                setSelectedId(null);
+              }
+            }}
+          >
+            <Icon size={16} />
+            <span>{label}</span>
+          </button>
+        ))}
       </nav>
     </div>
   );

@@ -1,8 +1,12 @@
 # AegisVault — Current State & v1.0 Release Roadmap
 
 ## Verified Baseline
-- **Repo**: `krrish1411/AegisVault` (`v1.1.0` / `versionCode 27`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass (1.55 MB each) | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Repo**: `krrish1411/AegisVault` (`v1.2.0` / `versionCode 28`).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **v1.2.0 Completed (Complete Second-App Extension & Native Motion)**:
+  - **Obsidian Design System + GPU Motion Kit (`style.css`, `motion.tsx`)**: Added `Luma Cyan` + `Proton Violet` palettes, Dark/Light/System themes, `.ext-page-bg`, `.vault-panel`, `.hero-weave`/`.hero-sheen`, `useSlidingPill`, `CopyChipButton` (blur-crossfade), `HoldToDeleteButton` (1.1s safety sweep), and `prefers-reduced-motion`.
+  - **Universal 29-Type Vault Engine (`background.ts`, `types.ts`)**: Added `SET_PALETTE`, category `counts` in `GET_STATUS`, `LIST_ITEMS` (deep search + `recent`/`title`/`updated` sort), `GET_FULL_ITEM`, `UPSERT_ITEM` (with `passwordHistory` archiving), and offline `GET_HEALTH_SUMMARY` (hash-only reuse detection).
+  - **Rich Native Viewers, Dashboard & Health (`VisualPaymentCard`, `UniversalItemPane`, `UniversalItemForm`, `ExtensionDashboard`, `ExtensionHealthView`, `App.tsx`)**: Interactive 3D-tilt payment card, Banking/UPI/Identity/Docs/Notes/Dev Key viewers & editors, Vault Hero + KPI Dashboard, Security Health Center, Popup (`392×600px`) with sliding category/bottom-nav pills, Full-Tab 3-column Master-Detail shell, and polished `content.ts` dropdown animation.
 - **v1.1.0 Completed (Browser Extension v2 Native Overhaul)**:
   - **Obsidian Light/Dark/System Design System & 3-Column Full Tab**: Scoped `body[data-view="popup"]` (`384×580px`) vs `body[data-view="fulltab"]` (`100%`), added `data-theme="dark"|"light"|"system"` tokens, modularized into `extension/components/` (`types.ts`, `VaultItemRow.tsx`, `ItemDetailPane.tsx`, `GeneratorPanel.tsx`, `ImportWizard.tsx`, `SettingsPanel.tsx`).
   - **Full CRUD, Multi-Manager Import & Create Vault**: Reused `externalImporters.ts` inside `background.ts` for Bitwarden/Proton Pass/1Password/LastPass/Dashlane/KeePass/Brave/Edge/Firefox CSV/JSON import, added `CREATE_NEW_VAULT`, `UPDATE_LOGIN`, `DELETE_LOGIN`, `TOGGLE_FAVORITE`, `GET_ITEM_DETAIL`, `LIST_OTHER_ITEMS` (read-only Cards & Notes), `RECORD_USAGE`, `SET_THEME`, and `CHECK_CAPTURE_LOGIN`/`SAVE_CAPTURED_LOGIN`.

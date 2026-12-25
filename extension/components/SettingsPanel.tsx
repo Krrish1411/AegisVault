@@ -1,21 +1,35 @@
 import * as React from 'react';
-import { Sun, Moon, Monitor, Shield, Download, Upload, Keyboard, Clock, KeyRound } from 'lucide-react';
-import type { LockMode, StatusResponse, ThemeMode } from './types';
+import { Sun, Moon, Monitor, Shield, Download, Upload, Keyboard, Clock, KeyRound, Palette } from 'lucide-react';
+import type { LockMode, PaletteMode, StatusResponse, ThemeMode } from './types';
+import { useSlidingPill } from './motion';
 
 interface SettingsPanelProps {
   status: StatusResponse;
   theme: ThemeMode;
+  palette: PaletteMode;
   onThemeChange: (theme: ThemeMode) => void;
+  onPaletteChange: (palette: PaletteMode) => void;
   onOpenImport: () => void;
   onRefresh: () => void;
 }
 
-export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRefresh }: SettingsPanelProps) {
+export function SettingsPanel({
+  status,
+  theme,
+  palette,
+  onThemeChange,
+  onPaletteChange,
+  onOpenImport,
+  onRefresh,
+}: SettingsPanelProps) {
   const [newPin, setNewPin] = React.useState('');
   const [pinMsg, setPinMsg] = React.useState('');
   const [exportPw, setExportPw] = React.useState('');
   const [exportMsg, setExportMsg] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+
+  const themePill = useSlidingPill(theme);
+  const palettePill = useSlidingPill(palette);
 
   const handleLockMode = async (mode: LockMode) => {
     await browser.runtime.sendMessage({ type: 'SET_PREFS', lockMode: mode });
@@ -66,15 +80,16 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
     a.click();
     URL.revokeObjectURL(url);
     setExportPw('');
-    setExportMsg(`Exported ${res.count ?? 0} new login(s).`);
+    setExportMsg(`Exported ${res.count ?? 0} new item(s).`);
   };
 
   return (
-    <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
-      {/* Theme */}
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className="panel-enter" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
+      {/* Theme Mode */}
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontWeight: 700, fontSize: 12.5 }}>Appearance</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+        <div ref={themePill.containerRef} className="sliding-pill-track nav-track" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+          <div className="sliding-pill-thumb" style={themePill.thumbStyle} aria-hidden="true" />
           {[
             { id: 'dark' as const, label: 'Dark', icon: Moon },
             { id: 'light' as const, label: 'Light', icon: Sun },
@@ -82,8 +97,14 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
+              ref={themePill.registerItem(id)}
               type="button"
-              className={`ext-btn${theme === id ? ' ext-btn-primary' : ''}`}
+              className={`ext-btn ext-btn-ghost tactile-btn`}
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                color: theme === id ? 'var(--accent-hover)' : 'var(--muted)',
+              }}
               onClick={() => onThemeChange(id)}
             >
               <Icon size={13} /> {label}
@@ -92,8 +113,38 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
         </div>
       </div>
 
+      {/* Accent Palette */}
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontWeight: 700, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Palette size={14} color="var(--accent-hover)" /> Accent Palette
+        </div>
+        <div ref={palettePill.containerRef} className="sliding-pill-track nav-track" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <div className="sliding-pill-thumb" style={palettePill.thumbStyle} aria-hidden="true" />
+          {[
+            { id: 'luma' as const, label: 'Luma Cyan', dot: '#0ea5e9' },
+            { id: 'proton' as const, label: 'Proton Violet', dot: '#6d4aff' },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              ref={palettePill.registerItem(opt.id)}
+              type="button"
+              className="ext-btn ext-btn-ghost tactile-btn"
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                color: palette === opt.id ? 'var(--accent-hover)' : 'var(--muted)',
+              }}
+              onClick={() => onPaletteChange(opt.id)}
+            >
+              <span style={{ width: 9, height: 9, borderRadius: 999, background: opt.dot, flexShrink: 0 }} />
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Auto-Lock */}
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontWeight: 700, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Clock size={14} color="var(--accent-hover)" /> Auto-Lock Timer
         </div>
@@ -106,7 +157,7 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
             <button
               key={opt.id}
               type="button"
-              className={`ext-btn${status.lockMode === opt.id ? ' ext-btn-primary' : ''}`}
+              className={`ext-btn tactile-btn${status.lockMode === opt.id ? ' ext-btn-primary' : ''}`}
               onClick={() => void handleLockMode(opt.id)}
             >
               {opt.label}
@@ -116,7 +167,7 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
       </div>
 
       {/* Session PIN */}
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontWeight: 700, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
           <KeyRound size={14} color="var(--accent-hover)" /> 6-Digit Session PIN
         </div>
@@ -135,11 +186,11 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
             onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder="6-digit PIN…"
           />
-          <button type="submit" className="ext-btn ext-btn-primary" disabled={busy || newPin.length !== 6}>
+          <button type="submit" className="ext-btn ext-btn-primary tactile-btn" disabled={busy || newPin.length !== 6}>
             {status.hasPin ? 'Update' : 'Enable'}
           </button>
           {status.hasPin && (
-            <button type="button" className="ext-btn ext-btn-danger" onClick={() => void handleClearPin()}>
+            <button type="button" className="ext-btn ext-btn-danger tactile-btn" onClick={() => void handleClearPin()}>
               Clear
             </button>
           )}
@@ -148,18 +199,18 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
       </div>
 
       {/* Import / Export */}
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Shield size={14} color="var(--accent-hover)" /> Vault Backup & Import
+          <Shield size={14} color="var(--accent-hover)" /> Vault Backup &amp; Import
         </div>
-        <button type="button" className="ext-btn" onClick={onOpenImport}>
+        <button type="button" className="ext-btn tactile-btn" onClick={onOpenImport}>
           <Upload size={13} /> Import / Replace Vault (Bitwarden, Proton, 1Pass, CSV, .aegisvault)
         </button>
 
         {(status.pendingCount ?? 0) > 0 && (
           <form onSubmit={(e) => void handleExportNew(e)} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
             <div style={{ fontSize: 11.5, color: 'var(--warning)' }}>
-              {status.pendingCount} login(s) added or changed here. Export a merge file to save them in AegisVault Desktop/Android.
+              {status.pendingCount} item(s) added or changed here. Export a merge file to save them in AegisVault Desktop/Android.
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <input
@@ -169,7 +220,7 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
                 onChange={(e) => setExportPw(e.target.value)}
                 placeholder="Export password (12+ chars)…"
               />
-              <button type="submit" className="ext-btn ext-btn-primary" disabled={busy}>
+              <button type="submit" className="ext-btn ext-btn-primary tactile-btn" disabled={busy}>
                 <Download size={13} /> Export
               </button>
             </div>
@@ -179,7 +230,7 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
       </div>
 
       {/* Keyboard Shortcuts */}
-      <div className="ext-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="vault-panel" style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ fontWeight: 700, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Keyboard size={14} color="var(--accent-hover)" /> Keyboard Shortcuts
         </div>
@@ -196,7 +247,7 @@ export function SettingsPanel({ status, theme, onThemeChange, onOpenImport, onRe
           </span>
         </div>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-          Works in Brave or Chromium-based browsers & Firefox. Customize in browser extension shortcuts settings.
+          Works in Brave or Chromium-based browsers &amp; Firefox. Customize in extension shortcuts settings.
         </div>
       </div>
     </div>

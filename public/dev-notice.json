@@ -1,12 +1,12 @@
 {
-  "id": "notice-v1.1.0",
-  "title": "AegisVault v1.1.0 — Browser Extension v2 Overhaul",
-  "highlight": "The browser extension has been rebuilt from the ground up with Light/Dark/System themes, a true 3-column Master-Detail Full Tab, multi-manager import, 1-click popup fill, Save/Update Login capture, inline generator, and Ctrl+Shift+L autofill.",
+  "id": "notice-v1.2.0",
+  "title": "AegisVault v1.2.0 — Complete Second-App Extension & Native Motion",
+  "highlight": "The browser extension is now a complete native-parity AegisVault Second App with all 29 item types, interactive Visual Payment Cards, Banking & UPI, Identity & Gov Docs, Dashboard, offline Security Health Center, Luma/Proton palettes, and GPU-fast UI motion.",
   "bullets": [
-    "Added Obsidian Light/Dark/System themes and a true 3-column Master-Detail Full Tab (vault.html).",
-    "Added multi-manager import (Bitwarden, Proton Pass, 1Password, Brave/Chromium, Edge, Firefox CSV), Create New Vault, and full CRUD with Cards & Notes viewer.",
-    "Added 1-click Fill from Popup, Save/Update Login capture banner, inline Password Generator, and Ctrl+Shift+L keyboard shortcut."
+    "Added full CRUD & search across all 29 item types (Passwords, Banks, UPI, Cards, Identity/Docs, Notes, Dev/API/SSH/Wallet Secrets).",
+    "Added interactive VisualPaymentCard, native Dashboard Hero & KPIs, offline Security Health Center, and Hold-to-Delete safety.",
+    "Added Luma Cyan & Proton Violet palettes, sliding pill navigation, blur-crossfade icons, and prefers-reduced-motion support."
   ],
-  "latestVersion": "1.1.0",
+  "latestVersion": "1.2.0",
   "publishedAt": "2026-12-25"
 }
