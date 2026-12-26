@@ -2,7 +2,11 @@ import * as React from 'react';
 import { Shield, X, Check } from 'lucide-react';
 import { appVaultService } from '@/application/services/AppVaultService';
 import type { CapturedCredentialRecord } from '@/storage/sqlite/SqliteVaultRepository';
-import { AddEditPasswordModal } from '@/features/passwords/AddEditPasswordModal';
+const AddEditPasswordModal = React.lazy(() =>
+  import('@/features/passwords/AddEditPasswordModal').then((m) => ({
+    default: m.AddEditPasswordModal,
+  }))
+);
 import { useSessionStore } from '@/state/sessionStore';
 import { useUiStore } from '@/state/uiStore';
 
@@ -115,20 +119,22 @@ export function CapturedCredentialsBanner() {
       </aside>
 
       {activeItem ? (
-        <AddEditPasswordModal
-          open={modalOpen}
-          onOpenChange={(open) => {
-            setModalOpen(open);
-            if (!open) setActiveItem(null);
-          }}
-          initialValues={{
-            title: activeItem.title || activeItem.domain,
-            website: formatWebsiteUrl(activeItem.domain),
-            username: activeItem.username,
-            password: activeItem.password,
-          }}
-          onSaved={handleSaved}
-        />
+        <React.Suspense fallback={null}>
+          <AddEditPasswordModal
+            open={modalOpen}
+            onOpenChange={(open) => {
+              setModalOpen(open);
+              if (!open) setActiveItem(null);
+            }}
+            initialValues={{
+              title: activeItem.title || activeItem.domain,
+              website: formatWebsiteUrl(activeItem.domain),
+              username: activeItem.username,
+              password: activeItem.password,
+            }}
+            onSaved={handleSaved}
+          />
+        </React.Suspense>
       ) : null}
     </>
   );

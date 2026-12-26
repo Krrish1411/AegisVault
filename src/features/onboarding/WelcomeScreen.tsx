@@ -37,7 +37,11 @@ import {
   PlatformDownloadModal,
   type PlatformDownloadTab,
 } from './PlatformDownloadModal';
-import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
+const ImportBackupModal = React.lazy(() =>
+  import('@/features/backup/ImportBackupModal').then((m) => ({
+    default: m.ImportBackupModal,
+  }))
+);
 import { AssembleBlock, RevealBlock, ScrollProgressBar, TypewriterHeadline } from '@/ui/motion/VaultMotion';
 import { BuyMeCoffeeButton } from '@/ui/components/BuyMeCoffeeButton';
 import { appVaultService } from '@/application/services/AppVaultService';
@@ -751,12 +755,16 @@ export function WelcomeScreen() {
         initialTab={downloadTab}
         onLaunchWebEnclave={launchWebEnclave}
       />
-      <ImportBackupModal
-        open={showRestoreModal}
-        onOpenChange={setShowRestoreModal}
-        freshDeviceMode
-        onImported={() => navigate('/dashboard')}
-      />
+      {showRestoreModal && (
+        <React.Suspense fallback={null}>
+          <ImportBackupModal
+            open={showRestoreModal}
+            onOpenChange={setShowRestoreModal}
+            freshDeviceMode
+            onImported={() => navigate('/dashboard')}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 }

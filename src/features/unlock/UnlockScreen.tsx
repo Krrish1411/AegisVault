@@ -23,8 +23,16 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/ui/
 import { StatusIndicator } from '@/ui/primitives/StatusIndicator';
 import { RecoveryUnlockModal } from '@/features/recovery/RecoveryUnlockModal';
 import { CreateVaultModal } from '@/features/onboarding/CreateVaultModal';
-import { EmergencyUnlockModal } from '@/features/emergency/EmergencyUnlockModal';
-import { ImportBackupModal } from '@/features/backup/ImportBackupModal';
+const EmergencyUnlockModal = React.lazy(() =>
+  import('@/features/emergency/EmergencyUnlockModal').then((m) => ({
+    default: m.EmergencyUnlockModal,
+  }))
+);
+const ImportBackupModal = React.lazy(() =>
+  import('@/features/backup/ImportBackupModal').then((m) => ({
+    default: m.ImportBackupModal,
+  }))
+);
 import { appVaultService } from '@/application/services/AppVaultService';
 import { aegisBiometricClient } from '@/lib/native/biometrics';
 import { useSessionStore } from '@/state/sessionStore';
@@ -424,10 +432,14 @@ export function UnlockScreen() {
       />
 
       {/* Beneficiary Emergency Unlock Modal */}
-      <EmergencyUnlockModal
-        open={showEmergencyUnlockModal}
-        onOpenChange={setShowEmergencyUnlockModal}
-      />
+      {showEmergencyUnlockModal && (
+        <React.Suspense fallback={null}>
+          <EmergencyUnlockModal
+            open={showEmergencyUnlockModal}
+            onOpenChange={setShowEmergencyUnlockModal}
+          />
+        </React.Suspense>
+      )}
 
       {/* Create Vault Modal */}
       <CreateVaultModal
@@ -436,12 +448,16 @@ export function UnlockScreen() {
       />
 
       {/* Fresh-Device Backup Restore Modal */}
-      <ImportBackupModal
-        open={showRestoreModal}
-        onOpenChange={setShowRestoreModal}
-        freshDeviceMode
-        onImported={() => navigate('/dashboard')}
-      />
+      {showRestoreModal && (
+        <React.Suspense fallback={null}>
+          <ImportBackupModal
+            open={showRestoreModal}
+            onOpenChange={setShowRestoreModal}
+            freshDeviceMode
+            onImported={() => navigate('/dashboard')}
+          />
+        </React.Suspense>
+      )}
 
       {/* Delete / Reset Corrupted Vault Confirmation Dialog */}
       <Dialog

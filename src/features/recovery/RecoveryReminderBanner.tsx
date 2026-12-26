@@ -1,7 +1,11 @@
 import * as React from 'react';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
-import { StepUpAuthModal } from '@/features/security/StepUpAuthModal';
+const StepUpAuthModal = React.lazy(() =>
+  import('@/features/security/StepUpAuthModal').then((m) => ({
+    default: m.StepUpAuthModal,
+  }))
+);
 import { RecoverySetupModal } from './RecoverySetupModal';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { isRecoveryCheckPending } from '@/lib/platform/recoveryReminder';
@@ -40,14 +44,18 @@ export function RecoveryReminderBanner() {
         </Button>
       </section>
 
-      <StepUpAuthModal
-        open={showStepUp}
-        onOpenChange={setShowStepUp}
-        actionLabel="making new recovery words"
-        onVerified={async () => {
-          setPhrase(await appVaultService.createNewRecoveryPhrase());
-        }}
-      />
+      {showStepUp && (
+        <React.Suspense fallback={null}>
+          <StepUpAuthModal
+            open={showStepUp}
+            onOpenChange={setShowStepUp}
+            actionLabel="making new recovery words"
+            onVerified={async () => {
+              setPhrase(await appVaultService.createNewRecoveryPhrase());
+            }}
+          />
+        </React.Suspense>
+      )}
       <RecoverySetupModal
         open={phrase.length > 0}
         onOpenChange={(open) => {

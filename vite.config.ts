@@ -34,17 +34,6 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('node_modules/dexie')) return 'vendor-dexie';
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
           if (id.includes('node_modules/zod') || id.includes('@scure/bip39')) return 'vendor-schema';
-          if (id.includes('src/features/settings/')) return 'chunk-settings';
-          if (id.includes('src/features/items/') || id.includes('src/features/passwords/')) return 'chunk-items';
-          if (
-            id.includes('src/features/backup/') ||
-            id.includes('src/features/emergency/') ||
-            id.includes('src/features/security') ||
-            id.includes('src/features/migration/') ||
-            id.includes('src/features/sharing/')
-          ) {
-            return 'chunk-security-ops';
-          }
           return undefined;
         },
       },

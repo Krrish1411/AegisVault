@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [100/100 Polish Phase 2] — 2026-12-26
+- **Zero Post-Unlock Preloads (`OpenItemSheet.tsx`, `CapturedCredentialsBanner.tsx`, `RecoveryReminderBanner.tsx`, `WelcomeScreen.tsx`, `UnlockScreen.tsx`, `vite.config.ts`)**: Lazy-loaded heavy sheets/modals and removed over-broad `chunk-items`/`chunk-security-ops`/`chunk-settings` manual buckets that were hoisting shared UI primitives.
+- **Verification**: `dist/index.html` contains zero `chunk-items`/`chunk-security-ops`/`chunk-settings` preloads; `tsc` and `npm test` (73/73 files, 323/323 tests) pass.
+
 ## [100/100 Polish Phase 1] — 2026-12-26
 - **PWA Manifest & Social Previews (`public/manifest.webmanifest`, `index.html`)**: Added standalone web app manifest with relative paths (`./`) and OpenGraph/Twitter meta tags without altering CSP.
 - **Offline Notice & Welcome Copy (`githubNoticeService.ts`, `WelcomeScreen.tsx`)**: Updated `FALLBACK_DEVELOPER_NOTICE` to `notice-v1.3.0` and simplified `"Obsidian 2-Pane UI"` → `"Multiple Vaults & Split-Screen Notes"`.

@@ -1,10 +1,23 @@
 import * as React from 'react';
 import { appVaultService } from '@/application/services/AppVaultService';
-import { PasswordDetailSheet } from '@/features/passwords/PasswordDetailSheet';
-import { ItemDetailSheet } from '@/features/items/ItemDetailSheet';
-import { AddEditItemModal } from '@/features/items/AddEditItemModal';
 import { useUiStore } from '@/state/uiStore';
 import type { VaultItemEnvelope } from '@/domain/vault/types';
+
+const PasswordDetailSheet = React.lazy(() =>
+  import('@/features/passwords/PasswordDetailSheet').then((m) => ({
+    default: m.PasswordDetailSheet,
+  }))
+);
+const ItemDetailSheet = React.lazy(() =>
+  import('@/features/items/ItemDetailSheet').then((m) => ({
+    default: m.ItemDetailSheet,
+  }))
+);
+const AddEditItemModal = React.lazy(() =>
+  import('@/features/items/AddEditItemModal').then((m) => ({
+    default: m.AddEditItemModal,
+  }))
+);
 
 /** Shows the item picked in the command palette, on whichever screen the person is. */
 export function OpenItemSheet() {
@@ -36,18 +49,26 @@ export function OpenItemSheet() {
     },
   };
 
+  const showPasswordSheet = item?.type === 'login';
+  const showItemSheet = item !== null && item.type !== 'login';
+  const showEditModal = editingItem !== null;
+
+  if (!showPasswordSheet && !showItemSheet && !showEditModal) return null;
+
   return (
-    <>
-      <PasswordDetailSheet {...sheetProps} open={item?.type === 'login'} />
-      <ItemDetailSheet {...sheetProps} open={item !== null && item.type !== 'login'} />
-      <AddEditItemModal
-        open={editingItem !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingItem(null);
-        }}
-        editingItem={editingItem}
-        onSaved={bumpVaultRevision}
-      />
-    </>
+    <React.Suspense fallback={null}>
+      {showPasswordSheet && <PasswordDetailSheet {...sheetProps} open />}
+      {showItemSheet && <ItemDetailSheet {...sheetProps} open />}
+      {showEditModal && (
+        <AddEditItemModal
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditingItem(null);
+          }}
+          editingItem={editingItem}
+          onSaved={bumpVaultRevision}
+        />
+      )}
+    </React.Suspense>
   );
 }
