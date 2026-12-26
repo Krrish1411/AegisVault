@@ -4,31 +4,20 @@ import { ProtectedRoute, RootRedirect } from './routes/ProtectedRoute';
 import { RouteErrorBoundary } from '@/ui/primitives/RouteErrorBoundary';
 import { RouteLoadingFallback } from '@/ui/primitives/RouteLoadingFallback';
 
-const screenLoaders = {
-  '/dashboard': () => import('@/features/dashboard/DashboardScreen'),
-  '/passwords': () => import('@/features/passwords/PasswordsScreen'),
-  '/generator': () => import('@/features/generator/GeneratorScreen'),
-  '/banking': () => import('@/features/banking/BankingScreen'),
-  '/cards': () => import('@/features/cards/CardsScreen'),
-  '/identity': () => import('@/features/identity/IdentityScreen'),
-  '/documents': () => import('@/features/documents/DocumentsScreen'),
-  '/notes': () => import('@/features/notes/NotesScreen'),
-  '/wallets': () => import('@/features/wallets/WalletsScreen'),
-  '/security-center': () => import('@/features/security-center/SecurityCenterScreen'),
-  '/settings': () => import('@/features/settings/SettingsScreen'),
-} as const;
-
-const DashboardScreen = React.lazy(() => screenLoaders['/dashboard']().then((m) => ({ default: m.DashboardScreen })));
-const PasswordsScreen = React.lazy(() => screenLoaders['/passwords']().then((m) => ({ default: m.PasswordsScreen })));
-const GeneratorScreen = React.lazy(() => screenLoaders['/generator']().then((m) => ({ default: m.GeneratorScreen })));
-const BankingScreen = React.lazy(() => screenLoaders['/banking']().then((m) => ({ default: m.BankingScreen })));
-const CardsScreen = React.lazy(() => screenLoaders['/cards']().then((m) => ({ default: m.CardsScreen })));
-const IdentityScreen = React.lazy(() => screenLoaders['/identity']().then((m) => ({ default: m.IdentityScreen })));
-const DocumentsScreen = React.lazy(() => screenLoaders['/documents']().then((m) => ({ default: m.DocumentsScreen })));
-const NotesScreen = React.lazy(() => screenLoaders['/notes']().then((m) => ({ default: m.NotesScreen })));
-const WalletsScreen = React.lazy(() => screenLoaders['/wallets']().then((m) => ({ default: m.WalletsScreen })));
-const SecurityCenterScreen = React.lazy(() => screenLoaders['/security-center']().then((m) => ({ default: m.SecurityCenterScreen })));
-const SettingsScreen = React.lazy(() => screenLoaders['/settings']().then((m) => ({ default: m.SettingsScreen })));
+import {
+  screenLoaders,
+  DashboardScreen,
+  PasswordsScreen,
+  GeneratorScreen,
+  BankingScreen,
+  CardsScreen,
+  IdentityScreen,
+  DocumentsScreen,
+  NotesScreen,
+  WalletsScreen,
+  SecurityCenterScreen,
+  SettingsScreen,
+} from './lazyVaultScreens';
 
 export function preloadVaultScreens(): Promise<void> {
   return Promise.all([

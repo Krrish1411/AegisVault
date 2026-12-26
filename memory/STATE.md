@@ -3,6 +3,10 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **Phase 1 Cleanup Completed (True `React.lazy()` Route Split)**:
+  - Created `src/app/lazyVaultScreens.ts` holding shared `screenLoaders`, 11 `React.lazy()` screen exports, and `VAULT_SCREEN_MAP`.
+  - Updated `src/app/routes/VaultRouteCache.tsx` to use `VAULT_SCREEN_MAP` inside `<React.Suspense fallback={<RouteLoadingFallback />}>` and updated `src/app/router.tsx` to reuse `./lazyVaultScreens`.
+  - Deleted static barrel `src/app/vaultScreens.ts`; entry chunk `index` dropped to `59.03 kB` (`16.26 kB` gzip) with individual screen chunks emitted.
 - **v1.3.0 Completed (Simple Mode UX, Device Guide & Full Manifest Parity)**:
   - Added `simpleNavMode` (`aegis_simple_nav`, default `true`) in `src/state/uiStore.ts` and collapsible `"More Vault Tools (6)"` + `Simple View` / `Show All Categories` toggle in `src/ui/layout/AppShell.tsx`.
   - Updated `SecurityCenterScreen.tsx` subtitle to plain-English (`"100% Private Local Check — finds weak, repeated, or old passwords right on your device."`).

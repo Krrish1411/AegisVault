@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Cleanup Phase 1] — 2026-12-26
+- **True `React.lazy()` Route Splitting (`src/app/lazyVaultScreens.ts`, `VaultRouteCache.tsx`, `router.tsx`)**: Extracted shared lazy screen definitions and `VAULT_SCREEN_MAP` into `src/app/lazyVaultScreens.ts`, wrapped `VaultRouteCache` in `<React.Suspense>`, and deleted static barrel `src/app/vaultScreens.ts`.
+- **Bundle Impact**: `dist/assets/index-*.js` dropped to `59.03 kB` (`16.26 kB` gzip) with separate lazy chunks emitted for vault screens.
+
 ## [1.3.0] — 2026-12-26
 - **Simple Mode Sidebar & UX (`uiStore.ts`, `AppShell.tsx`, `SecurityCenterScreen.tsx`, `DashboardScreen.tsx`)**: Added `simpleNavMode` (`aegis_simple_nav`) with 5 everyday links upfront + collapsible `More Vault Tools (6)`, updated Security Center plain-English subtitle, and added dismissible 3-step offline device transfer guide (`aegisvault_sync_guide_dismissed`).
 - **Version Parity**: Synced all 8 manifests (`package.json`, `extension/package.json`, `extension/wxt.config.ts`, `android/app/build.gradle`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`), both lockfiles, and `public/dev-notice.json` to `1.3.0` (Android `versionCode 29`).

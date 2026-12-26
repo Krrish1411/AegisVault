@@ -1,42 +1,17 @@
 import * as React from 'react';
 import { useLocation } from 'react-router-dom';
-import {
-  DashboardScreen,
-  PasswordsScreen,
-  GeneratorScreen,
-  BankingScreen,
-  CardsScreen,
-  IdentityScreen,
-  DocumentsScreen,
-  NotesScreen,
-  WalletsScreen,
-  SecurityCenterScreen,
-  SettingsScreen,
-} from '@/app/vaultScreens';
+import { VAULT_SCREEN_MAP, type VaultScreenPath } from '@/app/lazyVaultScreens';
+import { RouteLoadingFallback } from '@/ui/primitives/RouteLoadingFallback';
 
-const VAULT_SCREEN_MAP: Record<string, React.ComponentType> = {
-  '/dashboard': DashboardScreen,
-  '/passwords': PasswordsScreen,
-  '/generator': GeneratorScreen,
-  '/banking': BankingScreen,
-  '/cards': CardsScreen,
-  '/identity': IdentityScreen,
-  '/documents': DocumentsScreen,
-  '/notes': NotesScreen,
-  '/wallets': WalletsScreen,
-  '/security-center': SecurityCenterScreen,
-  '/settings': SettingsScreen,
-};
-
-function normalizeVaultPath(pathname: string): string {
+function normalizeVaultPath(pathname: string): VaultScreenPath {
   const trimmed = pathname.replace(/\/+$/, '') || '/dashboard';
-  return trimmed in VAULT_SCREEN_MAP ? trimmed : '/dashboard';
+  return trimmed in VAULT_SCREEN_MAP ? (trimmed as VaultScreenPath) : '/dashboard';
 }
 
 export const VaultRouteCache = React.memo(function VaultRouteCache() {
   const { pathname } = useLocation();
   const activePath = normalizeVaultPath(pathname);
-  const [visitedPaths, setVisitedPaths] = React.useState<string[]>(() => [activePath]);
+  const [visitedPaths, setVisitedPaths] = React.useState<VaultScreenPath[]>(() => [activePath]);
 
   React.useEffect(() => {
     setVisitedPaths((prev) => (prev.includes(activePath) ? prev : [...prev, activePath]));
@@ -55,7 +30,9 @@ export const VaultRouteCache = React.memo(function VaultRouteCache() {
             aria-hidden={!isActive}
             className={isActive ? 'h-full anim-page-enter' : 'hidden'}
           >
-            <Screen />
+            <React.Suspense fallback={<RouteLoadingFallback />}>
+              <Screen />
+            </React.Suspense>
           </div>
         );
       })}
