@@ -30,6 +30,7 @@ import { sha256Hex } from '../lib/clipboardHash';
 import { doesUrlMatchOrigin, getRegistrableDomain, isAllowedAutofillOrigin } from '../lib/domainMatch';
 
 import { createEncryptedVault, decryptVaultPayloadWithKey, reencryptVaultPayload, unlockEncryptedVault } from '@aegis/security/crypto/vaultCrypto';
+import { FORMAT_VERSION, CRYPTO_PROFILE } from '@aegis/security/serialization/vaultSerializer';
 const PIN_KDF_PARAMS = { algorithm: 'argon2id' as const, memoryCost: 67108864, timeCost: 3, parallelism: 1 };
 const VAULT_STORAGE_KEY = 'aegis_ext_encrypted_vault_v1';
 const AUTO_LOCK_ALARM = 'aegis_ext_auto_lock';
@@ -931,8 +932,8 @@ async function handleMessage(
             name: msg.vaultName.trim() || 'My AegisVault',
             createdAt: now,
             updatedAt: now,
-            formatVersion: 2,
-            cryptoProfile: 'argon2id-xchacha20poly1305',
+            formatVersion: FORMAT_VERSION,
+            cryptoProfile: CRYPTO_PROFILE,
           },
           settings: { ...DEFAULT_VAULT_SETTINGS, theme: currentTheme },
           items: [],
@@ -1007,8 +1008,8 @@ async function handleMessage(
             name: 'AegisVault',
             createdAt: now,
             updatedAt: now,
-            formatVersion: 2,
-            cryptoProfile: 'argon2id-xchacha20poly1305',
+            formatVersion: FORMAT_VERSION,
+            cryptoProfile: CRYPTO_PROFILE,
           },
           settings: { ...DEFAULT_VAULT_SETTINGS, theme: currentTheme },
           items: importedLogins,
@@ -1605,7 +1606,13 @@ async function handleMessage(
             return { ok: false, error: 'Origin mismatch' };
           }
         }
-        const secret = (item.payload as Partial<LoginPayload> | undefined)?.totpSecret;
+        const p = (item.payload ?? {}) as Record<string, unknown>;
+        const secret =
+          typeof p.totpSecret === 'string' && p.totpSecret.trim()
+            ? p.totpSecret.trim()
+            : item.type === 'totp' && typeof p.secret === 'string' && p.secret.trim()
+              ? p.secret.trim()
+              : '';
         if (!secret) return { ok: false, error: 'No 2FA secret configured' };
         const res = await generateTotp(secret);
         return { ok: true, code: res.code, secondsRemaining: res.secondsRemaining };

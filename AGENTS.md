@@ -1,6 +1,6 @@
 # Automatic Self-Updating Memory System
 
-- BEFORE ANY TASK: Always read `@graphify-out/GRAPH_REPORT.md`, `@memory/PROJECT_MAP.md`, `@memory/DO_NOT_BREAK.md`, and `@memory/STATE.md` first (and `@memory/DECISIONS.md` if relevant).
+- BEFORE ANY TASK: Always read `@AGENTS.md`, `@graphify-out/GRAPH_REPORT.md`, `@memory/PROJECT_MAP.md`, `@memory/DO_NOT_BREAK.md`, `@memory/STATE.md`, and `@memory/FAILED_ATTEMPTS.md` first (and `@memory/DECISIONS.md` if relevant). Follow the global master Gemini rules alongside this file on every task.
 - BEFORE EDITING CODE: Briefly list (3-5 bullets) which files you will edit, what changes you will make, and confirm nothing in `memory/DO_NOT_BREAK.md` will break.
 - AFTER EVERY CODE UPDATE (AUTOMATICALLY, WITHOUT BEING ASKED):
   1. Update `memory/STATE.md` (remove outdated items, update Done, Issues, and Next Steps).
@@ -15,6 +15,17 @@
 - Prefer surgical diffs over full-file rewrites. Keep `memory/*.md` dense and compact (no prose logs).
 - After edits, run `npm run typecheck && npm run lint && npm test` (and `npm run build` for bundle/routing changes).
 - **8 GB RAM Linux PC rule**: NEVER run local Rust/Tauri builds (`cargo build`, `tauri build`) or Gradle/Android APK builds (`./gradlew`, `npx cap run android`). Native builds run ONLY via GitHub Actions.
+
+## Debugging, Lean Code & Verification Rules
+
+- **Check `memory/FAILED_ATTEMPTS.md` first:** Never retry an approach that already failed unless the root condition changed.
+- **Root-Cause First (No Guessing):** Read the full error/stack trace and `git diff`. Before editing a buggy function, grep every caller across the repo so you fix the root cause once in shared code instead of patching one caller.
+- **6-Rung Solution Ladder:** Stop at the first option that fully works: (1) Skip unrequested flexibility -> (2) Reuse existing codebase helper/component -> (3) Use stdlib/platform feature (house UI components still beat raw native widgets) -> (4) Use an already-installed dependency -> (5) Write a clear one-liner -> (6) Minimum readable code. Never add a new package for a few lines.
+- **Single-Variable Fixes:** Test one hypothesis at a time with the smallest scoped diff. If a fix fails, revert it and log why in `memory/FAILED_ATTEMPTS.md` instead of stacking edits.
+- **Verification Iron Law:** Never claim "fixed", "passing", or "done" without running the exact proving command (`tsc`, `vitest`, `vite build`, `cargo check`) fresh after the final edit and reading its full output. Linter passing != build or runtime passing.
+- **Honest Test Reporting:** Name every failing or skipped test shown in the run, even unrelated ones. Never hide a red test that scrolled past.
+- **Unverified-Risk Footer:** End every handoff with 1-2 lines stating what was NOT tested (e.g., physical Android IME, Wayland WebKitGTK) and any remaining risk.
+- **OSS PR Hygiene:** Never leave personal `shortcut:` comments or unrelated refactors in external open-source PRs.
 
 ## Graph-First Code Navigation (Graphify — Low-Token Discipline)
 

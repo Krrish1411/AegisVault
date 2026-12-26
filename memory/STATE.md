@@ -2,7 +2,11 @@
 
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.2.0` / `versionCode 28`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck passes | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Phase 1 P0 Completed (Theme RGB Tokens, Extension Standalone TOTP & Offline Purity)**:
+  - Restored missing `--color-*-rgb` & `--surface-*-rgb` triplet variables across `proton`, `indigo`, `slate`, `amber`, `pine`, and high-contrast blocks in `src/styles/tokens.css` (+ `--accent-subtle` in `[data-theme='cyan'].dark`).
+  - Updated `extension/entrypoints/background.ts` to support standalone `totp` items (`payload.secret`) in `GET_TOTP` and replaced hardcoded metadata with `FORMAT_VERSION` / `CRYPTO_PROFILE`.
+  - Deleted orphaned `src/features/security-center/OnlineBreachCheckModal.tsx` while keeping `src/domain/breach/breachChecker.ts` and tests intact.
 - **v1.2.0 Completed (Complete Second-App Extension & Native Motion)**:
   - **Obsidian Design System + GPU Motion Kit (`style.css`, `motion.tsx`)**: Added `Luma Cyan` + `Proton Violet` palettes, Dark/Light/System themes, `.ext-page-bg`, `.vault-panel`, `.hero-weave`/`.hero-sheen`, `useSlidingPill`, `CopyChipButton` (blur-crossfade), `HoldToDeleteButton` (1.1s safety sweep), and `prefers-reduced-motion`.
   - **Universal 29-Type Vault Engine (`background.ts`, `types.ts`)**: Added `SET_PALETTE`, category `counts` in `GET_STATUS`, `LIST_ITEMS` (deep search + `recent`/`title`/`updated` sort), `GET_FULL_ITEM`, `UPSERT_ITEM` (with `passwordHistory` archiving), and offline `GET_HEALTH_SUMMARY` (hash-only reuse detection).

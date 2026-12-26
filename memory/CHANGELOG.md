@@ -2,6 +2,15 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Phase 1 P0] — 2026-12-26
+- **Theme Engine (`src/styles/tokens.css`)**: Added missing `--color-*-rgb` and `--surface-*-rgb` triplet variables across all 6 palettes (light/dark) and high-contrast blocks, plus `--accent-subtle` in `[data-theme='cyan'].dark`.
+- **Extension Standalone TOTP & Metadata (`extension/entrypoints/background.ts`)**: Fixed `GET_TOTP` to fall back to `payload.secret` for `item.type === 'totp'` and replaced hardcoded `formatVersion`/`cryptoProfile` with `FORMAT_VERSION`/`CRYPTO_PROFILE`.
+- **Offline Purity Cleanup**: Deleted orphaned `src/features/security-center/OnlineBreachCheckModal.tsx` (zero remaining imports; domain checker & tests preserved).
+
+## [AGENTS.md] — 2026-12-26
+- Added **Debugging, Lean Code & Verification Rules** section to `AGENTS.md` and linked `memory/FAILED_ATTEMPTS.md` + global master Gemini rules in `BEFORE ANY TASK`.
+- Created `memory/FAILED_ATTEMPTS.md` to track failed debugging approaches.
+
 ## [1.2.0] — 2026-12-25
 - **Obsidian Design System, Palettes & Motion Kit (`style.css`, `motion.tsx`)**: Added 1-to-1 `Luma Cyan` + `Proton Violet` palettes, `.ext-page-bg`/`.vault-panel`/`.hero-weave`/`.hero-sheen`, popup `392×600px`, `useSlidingPill`, `CopyChipButton`, `HoldToDeleteButton`, and `prefers-reduced-motion`.
 - **Universal 29-Type Engine & Rich Viewers (`background.ts`, `types.ts`, `VisualPaymentCard.tsx`, `UniversalItemPane.tsx`, `UniversalItemForm.tsx`)**: Added `LIST_ITEMS`, `GET_FULL_ITEM`, `UPSERT_ITEM` (with `passwordHistory`), `GET_HEALTH_SUMMARY`, `SET_PALETTE`, interactive 3D card preview, and full Banking/UPI/Identity/Docs/Notes/Dev viewers & editors.

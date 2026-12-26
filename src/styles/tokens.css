@@ -120,9 +120,13 @@
 [data-theme='proton'] {
   /* Light Mode */
   --color-ink: #0f172a;
+  --color-ink-rgb: 15 23 42;
   --color-moss: #fbfbfe;
+  --color-moss-rgb: 251 251 254;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #e4e2f5;
+  --color-line-rgb: 228 226 245;
   --hero-a: #5b3ae6;
   --hero-b: #4628bf;
   --hero-c: #2d1880;
@@ -133,7 +137,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #f4f2fb;
+  --surface-subtle-rgb: 244 242 251;
 
   --text-primary: #0f172a;
   --text-secondary: #4a4568;
@@ -158,9 +164,13 @@
 .dark [data-theme='proton'] {
   /* Dark Mode */
   --color-ink: #f4f1fd;
+  --color-ink-rgb: 244 241 253;
   --color-moss: #0d0e15;
+  --color-moss-rgb: 13 14 21;
   --color-card: #151722;
+  --color-card-rgb: 21 23 34;
   --color-line: #272a3e;
+  --color-line-rgb: 39 42 62;
   --hero-a: #3d2482;
   --hero-b: #241454;
   --hero-c: #130a2f;
@@ -171,7 +181,9 @@
 
   --surface: #151722;
   --surface-elevated: #1e2030;
+  --surface-elevated-rgb: 30 32 48;
   --surface-subtle: #11121c;
+  --surface-subtle-rgb: 17 18 28;
 
   --text-primary: #f4f1fd;
   --text-secondary: #a9a3ca;
@@ -197,9 +209,13 @@
 [data-theme='indigo'] {
   /* Light Mode */
   --color-ink: #0b132b;
+  --color-ink-rgb: 11 19 43;
   --color-moss: #f8faff;
+  --color-moss-rgb: 248 250 255;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #dce4f7;
+  --color-line-rgb: 220 228 247;
   --hero-a: #4338ca;
   --hero-b: #312e81;
   --hero-c: #1e1b4b;
@@ -210,7 +226,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #edf2fc;
+  --surface-subtle-rgb: 237 242 252;
 
   --text-primary: #0b132b;
   --text-secondary: #3b4866;
@@ -235,9 +253,13 @@
 .dark [data-theme='indigo'] {
   /* Dark Mode */
   --color-ink: #f0f3ff;
+  --color-ink-rgb: 240 243 255;
   --color-moss: #0a0d16;
+  --color-moss-rgb: 10 13 22;
   --color-card: #121827;
+  --color-card-rgb: 18 24 39;
   --color-line: #222d47;
+  --color-line-rgb: 34 45 71;
   --hero-a: #1e3a8a;
   --hero-b: #172554;
   --hero-c: #091024;
@@ -248,7 +270,9 @@
 
   --surface: #121827;
   --surface-elevated: #1a233a;
+  --surface-elevated-rgb: 26 35 58;
   --surface-subtle: #0e1320;
+  --surface-subtle-rgb: 14 19 32;
 
   --text-primary: #f0f3ff;
   --text-secondary: #94a3b8;
@@ -291,7 +315,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #f1f5f9;
+  --surface-subtle-rgb: 241 245 249;
 
   --text-primary: #0f172a;
   --text-secondary: #334155;
@@ -316,9 +342,13 @@
 .dark [data-theme='slate'] {
   /* Dark Mode */
   --color-ink: #f8fafc;
+  --color-ink-rgb: 248 250 252;
   --color-moss: #0b0f17;
+  --color-moss-rgb: 11 15 23;
   --color-card: #131b26;
+  --color-card-rgb: 19 27 38;
   --color-line: #222e40;
+  --color-line-rgb: 34 46 64;
   --hero-a: #1e293b;
   --hero-b: #0f172a;
   --hero-c: #020617;
@@ -329,7 +359,9 @@
 
   --surface: #131b26;
   --surface-elevated: #1b2636;
+  --surface-elevated-rgb: 27 38 54;
   --surface-subtle: #0e141f;
+  --surface-subtle-rgb: 14 20 31;
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
@@ -355,9 +387,13 @@
 [data-theme='amber'] {
   /* Light Mode */
   --color-ink: #1f1406;
+  --color-ink-rgb: 31 20 6;
   --color-moss: #fefcf7;
+  --color-moss-rgb: 254 252 247;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #ebe2d3;
+  --color-line-rgb: 235 226 211;
   --hero-a: #b45309;
   --hero-b: #92400e;
   --hero-c: #78350f;
@@ -368,7 +404,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #f7f2e7;
+  --surface-subtle-rgb: 247 242 231;
 
   --text-primary: #1f1406;
   --text-secondary: #59422a;
@@ -393,9 +431,13 @@
 .dark [data-theme='amber'] {
   /* Dark Mode */
   --color-ink: #fffbeb;
+  --color-ink-rgb: 255 251 235;
   --color-moss: #14110e;
+  --color-moss-rgb: 20 17 14;
   --color-card: #201a15;
+  --color-card-rgb: 32 26 21;
   --color-line: #3b2e23;
+  --color-line-rgb: 59 46 35;
   --hero-a: #78350f;
   --hero-b: #451a03;
   --hero-c: #1c0a02;
@@ -406,7 +448,9 @@
 
   --surface: #201a15;
   --surface-elevated: #2d241d;
+  --surface-elevated-rgb: 45 36 29;
   --surface-subtle: #17120e;
+  --surface-subtle-rgb: 23 18 14;
 
   --text-primary: #fffbeb;
   --text-secondary: #d4a373;
@@ -432,9 +476,13 @@
 [data-theme='pine'] {
   /* Light Mode */
   --color-ink: #10201a;
+  --color-ink-rgb: 16 32 26;
   --color-moss: #edf4ee;
+  --color-moss-rgb: 237 244 238;
   --color-card: #ffffff;
+  --color-card-rgb: 255 255 255;
   --color-line: #c9dccf;
+  --color-line-rgb: 201 220 207;
   --hero-a: #0e5138;
   --hero-b: #0b3d2e;
   --hero-c: #07271e;
@@ -445,7 +493,9 @@
 
   --surface: #ffffff;
   --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
   --surface-subtle: #e3ede5;
+  --surface-subtle-rgb: 227 237 229;
 
   --text-primary: #10201a;
   --text-secondary: #2c4238;
@@ -470,9 +520,13 @@
 .dark [data-theme='pine'] {
   /* Dark Mode */
   --color-ink: #eaf3ed;
+  --color-ink-rgb: 234 243 237;
   --color-moss: #0a0f0c;
+  --color-moss-rgb: 10 15 12;
   --color-card: #16201a;
+  --color-card-rgb: 22 32 26;
   --color-line: #26382e;
+  --color-line-rgb: 38 56 46;
   --hero-a: #123528;
   --hero-b: #0d271e;
   --hero-c: #081b14;
@@ -483,7 +537,9 @@
 
   --surface: #16201a;
   --surface-elevated: #1c2b23;
+  --surface-elevated-rgb: 28 43 35;
   --surface-subtle: #111b15;
+  --surface-subtle-rgb: 17 27 21;
 
   --text-primary: #eaf3ed;
   --text-secondary: #97b5a5;
@@ -585,6 +641,7 @@
   --accent: #0ea5e9;
   --accent-foreground: #ffffff;
   --accent-hover: #38bdf8;
+  --accent-subtle: #082f49;
 }
 
 /* --------------------------------------------------------------------------
@@ -672,6 +729,7 @@ input[type="range"]::-moz-range-progress {
 [data-high-contrast='true'] {
   --border: #94a3b8;
   --color-line: #94a3b8;
+  --color-line-rgb: 148 163 184;
   --text-secondary: #1e293b;
   --text-muted: #334155;
 }
@@ -679,6 +737,7 @@ input[type="range"]::-moz-range-progress {
 .dark[data-high-contrast='true'] {
   --border: #475569;
   --color-line: #475569;
+  --color-line-rgb: 71 85 105;
   --text-secondary: #e2e8f0;
   --text-muted: #cbd5e1;
 }
