@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [100/100 Polish Phase 3] — 2026-12-26
+- **Modularized Core Files**: Split `AppVaultService.ts` (2,151 → 1,085 LOC) into 5 helpers under `src/application/services/vault/` and `ItemDetailSheet.tsx` (1,728 → 477 LOC) into 3 section components under `src/features/items/detail-sections/`.
+- **Final Verification**: Passed line-count, zero-`"Chrome"`, zero-preload, `tsc`, `lint`, `npm test` (73/73 files, 323/323 tests), web build, and extension build.
+
 ## [100/100 Polish Phase 2] — 2026-12-26
 - **Zero Post-Unlock Preloads (`OpenItemSheet.tsx`, `CapturedCredentialsBanner.tsx`, `RecoveryReminderBanner.tsx`, `WelcomeScreen.tsx`, `UnlockScreen.tsx`, `vite.config.ts`)**: Lazy-loaded heavy sheets/modals and removed over-broad `chunk-items`/`chunk-security-ops`/`chunk-settings` manual buckets that were hoisting shared UI primitives.
 - **Verification**: `dist/index.html` contains zero `chunk-items`/`chunk-security-ops`/`chunk-settings` preloads; `tsc` and `npm test` (73/73 files, 323/323 tests) pass.

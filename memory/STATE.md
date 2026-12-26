@@ -3,6 +3,9 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **Final 100/100 Polish — Phase 3 Completed (Modularized `AppVaultService.ts` & `ItemDetailSheet.tsx`)**:
+  - Split `AppVaultService.ts` (2,151 → **1,085** LOC) into `src/application/services/vault/` (`vaultFolderOps`, `vaultAttachmentOps`, `vaultLinkAndRecordOps`, `vaultBackupAndItemOps`, `vaultDemoAndHistoryOps`) with 100% preserved public API.
+  - Split `ItemDetailSheet.tsx` (1,728 → **477** LOC) into `src/features/items/detail-sections/` (`BankAccountDetailSection`, `CardAndIdentityDetailSection`, `SecretAndLinkedRecordsSection`).
 - **Final 100/100 Polish — Phase 2 Completed (Zero Post-Unlock Preloads)**:
   - Lazy-loaded `PasswordDetailSheet`, `ItemDetailSheet`, `AddEditItemModal` (`OpenItemSheet.tsx`), `AddEditPasswordModal` (`CapturedCredentialsBanner.tsx`), `StepUpAuthModal` (`RecoveryReminderBanner.tsx`), `ImportBackupModal` (`WelcomeScreen.tsx`, `UnlockScreen.tsx`), and `EmergencyUnlockModal` (`UnlockScreen.tsx`).
   - Removed circular `chunk-items`, `chunk-security-ops`, and `chunk-settings` buckets from `vite.config.ts` so `dist/index.html` preloads zero post-unlock chunks.
