@@ -221,7 +221,7 @@ export function SecurityCenterScreen() {
             <span>Security Center</span>
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Checks your saved passwords on this device. Nothing is sent anywhere.
+            100% Private Local Check — finds weak, repeated, or old passwords right on your device.
           </p>
         </div>
 

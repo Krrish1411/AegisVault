@@ -25,6 +25,7 @@ interface UiState {
   customAccentHex: string;
   highContrast: boolean;
   appMode: AppMode;
+  simpleNavMode: boolean;
   activeVaultId: string; // 'all' for aggregated view or specific vaultId
   commandPaletteOpen: boolean;
   activeNavSection: string;
@@ -42,6 +43,7 @@ interface UiState {
   setCustomAccentHex: (hex: string) => void;
   setHighContrast: (enabled: boolean) => void;
   setAppMode: (mode: AppMode) => void;
+  setSimpleNavMode: (simple: boolean) => void;
   setActiveVaultId: (vaultId: string) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setActiveNavSection: (section: string) => void;
@@ -93,6 +95,14 @@ const getInitialHighContrast = (): boolean => {
   return false;
 };
 
+const getInitialSimpleNavMode = (): boolean => {
+  if (typeof localStorage !== 'undefined') {
+    const saved = localStorage.getItem('aegis_simple_nav');
+    if (saved === 'false') return false;
+  }
+  return true;
+};
+
 function syncDocumentAppearance(
   theme: ThemeMode,
   themePalette: ThemePalette,
@@ -140,6 +150,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   customAccentHex: getInitialCustomAccentHex(),
   highContrast: getInitialHighContrast(),
   appMode: 'simple',
+  simpleNavMode: getInitialSimpleNavMode(),
   activeVaultId: 'all',
   commandPaletteOpen: false,
   activeNavSection: 'dashboard',
@@ -208,6 +219,16 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
 
   setAppMode: (appMode) => set({ appMode }),
+  setSimpleNavMode: (simpleNavMode) => {
+    set({ simpleNavMode });
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('aegis_simple_nav', String(simpleNavMode));
+      } catch {
+        // ignore
+      }
+    }
+  },
   setActiveVaultId: (activeVaultId) => set({ activeVaultId }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setActiveNavSection: (activeNavSection) => set({ activeNavSection }),

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './AppShell';
 
@@ -34,6 +34,11 @@ describe('AppShell Layout', () => {
     expect(screen.getAllByText('Passwords')[0]).toBeInTheDocument();
     expect(screen.getByText('Banking')).toBeInTheDocument();
     expect(screen.getAllByText('Cards')[0]).toBeInTheDocument();
+
+    // Advanced categories are tucked inside "More Vault Tools (6)" in Simple Mode
+    expect(screen.queryByText('Identities')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /More Vault Tools \(6\)/i }));
+
     expect(screen.getByText('Identities')).toBeInTheDocument();
     expect(screen.getByText('Documents')).toBeInTheDocument();
     expect(screen.getByText('Secure Notes')).toBeInTheDocument();

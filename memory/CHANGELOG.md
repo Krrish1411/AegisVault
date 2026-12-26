@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [1.3.0] — 2026-12-26
+- **Simple Mode Sidebar & UX (`uiStore.ts`, `AppShell.tsx`, `SecurityCenterScreen.tsx`, `DashboardScreen.tsx`)**: Added `simpleNavMode` (`aegis_simple_nav`) with 5 everyday links upfront + collapsible `More Vault Tools (6)`, updated Security Center plain-English subtitle, and added dismissible 3-step offline device transfer guide (`aegisvault_sync_guide_dismissed`).
+- **Version Parity**: Synced all 8 manifests (`package.json`, `extension/package.json`, `extension/wxt.config.ts`, `android/app/build.gradle`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`), both lockfiles, and `public/dev-notice.json` to `1.3.0` (Android `versionCode 29`).
+
 ## [Phase 3 Hygiene & CI] — 2026-12-26
 - **Route Splitting (`src/app/router.tsx`)**: Converted all 11 vault screens to `React.lazy()` + `withSuspense()` with working `preloadRoute()` and `preloadAllVaultRoutes()`.
 - **AI/Repo Hygiene**: Updated `FALLBACK_DEVELOPER_NOTICE` (`githubNoticeService.ts`) and `memory/STATE.md` from `v1.0.0` to `v1.2.0`, added `graphify-out/` to `.gitignore`, moved `aegisvault_ai_buildbook/` to `docs/archive/buildbook-v1/`, created `.aiignore`, and added the Single Source of Truth header to `AGENTS.md`.

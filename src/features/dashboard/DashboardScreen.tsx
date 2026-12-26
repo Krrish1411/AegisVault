@@ -468,6 +468,9 @@ export function DashboardScreen() {
         </button>
       </section>
 
+      {/* Dismissible 3-Step Offline Device Transfer Guide */}
+      <DeviceTransferGuideCard onExport={() => setShowExportModal(true)} />
+
       {/* Pinned & Recently Used Quick-Copy Grid */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -663,5 +666,67 @@ export function DashboardScreen() {
       />
       <ExportBackupModal open={showExportModal} onOpenChange={setShowExportModal} />
     </div>
+  );
+}
+
+const SYNC_GUIDE_DISMISSED_KEY = 'aegisvault_sync_guide_dismissed';
+
+function DeviceTransferGuideCard({ onExport }: { onExport: () => void }) {
+  const [dismissed, setDismissed] = React.useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(SYNC_GUIDE_DISMISSED_KEY) === 'true';
+  });
+
+  if (dismissed) return null;
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(SYNC_GUIDE_DISMISSED_KEY, 'true');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  };
+
+  return (
+    <section
+      aria-label="Use AegisVault on another device"
+      className="vault-panel rounded-2xl border border-line p-4 sm:p-5 space-y-3"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h2 className="text-sm sm:text-base font-display font-bold text-ink">
+          Using AegisVault on another device or Browser Extension?
+        </h2>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button size="sm" onClick={onExport} className="min-h-[40px] sm:min-h-[34px]">
+            Export Backup
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleDismiss}
+            className="min-h-[40px] sm:min-h-[34px] text-ink/70"
+          >
+            Got it
+          </Button>
+        </div>
+      </div>
+      <ol className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs sm:text-[13px] text-text-secondary">
+        <li className="flex items-start gap-2 rounded-xl bg-surface-subtle/60 border border-line/60 px-3 py-2">
+          <span className="font-mono font-bold text-accent shrink-0">1.</span>
+          <span>Tap Export Backup in Settings to save your locked .aegisvault file.</span>
+        </li>
+        <li className="flex items-start gap-2 rounded-xl bg-surface-subtle/60 border border-line/60 px-3 py-2">
+          <span className="font-mono font-bold text-accent shrink-0">2.</span>
+          <span>Open AegisVault on your phone, PC, or Browser Extension.</span>
+        </li>
+        <li className="flex items-start gap-2 rounded-xl bg-surface-subtle/60 border border-line/60 px-3 py-2">
+          <span className="font-mono font-bold text-accent shrink-0">3.</span>
+          <span>Tap Import / Restore Backup and pick that file — your passwords never touch any cloud server.</span>
+        </li>
+      </ol>
+    </section>
   );
 }

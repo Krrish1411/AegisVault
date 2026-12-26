@@ -17,6 +17,7 @@ import {
   Search,
   Wallet,
   Keyboard,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/ui/primitives/Button';
 import { ToastContainer } from '@/ui/primitives/Toast';
@@ -38,34 +39,24 @@ import { useUiStore } from '@/state/uiStore';
 import { appVaultService } from '@/application/services/AppVaultService';
 import { cn } from '@/lib/utils';
 
-const NAV_GROUPS = [
-  {
-    label: 'Vault',
-    items: [
-      { to: '/dashboard', label: 'Dashboard', icon: <Shield className="h-4 w-4" /> },
-      { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
-      { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
-      { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
-    ],
-  },
-  {
-    label: 'Finance & ID',
-    items: [
-      { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
-      { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
-      { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
-      { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
-      { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
-    ],
-  },
-  {
-    label: 'Security',
-    items: [
-      { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
-      { to: '/settings', label: 'Settings & Security', icon: <Settings className="h-4 w-4" /> },
-    ],
-  },
+const EVERYDAY_NAV_ITEMS = [
+  { to: '/dashboard', label: 'Dashboard', icon: <Shield className="h-4 w-4" /> },
+  { to: '/passwords', label: 'Passwords', icon: <Key className="h-4 w-4" /> },
+  { to: '/banking', label: 'Banking', icon: <Building2 className="h-4 w-4" /> },
+  { to: '/cards', label: 'Cards', icon: <CreditCard className="h-4 w-4" /> },
+  { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
 ] as const;
+
+const ADVANCED_NAV_ITEMS = [
+  { to: '/generator', label: 'Generator', icon: <Sparkles className="h-4 w-4" /> },
+  { to: '/notes', label: 'Secure Notes', icon: <FileText className="h-4 w-4" /> },
+  { to: '/identity', label: 'Identities', icon: <UserCheck className="h-4 w-4" /> },
+  { to: '/documents', label: 'Documents', icon: <FileText className="h-4 w-4" /> },
+  { to: '/wallets', label: 'Crypto Wallets', icon: <Wallet className="h-4 w-4" /> },
+  { to: '/security-center', label: 'Security Center', icon: <ShieldAlert className="h-4 w-4" /> },
+] as const;
+
+const ADVANCED_ROUTE_PATHS = new Set<string>(ADVANCED_NAV_ITEMS.map((i) => i.to));
 
 const AnimatedVaultContent = React.memo(function AnimatedVaultContent({
   children,
@@ -106,12 +97,24 @@ const SidebarNav = React.memo(function SidebarNav({
 }) {
   // The router's own path, because window.location is still the old page while it renders
   const { pathname } = useLocation();
+  const simpleNavMode = useUiStore((state) => state.simpleNavMode);
+  const setSimpleNavMode = useUiStore((state) => state.setSimpleNavMode);
+  const isOnAdvancedRoute = ADVANCED_ROUTE_PATHS.has(pathname);
+  const [moreExpanded, setMoreExpanded] = React.useState(isOnAdvancedRoute);
   const navRef = React.useRef<HTMLElement | null>(null);
   const [indicator, setIndicator] = React.useState<{ top: number; height: number; visible: boolean }>({
     top: 0,
     height: 0,
     visible: false,
   });
+
+  React.useEffect(() => {
+    if (isOnAdvancedRoute) {
+      setMoreExpanded(true);
+    }
+  }, [isOnAdvancedRoute]);
+
+  const showAdvanced = !simpleNavMode || moreExpanded;
 
   React.useLayoutEffect(() => {
     const nav = navRef.current;
@@ -126,50 +129,85 @@ const SidebarNav = React.memo(function SidebarNav({
     const top = linkRect.top - navRect.top + nav.scrollTop;
     const height = linkRect.height;
     setIndicator({ top, height, visible: true });
-  }, [pathname]);
+  }, [pathname, showAdvanced]);
+
+  const renderNavLink = (item: (typeof EVERYDAY_NAV_ITEMS)[number] | (typeof ADVANCED_NAV_ITEMS)[number]) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      onMouseEnter={() => preloadRoute(item.to)}
+      onFocus={() => preloadRoute(item.to)}
+      onClick={(e) => {
+        e.preventDefault();
+        onNavigate(item.to);
+      }}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-3 rounded-xl px-3 min-h-[42px] lg:min-h-[38px] py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
+          isActive
+            ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
+            : 'text-ink/75 hover:bg-moss hover:text-ink'
+        )
+      }
+    >
+      {item.icon}
+      <span>{item.label}</span>
+    </NavLink>
+  );
 
   return (
-    <nav ref={navRef} className="relative space-y-4 overflow-y-auto custom-scrollbar flex-1 px-1.5 pb-4">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-accent transition-[transform,height,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
-        style={{
-          transform: `translate3d(0, ${indicator.top}px, 0)`,
-          height: `${indicator.height}px`,
-          opacity: indicator.visible ? 1 : 0,
-        }}
-      />
-      {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="space-y-1">
+    <div className="flex flex-col flex-1 min-h-0">
+      <nav ref={navRef} className="relative space-y-3 overflow-y-auto custom-scrollbar flex-1 px-1.5 pb-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 w-[3px] rounded-full bg-accent transition-[transform,height,opacity] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+          style={{
+            transform: `translate3d(0, ${indicator.top}px, 0)`,
+            height: `${indicator.height}px`,
+            opacity: indicator.visible ? 1 : 0,
+          }}
+        />
+        <div className="space-y-1">
           <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
-            {group.label}
+            Vault
           </div>
-          {group.items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onMouseEnter={() => preloadRoute(item.to)}
-              onFocus={() => preloadRoute(item.to)}
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(item.to);
-              }}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-xl px-3 min-h-[42px] lg:min-h-[38px] py-2 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]',
-                  isActive
-                    ? 'bg-accent/15 text-accent font-bold border border-accent/25 shadow-xs'
-                    : 'text-ink/75 hover:bg-moss hover:text-ink'
-                )
-              }
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {EVERYDAY_NAV_ITEMS.map(renderNavLink)}
         </div>
-      ))}
-    </nav>
+
+        <div className="space-y-1">
+          {simpleNavMode ? (
+            <button
+              type="button"
+              onClick={() => setMoreExpanded((prev) => !prev)}
+              aria-expanded={moreExpanded}
+              className="w-full flex items-center justify-between rounded-xl px-3 min-h-[42px] lg:min-h-[36px] py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink/55 hover:bg-moss hover:text-ink transition-colors"
+            >
+              <span>More Vault Tools ({ADVANCED_NAV_ITEMS.length})</span>
+              <ChevronDown
+                className={cn(
+                  'h-3.5 w-3.5 transition-transform duration-150 motion-reduce:transition-none',
+                  moreExpanded && 'rotate-180'
+                )}
+              />
+            </button>
+          ) : (
+            <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink/45">
+              All Tools
+            </div>
+          )}
+          {showAdvanced && <div className="space-y-1">{ADVANCED_NAV_ITEMS.map(renderNavLink)}</div>}
+        </div>
+      </nav>
+      <div className="px-2 pb-2 pt-1 border-t border-line/60">
+        <button
+          type="button"
+          onClick={() => setSimpleNavMode(!simpleNavMode)}
+          className="w-full flex items-center justify-center rounded-lg px-3 min-h-[36px] text-xs font-medium text-ink/60 hover:text-ink hover:bg-moss transition-colors"
+        >
+          {simpleNavMode ? 'Show All Categories' : 'Simple View'}
+        </button>
+      </div>
+    </div>
   );
 });
 

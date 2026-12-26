@@ -1,8 +1,13 @@
 # AegisVault — Current State & v1.0 Release Roadmap
 
 ## Verified Baseline
-- **Repo**: `krrish1411/AegisVault` (`v1.2.0` / `versionCode 28`).
-- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck passes | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
+- **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **v1.3.0 Completed (Simple Mode UX, Device Guide & Full Manifest Parity)**:
+  - Added `simpleNavMode` (`aegis_simple_nav`, default `true`) in `src/state/uiStore.ts` and collapsible `"More Vault Tools (6)"` + `Simple View` / `Show All Categories` toggle in `src/ui/layout/AppShell.tsx`.
+  - Updated `SecurityCenterScreen.tsx` subtitle to plain-English (`"100% Private Local Check — finds weak, repeated, or old passwords right on your device."`).
+  - Added dismissible 3-step `DeviceTransferGuideCard` (`aegisvault_sync_guide_dismissed`) in `src/features/dashboard/DashboardScreen.tsx`.
+  - Synced all 8 version manifests, both lockfiles, and `public/dev-notice.json` to `1.3.0` (Android `versionCode 29`).
 - **Phase 3 Partial Completed (`React.lazy` Routes, Repo/AI Hygiene & 2-Job Pages CI)**:
   - Converted all 11 vault routes in `src/app/router.tsx` to `React.lazy()` + `withSuspense()` with `preloadRoute()`/`preloadAllVaultRoutes()`.
   - Updated `FALLBACK_DEVELOPER_NOTICE` in `src/lib/updates/githubNoticeService.ts` from `v1.0.0` to `v1.2.0`, updated `Next Tasks` in `memory/STATE.md`, added `graphify-out/` to `.gitignore`, moved `aegisvault_ai_buildbook/` → `docs/archive/buildbook-v1/`, created `.aiignore`, and added the Single Source of Truth note to `AGENTS.md`.

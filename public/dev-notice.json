@@ -1,12 +1,12 @@
 {
-  "id": "notice-v1.2.0",
-  "title": "AegisVault v1.2.0 — Complete Second-App Extension & Native Motion",
-  "highlight": "The browser extension is now a complete native-parity AegisVault Second App with all 29 item types, interactive Visual Payment Cards, Banking & UPI, Identity & Gov Docs, Dashboard, offline Security Health Center, Luma/Proton palettes, and GPU-fast UI motion.",
+  "id": "notice-v1.3.0",
+  "title": "AegisVault v1.3.0 — Simple Mode, Security Hardening & Theme Fix",
+  "highlight": "AegisVault v1.3.0 adds Simple Mode sidebar navigation, a 3-step offline device transfer guide, restores RGB tokens across all 6 themes, fixes standalone extension TOTP, and hardens extension/Android/Tauri security.",
   "bullets": [
-    "Added full CRUD & search across all 29 item types (Passwords, Banks, UPI, Cards, Identity/Docs, Notes, Dev/API/SSH/Wallet Secrets).",
-    "Added interactive VisualPaymentCard, native Dashboard Hero & KPIs, offline Security Health Center, and Hold-to-Delete safety.",
-    "Added Luma Cyan & Proton Violet palettes, sliding pill navigation, blur-crossfade icons, and prefers-reduced-motion support."
+    "Added Simple Mode vs Show All sidebar navigation with collapsible More Vault Tools and plain-English labels.",
+    "Added a dismissible 3-step guide for transferring your locked .aegisvault backup between phone, PC, and Browser Extension.",
+    "Restored all 6 colour palettes, fixed standalone extension TOTP, gated GET_STATUS, and hardened Android clipboard & Tauri backup paths."
   ],
-  "latestVersion": "1.2.0",
-  "publishedAt": "2026-12-25"
+  "latestVersion": "1.3.0",
+  "publishedAt": "2026-12-26"
 }
