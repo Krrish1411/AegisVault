@@ -3,6 +3,9 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **Final 100/100 Polish — Phase 1 Completed (PWA Manifest, OG Meta Tags, v1.3.0 Offline Notice & Welcome Copy)**:
+  - Added `public/manifest.webmanifest` and linked it + `apple-touch-icon` + OpenGraph/Twitter meta tags in `index.html` (CSP untouched).
+  - Synced `FALLBACK_DEVELOPER_NOTICE` in `githubNoticeService.ts` to `notice-v1.3.0` and simplified `WelcomeScreen.tsx` copy (`"Restore Backup File (.aegisvault)"`, `"Multiple Vaults & Split-Screen Notes"`).
 - **Phase 3 Cleanup Completed (Plain-English Copy Polish)**:
   - Replaced crypto jargon with plain-English guidance in `ExportBackupModal.tsx`, `ExportCsvModal.tsx`, `RecoverySetupModal.tsx`, `CreateVaultModal.tsx`, and `UnlockScreen.tsx`.
   - Passed all jargon greps, zero `"Chrome"` check, `tsc`, `lint`, `npm test`, web build (`index` `59.03 kB`), and extension build (`1.59 MB`).

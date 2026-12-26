@@ -38,13 +38,13 @@ export interface ReleaseUpdateInfo {
 }
 
 export const FALLBACK_DEVELOPER_NOTICE: DeveloperNoticePayload = {
-  id: 'notice-v1.2.0-extension',
-  title: 'Hey! Actually Using AegisVault?',
+  id: 'notice-v1.3.0',
+  title: 'AegisVault v1.3.0 — Simple Mode, Security Hardening & Theme Fix',
   highlight:
-    "If you're actually using AegisVault (and not just peeking at it 👀), drop a quick hi and tell me how it's going — it genuinely makes my day!",
+    'AegisVault v1.3.0 adds Simple Mode sidebar navigation, a 3-step offline device transfer guide, restored RGB tokens across all 6 themes, and hardened extension/Android/Tauri security.',
   bullets: [
-    'v1.2.0 brings the full second-app Browser Extension (29 item types, 3D card viewer, Security Health Center, Luma Cyan & Proton Violet palettes), plus ongoing theme, security, and offline purity improvements.',
-    'Found a bug or have a feature idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice.',
+    'Switch between Simple Mode (5 everyday tabs) and Show All Categories anytime from the sidebar.',
+    'Found a bug or have an idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice.',
   ],
   latestVersion: CURRENT_APP_VERSION,
   publishedAt: '2026-12-26',

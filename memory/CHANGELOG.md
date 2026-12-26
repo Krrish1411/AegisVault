@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [100/100 Polish Phase 1] — 2026-12-26
+- **PWA Manifest & Social Previews (`public/manifest.webmanifest`, `index.html`)**: Added standalone web app manifest with relative paths (`./`) and OpenGraph/Twitter meta tags without altering CSP.
+- **Offline Notice & Welcome Copy (`githubNoticeService.ts`, `WelcomeScreen.tsx`)**: Updated `FALLBACK_DEVELOPER_NOTICE` to `notice-v1.3.0` and simplified `"Obsidian 2-Pane UI"` → `"Multiple Vaults & Split-Screen Notes"`.
+
 ## [Cleanup Phase 3] — 2026-12-26
 - **Plain-English Copy Polish**: Updated user-facing copy in `ExportBackupModal.tsx`, `ExportCsvModal.tsx`, `RecoverySetupModal.tsx`, `CreateVaultModal.tsx`, and `UnlockScreen.tsx` to remove crypto jargon while preserving security warnings.
 - **Final Verification**: Passed all copy/no-`"Chrome"` checks, `tsc`, `lint`, `npm test` (73/73 files, 323/323 tests), web build (`index` `59.03 kB`), and extension build (`1.59 MB`).

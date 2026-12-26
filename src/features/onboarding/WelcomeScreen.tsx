@@ -275,7 +275,7 @@ export function WelcomeScreen() {
                   className="vault-panel h-12 w-full sm:w-auto justify-center px-5 gap-2 text-sm font-semibold"
                 >
                   <Upload className="h-4 w-4 text-accent" />
-                  <span>Restore .aegisvault Backup</span>
+                  <span>Restore Backup File (.aegisvault)</span>
                 </Button>
 
                 <Button
@@ -430,7 +430,7 @@ export function WelcomeScreen() {
                   },
                   {
                     icon: Layers,
-                    title: 'Multi-Vault & Obsidian 2-Pane UI',
+                    title: 'Multiple Vaults & Split-Screen Notes',
                     desc: 'Separate Personal, Work, or Family vaults with instant switching, custom encrypted item ordering, keyboard shortcuts (⌘K), and WCAG auto-contrast themes.',
                   },
                   {

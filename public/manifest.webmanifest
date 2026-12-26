@@ -1,0 +1,20 @@
+{
+  "name": "AegisVault — Offline Password & Banking Vault",
+  "short_name": "AegisVault",
+  "description": "Privacy-first, 100% offline password, 2FA, banking, and identity vault locked strictly on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a0e17",
+  "theme_color": "#0a0e17",
+  "categories": ["security", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "./shield.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
