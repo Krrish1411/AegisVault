@@ -3,6 +3,11 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.2.0` / `versionCode 28`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck passes | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Phase 2 Security & Native Hardening Completed**:
+  - Gated `GET_STATUS` inside `extOnlyTypes` in `extension/entrypoints/background.ts`.
+  - Added inline 2FA `CLIPBOARD_COPIED` 30s auto-clear, smarter shield gating (`hasMatch || hasPasswordOnPage`), and RAM-only `PENDING_CAPTURE_KEY` (`CONSUME_PENDING_CAPTURE`, 15s TTL) across classic form submits.
+  - Added SHA-256 hash check before auto-clearing clipboard in `AegisClipboardPlugin.java` (keeping `EXTRA_IS_SENSITIVE`) and added Firefox Beta, Fennec, Mull, and Tor Browser to `TRUSTED_BROWSER_PACKAGES` in `AegisAutofillService.java`.
+  - Added `write_private_file` (`0o600` on Unix) and `open_backup_folder` base-directory containment (`starts_with`) in `src-tauri/src/lib.rs`.
 - **Phase 1 P0 Completed (Theme RGB Tokens, Extension Standalone TOTP & Offline Purity)**:
   - Restored missing `--color-*-rgb` & `--surface-*-rgb` triplet variables across `proton`, `indigo`, `slate`, `amber`, `pine`, and high-contrast blocks in `src/styles/tokens.css` (+ `--accent-subtle` in `[data-theme='cyan'].dark`).
   - Updated `extension/entrypoints/background.ts` to support standalone `totp` items (`payload.secret`) in `GET_TOTP` and replaced hardcoded metadata with `FORMAT_VERSION` / `CRYPTO_PROFILE`.

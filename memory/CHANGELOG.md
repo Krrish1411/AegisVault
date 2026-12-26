@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Phase 2 Security] — 2026-12-26
+- **Extension (`background.ts`, `content.ts`)**: Gated `GET_STATUS` in `extOnlyTypes`, added inline 2FA `CLIPBOARD_COPIED` 30s auto-clear, skipped shield on non-login email inputs, and added `CONSUME_PENDING_CAPTURE` (15s RAM-only TTL) for cross-navigation saves.
+- **Android (`AegisClipboardPlugin.java`, `AegisAutofillService.java`)**: Added SHA-256 hash check before auto-clearing clipboard (keeping `EXTRA_IS_SENSITIVE`) and added Firefox Beta, Fennec, Mull, and Tor Browser to `TRUSTED_BROWSER_PACKAGES`.
+- **Tauri (`src-tauri/src/lib.rs`)**: Added `write_private_file` (`0o600` on Unix) for backup writes and enforced `resolve_aegis_base_dir()` containment in `open_backup_folder`.
+
 ## [Phase 1 P0] — 2026-12-26
 - **Theme Engine (`src/styles/tokens.css`)**: Added missing `--color-*-rgb` and `--surface-*-rgb` triplet variables across all 6 palettes (light/dark) and high-contrast blocks, plus `--accent-subtle` in `[data-theme='cyan'].dark`.
 - **Extension Standalone TOTP & Metadata (`extension/entrypoints/background.ts`)**: Fixed `GET_TOTP` to fall back to `payload.secret` for `item.type === 'totp'` and replaced hardcoded `formatVersion`/`cryptoProfile` with `FORMAT_VERSION`/`CRYPTO_PROFILE`.

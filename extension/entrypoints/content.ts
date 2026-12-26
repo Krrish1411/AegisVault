@@ -375,6 +375,7 @@ export default defineContentScript({
                   };
                   if (totpRes.ok && totpRes.code && navigator.clipboard?.writeText) {
                     await navigator.clipboard.writeText(totpRes.code);
+                    void browser.runtime.sendMessage({ type: 'CLIPBOARD_COPIED', value: totpRes.code });
                     totpBtn.textContent = 'Copied!';
                     window.setTimeout(() => {
                       totpBtn.textContent = 'Copy 2FA';
@@ -465,6 +466,11 @@ export default defineContentScript({
             hasMatch?: boolean;
             isUnlocked?: boolean;
           };
+          const hasPasswordOnPage = target.type === 'password' || findPasswordInput(target) !== null;
+          if (!res?.hasMatch && !hasPasswordOnPage) {
+            removeBadge();
+            return;
+          }
           attachBadge(target, Boolean(res?.isUnlocked));
         } catch {
           removeBadge();
@@ -534,5 +540,25 @@ export default defineContentScript({
     if (activeEl instanceof HTMLInputElement && (activeEl.type === 'password' || isLoginUsernameInput(activeEl))) {
       handleFieldFocus(activeEl);
     }
+
+    void (async () => {
+      try {
+        const res = (await browser.runtime.sendMessage({ type: 'CONSUME_PENDING_CAPTURE' })) as {
+          ok?: boolean;
+          pending?: {
+            action: 'save' | 'update';
+            existingId?: string;
+            username: string;
+            password: string;
+            title: string;
+          } | null;
+        };
+        if (res?.ok && res.pending) {
+          showSaveBanner(res.pending);
+        }
+      } catch {
+        // Silent fail if extension context invalidated
+      }
+    })();
   },
 });

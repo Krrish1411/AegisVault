@@ -171,6 +171,8 @@ const DOMAIN_SALT_KEY = 'aegis_ext_domain_salt_v1';
 const PIN_SESSION_KEY = 'aegis_ext_pin_wrap_v1';
 const PIN_ATTEMPTS_KEY = 'aegis_ext_pin_attempts_v1';
 const PENDING_IDS_KEY = 'aegis_ext_pending_ids_v1';
+const PENDING_CAPTURE_KEY = 'aegis_ext_pending_capture_v1';
+const PENDING_CAPTURE_TTL_MS = 15_000;
 const SESSION_KEY = 'aegis_ext_unlocked_session_v1';
 const MAX_PIN_ATTEMPTS = 5;
 const LOGIN_TYPES: ReadonlySet<string> = new Set(['login', 'email', 'application', 'bank_login']);
@@ -503,6 +505,7 @@ export type ExtensionMessage =
   | { type: 'TOGGLE_FAVORITE'; id: string }
   | { type: 'RECORD_USAGE'; id: string }
   | { type: 'CHECK_CAPTURE_LOGIN'; origin: string; title: string; username: string; password: string }
+  | { type: 'CONSUME_PENDING_CAPTURE' }
   | { type: 'SAVE_CAPTURED_LOGIN'; origin: string; title: string; username: string; password: string; existingId?: string }
   | { type: 'EXPORT_BACKUP'; backupPassword: string }
   | { type: 'CLIPBOARD_COPIED'; value: string };
@@ -596,6 +599,7 @@ async function handleMessage(
   try {
     const isExtSender = isExtensionPageSender(sender);
     const extOnlyTypes = new Set([
+      'GET_STATUS',
       'IMPORT_BACKUP',
       'CREATE_NEW_VAULT',
       'IMPORT_EXTERNAL_FILE',
@@ -822,6 +826,7 @@ async function handleMessage(
           metadata: { ...inMemoryDomain.metadata, updatedAt: now },
           items: nextItems,
         };
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         await browser.storage.local.set({
           [VAULT_STORAGE_KEY]: nextContainer,
@@ -983,7 +988,8 @@ async function handleMessage(
             metadata: { ...inMemoryDomain.metadata, updatedAt: now },
             items: [...inMemoryDomain.items, ...toAdd],
           };
-          const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
+          await sessionRemove([PENDING_CAPTURE_KEY]);
+        const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
           await browser.storage.local.set({
             [VAULT_STORAGE_KEY]: nextContainer,
             [PENDING_IDS_KEY]: [...(await getPendingIds()), ...toAdd.map((i) => i.id)],
@@ -1427,6 +1433,7 @@ async function handleMessage(
         });
         if (!found) return { ok: false, error: 'Item not found.' };
         const nextDomain: DecryptedVaultDomain = { ...inMemoryDomain, items: nextItems };
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         const pending = new Set(await getPendingIds());
         pending.add(msg.id);
@@ -1449,6 +1456,7 @@ async function handleMessage(
           ...inMemoryDomain,
           items: inMemoryDomain.items.filter((i) => i.id !== msg.id),
         };
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         const pending = (await getPendingIds()).filter((id) => id !== msg.id);
         await browser.storage.local.set({
@@ -1473,6 +1481,7 @@ async function handleMessage(
           return { ...i, favorite: nextFav, updatedAt: new Date().toISOString() };
         });
         const nextDomain: DecryptedVaultDomain = { ...inMemoryDomain, items: nextItems };
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         await browser.storage.local.set({ [VAULT_STORAGE_KEY]: nextContainer });
         inMemoryDomain = nextDomain;
@@ -1503,9 +1512,49 @@ async function handleMessage(
           if (prevPw === msg.password) {
             return { ok: true, shouldPrompt: false };
           }
+          await sessionSet(PENDING_CAPTURE_KEY, {
+            origin: effectiveOrigin,
+            title: msg.title,
+            username: msg.username.trim(),
+            password: msg.password,
+            action: 'update' as const,
+            existingId: existing.id,
+            expiresAt: Date.now() + PENDING_CAPTURE_TTL_MS,
+          });
           return { ok: true, shouldPrompt: true, action: 'update', existingId: existing.id };
         }
+        await sessionSet(PENDING_CAPTURE_KEY, {
+          origin: effectiveOrigin,
+          title: msg.title,
+          username: msg.username.trim(),
+          password: msg.password,
+          action: 'save' as const,
+          expiresAt: Date.now() + PENDING_CAPTURE_TTL_MS,
+        });
         return { ok: true, shouldPrompt: true, action: 'save' };
+      }
+
+      case 'CONSUME_PENDING_CAPTURE': {
+        const effectiveOrigin = getEffectiveContentOrigin(sender);
+        if (!effectiveOrigin || !isAllowedAutofillOrigin(effectiveOrigin)) {
+          return { ok: true, pending: null };
+        }
+        const pending = (await sessionGet(PENDING_CAPTURE_KEY)) as
+          | {
+              origin: string;
+              title: string;
+              username: string;
+              password: string;
+              action: 'save' | 'update';
+              existingId?: string;
+              expiresAt: number;
+            }
+          | undefined;
+        await sessionRemove([PENDING_CAPTURE_KEY]);
+        if (!pending || pending.origin !== effectiveOrigin || Date.now() >= pending.expiresAt) {
+          return { ok: true, pending: null };
+        }
+        return { ok: true, pending };
       }
 
       case 'SAVE_CAPTURED_LOGIN': {
@@ -1548,6 +1597,7 @@ async function handleMessage(
           nextDomain = { ...inMemoryDomain, items: [...inMemoryDomain.items, newItem] };
           pending.add(newItem.id);
         }
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         await browser.storage.local.set({
           [VAULT_STORAGE_KEY]: nextContainer,
@@ -1646,6 +1696,7 @@ async function handleMessage(
           },
         };
         const nextDomain: DecryptedVaultDomain = { ...inMemoryDomain, items: [...inMemoryDomain.items, item] };
+        await sessionRemove([PENDING_CAPTURE_KEY]);
         const nextContainer = await reencryptVaultPayload(nextDomain, inMemoryVaultKey, container, cryptoProvider);
         await browser.storage.local.set({
           [VAULT_STORAGE_KEY]: nextContainer,

@@ -123,6 +123,18 @@ fn resolve_aegis_base_dir() -> Result<std::path::PathBuf, String> {
     Ok(docs.join("AegisVault"))
 }
 
+fn write_private_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| format!("Failed to write file: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = std::fs::Permissions::from_mode(0o600);
+        std::fs::set_permissions(path, perms)
+            .map_err(|e| format!("Failed to set private file permissions: {e}"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn save_vault_file(subdir: String, filename: String, content: String) -> Result<String, String> {
     let safe_subdir: String = subdir
@@ -136,7 +148,7 @@ fn save_vault_file(subdir: String, filename: String, content: String) -> Result<
     let dir = resolve_aegis_base_dir()?.join(if safe_subdir.is_empty() { "Backups" } else { &safe_subdir });
     std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create directory: {e}"))?;
     let full_path = dir.join(safe_name);
-    std::fs::write(&full_path, content.as_bytes()).map_err(|e| format!("Failed to write file: {e}"))?;
+    write_private_file(&full_path, content.as_bytes())?;
     Ok(full_path.to_string_lossy().to_string())
 }
 
@@ -149,7 +161,7 @@ fn save_rolling_backup(filename: String, content: String, max_keep: usize) -> Re
     let dir = resolve_aegis_base_dir()?.join("Auto-Backups");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create Auto-Backups directory: {e}"))?;
     let full_path = dir.join(safe_name);
-    std::fs::write(&full_path, content.as_bytes()).map_err(|e| format!("Failed to write backup: {e}"))?;
+    write_private_file(&full_path, content.as_bytes())?;
 
     let keep = max_keep.max(1);
     if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -176,16 +188,44 @@ fn save_rolling_backup(filename: String, content: String, max_keep: usize) -> Re
 
 #[tauri::command]
 fn open_backup_folder(path: Option<String>) -> Result<(), String> {
+    let base_dir = resolve_aegis_base_dir()?;
+    std::fs::create_dir_all(&base_dir)
+        .map_err(|e| format!("Failed to prepare AegisVault directory: {e}"))?;
+    let canonical_base = std::fs::canonicalize(&base_dir)
+        .map_err(|e| format!("Failed to resolve AegisVault directory: {e}"))?;
+
     let resolved: std::path::PathBuf = match path.as_deref().map(str::trim) {
         Some(p) if !p.is_empty() => {
-            let candidate = std::path::PathBuf::from(p);
-            if candidate.is_file() {
-                candidate.parent().unwrap_or(&candidate).to_path_buf()
-            } else {
-                candidate
+            let raw = std::path::PathBuf::from(p);
+            if raw.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+                return Err("Access denied: path outside AegisVault directory".to_string());
             }
+            let candidate = if raw.is_file() {
+                raw.parent().unwrap_or(&raw).to_path_buf()
+            } else {
+                raw
+            };
+            let check_target = if candidate.exists() {
+                std::fs::canonicalize(&candidate)
+                    .map_err(|e| format!("Failed to resolve path: {e}"))?
+            } else {
+                let parent = candidate.parent().unwrap_or(&candidate);
+                if !parent.exists() {
+                    return Err("Access denied: path outside AegisVault directory".to_string());
+                }
+                let canonical_parent = std::fs::canonicalize(parent)
+                    .map_err(|e| format!("Failed to resolve path: {e}"))?;
+                let leaf = candidate
+                    .file_name()
+                    .ok_or_else(|| "Access denied: path outside AegisVault directory".to_string())?;
+                canonical_parent.join(leaf)
+            };
+            if !check_target.starts_with(&canonical_base) {
+                return Err("Access denied: path outside AegisVault directory".to_string());
+            }
+            check_target
         }
-        _ => resolve_aegis_base_dir()?.join("Auto-Backups"),
+        _ => canonical_base.join("Auto-Backups"),
     };
 
     std::fs::create_dir_all(&resolved)
