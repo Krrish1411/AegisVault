@@ -1,5 +1,7 @@
 # Automatic Self-Updating Memory System
 
+> **Single Source of Truth:** `memory/STATE.md` and `memory/DO_NOT_BREAK.md` are authoritative for current architecture and active rules. `docs/archive/` is historical reference only.
+
 - BEFORE ANY TASK: Always read `@AGENTS.md`, `@graphify-out/GRAPH_REPORT.md`, `@memory/PROJECT_MAP.md`, `@memory/DO_NOT_BREAK.md`, `@memory/STATE.md`, and `@memory/FAILED_ATTEMPTS.md` first (and `@memory/DECISIONS.md` if relevant). Follow the global master Gemini rules alongside this file on every task.
 - BEFORE EDITING CODE: Briefly list (3-5 bullets) which files you will edit, what changes you will make, and confirm nothing in `memory/DO_NOT_BREAK.md` will break.
 - AFTER EVERY CODE UPDATE (AUTOMATICALLY, WITHOUT BEING ASKED):

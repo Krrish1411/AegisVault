@@ -2,6 +2,11 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Phase 3 Hygiene & CI] — 2026-12-26
+- **Route Splitting (`src/app/router.tsx`)**: Converted all 11 vault screens to `React.lazy()` + `withSuspense()` with working `preloadRoute()` and `preloadAllVaultRoutes()`.
+- **AI/Repo Hygiene**: Updated `FALLBACK_DEVELOPER_NOTICE` (`githubNoticeService.ts`) and `memory/STATE.md` from `v1.0.0` to `v1.2.0`, added `graphify-out/` to `.gitignore`, moved `aegisvault_ai_buildbook/` to `docs/archive/buildbook-v1/`, created `.aiignore`, and added the Single Source of Truth header to `AGENTS.md`.
+- **GitHub Pages CI (`.github/workflows/deploy.yml`)**: Upgraded to the official 2-job `build` → `deploy` pattern.
+
 ## [Phase 2 Security] — 2026-12-26
 - **Extension (`background.ts`, `content.ts`)**: Gated `GET_STATUS` in `extOnlyTypes`, added inline 2FA `CLIPBOARD_COPIED` 30s auto-clear, skipped shield on non-login email inputs, and added `CONSUME_PENDING_CAPTURE` (15s RAM-only TTL) for cross-navigation saves.
 - **Android (`AegisClipboardPlugin.java`, `AegisAutofillService.java`)**: Added SHA-256 hash check before auto-clearing clipboard (keeping `EXTRA_IS_SENSITIVE`) and added Firefox Beta, Fennec, Mull, and Tor Browser to `TRUSTED_BROWSER_PACKAGES`.

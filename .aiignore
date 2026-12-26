@@ -1,0 +1,8 @@
+graphify-out/
+docs/archive/
+dist/
+node_modules/
+extension/.output/
+extension/.wxt/
+android/app/build/
+src-tauri/target/

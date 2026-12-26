@@ -61,8 +61,5 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Graphify local cache & interactive HTML (commit graph.json & GRAPH_REPORT.md only)
-graphify-out/cache/
-graphify-out/graph.html
-graphify-out/.graphify_*
-graphify-out/manifest.json
+# Graphify local output (keep out of Git to avoid repo bloat)
+graphify-out/

@@ -38,16 +38,16 @@ export interface ReleaseUpdateInfo {
 }
 
 export const FALLBACK_DEVELOPER_NOTICE: DeveloperNoticePayload = {
-  id: 'notice-v1.0.0-launch',
+  id: 'notice-v1.2.0-extension',
   title: 'Hey! Actually Using AegisVault?',
   highlight:
     "If you're actually using AegisVault (and not just peeking at it 👀), drop a quick hi and tell me how it's going — it genuinely makes my day!",
   bullets: [
-    'v1.0.0 brings Obsidian milled-glass UI, Bank Account sub-record linking, randomized recovery verification, custom ordering, and Tauri/WXT builds.',
+    'v1.2.0 brings the full second-app Browser Extension (29 item types, 3D card viewer, Security Health Center, Luma Cyan & Proton Violet palettes), plus ongoing theme, security, and offline purity improvements.',
     'Found a bug or have a feature idea? Message me on GitHub Issues or Instagram (@krrish_1411) — or reopen this notice anytime from Settings → Developer Notice.',
   ],
   latestVersion: CURRENT_APP_VERSION,
-  publishedAt: '2026-12-16',
+  publishedAt: '2026-12-26',
 };
 
 export function isBackgroundGithubSyncEnabled(): boolean {

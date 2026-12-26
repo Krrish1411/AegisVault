@@ -3,6 +3,10 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.2.0` / `versionCode 28`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck passes | **Graphify**: AST knowledge graph active in `graphify-out/`.
+- **Phase 3 Partial Completed (`React.lazy` Routes, Repo/AI Hygiene & 2-Job Pages CI)**:
+  - Converted all 11 vault routes in `src/app/router.tsx` to `React.lazy()` + `withSuspense()` with `preloadRoute()`/`preloadAllVaultRoutes()`.
+  - Updated `FALLBACK_DEVELOPER_NOTICE` in `src/lib/updates/githubNoticeService.ts` from `v1.0.0` to `v1.2.0`, updated `Next Tasks` in `memory/STATE.md`, added `graphify-out/` to `.gitignore`, moved `aegisvault_ai_buildbook/` → `docs/archive/buildbook-v1/`, created `.aiignore`, and added the Single Source of Truth note to `AGENTS.md`.
+  - Split `.github/workflows/deploy.yml` into the official 2-job `build` → `deploy` GitHub Pages workflow.
 - **Phase 2 Security & Native Hardening Completed**:
   - Gated `GET_STATUS` inside `extOnlyTypes` in `extension/entrypoints/background.ts`.
   - Added inline 2FA `CLIPBOARD_COPIED` 30s auto-clear, smarter shield gating (`hasMatch || hasPasswordOnPage`), and RAM-only `PENDING_CAPTURE_KEY` (`CONSUME_PENDING_CAPTURE`, 15s TTL) across classic form submits.
@@ -43,6 +47,6 @@
 - **Phase 5 — Track C (Zero-Knowledge BYO Sync)** `[DONE]`: `src/domain/sync/` (`syncTypes.ts`, `webdavSyncProvider.ts`, `lanSyncHelper.ts`, `googleDriveSyncProvider.ts`, `syncEngine.ts` + tests), dynamic `networkGuard` sync domain allowlisting, and `"Zero-Knowledge Sync"` section in `SettingsScreen.tsx`.
 - **Phase 5 — Track D (Final Security Audit & v1.0.0 Release Gate)** `[DONE]`: Passed all security audit greps (`0 Math.random`, `0 secret/key localStorage writes`, `0 zoom:`, `0 DemoPassword123`), bumped `package.json` to `1.0.0`, verified `typecheck`/`lint`/`test` (56/56 files) & `build` (`index` 226.92 kB, `dist/sw.js` 2.1 KB, 8 `.woff2` fonts).
 
-## Next Tasks (Release Tagging)
-1. Review `git status` / `git diff`, commit all `v1.0.0` changes, and push to `origin/main`.
-2. Tag `git tag v1.0.0 && git push origin v1.0.0` to trigger GitHub Actions Android APK & Tauri Desktop release builds.
+## Next Tasks (v1.2.x → v1.3.0)
+1. Complete Phase 3 modular refactor, true `React.lazy` route splitting, repo/AI hygiene, and 2-job GitHub Pages CI.
+2. Commit locally and verify CI builds on next release tag when ready.
