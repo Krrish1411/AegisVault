@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Cleanup Phase 2] — 2026-12-26
+- **Modularized 3 God-Files**: Split `SettingsScreen.tsx` (2,245 → 664 LOC), `AddEditItemModal.tsx` (2,140 → 593 LOC), and `extension/entrypoints/background.ts` (1,752 → 1,093 LOC) into focused section/form/helper modules with zero behavior changes.
+- **Verification**: `tsc`, `lint`, `npm test` (73/73 files, 323/323 tests), and `extension` build all passed.
+
 ## [Cleanup Phase 1] — 2026-12-26
 - **True `React.lazy()` Route Splitting (`src/app/lazyVaultScreens.ts`, `VaultRouteCache.tsx`, `router.tsx`)**: Extracted shared lazy screen definitions and `VAULT_SCREEN_MAP` into `src/app/lazyVaultScreens.ts`, wrapped `VaultRouteCache` in `<React.Suspense>`, and deleted static barrel `src/app/vaultScreens.ts`.
 - **Bundle Impact**: `dist/assets/index-*.js` dropped to `59.03 kB` (`16.26 kB` gzip) with separate lazy chunks emitted for vault screens.

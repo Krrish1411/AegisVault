@@ -3,6 +3,10 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **Phase 2 Cleanup Completed (Modularized 3 God-Files)**:
+  - Split `SettingsScreen.tsx` (2,245 → **664** LOC) into `src/features/settings/sections/` (`SecuritySettingsSection`, `BackupsSettingsSection`, `AppearanceSettingsSection`, `SharingSettingsSection`, `SystemSettingsSection`, `ShortcutEditDialog`).
+  - Split `AddEditItemModal.tsx` (2,140 → **593** LOC) into `src/features/items/form-sections/` (`LoginAndCardFields`, `BankingAndPaymentFields`, `IdentityAndDocumentFields`, `SecretAndDeveloperFields`).
+  - Split `extension/entrypoints/background.ts` (1,752 → **1,093** LOC) into `extension/lib/background/` (`sessionAndDomainIndex`, `itemSummaries`, `healthAndImportHelpers`, `messages`, `queryHandlers`).
 - **Phase 1 Cleanup Completed (True `React.lazy()` Route Split)**:
   - Created `src/app/lazyVaultScreens.ts` holding shared `screenLoaders`, 11 `React.lazy()` screen exports, and `VAULT_SCREEN_MAP`.
   - Updated `src/app/routes/VaultRouteCache.tsx` to use `VAULT_SCREEN_MAP` inside `<React.Suspense fallback={<RouteLoadingFallback />}>` and updated `src/app/router.tsx` to reuse `./lazyVaultScreens`.
