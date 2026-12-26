@@ -2,6 +2,10 @@
 
 *(Keep only the latest 10 entries. Newest entry at the top.)*
 
+## [Cleanup Phase 3] — 2026-12-26
+- **Plain-English Copy Polish**: Updated user-facing copy in `ExportBackupModal.tsx`, `ExportCsvModal.tsx`, `RecoverySetupModal.tsx`, `CreateVaultModal.tsx`, and `UnlockScreen.tsx` to remove crypto jargon while preserving security warnings.
+- **Final Verification**: Passed all copy/no-`"Chrome"` checks, `tsc`, `lint`, `npm test` (73/73 files, 323/323 tests), web build (`index` `59.03 kB`), and extension build (`1.59 MB`).
+
 ## [Cleanup Phase 2] — 2026-12-26
 - **Modularized 3 God-Files**: Split `SettingsScreen.tsx` (2,245 → 664 LOC), `AddEditItemModal.tsx` (2,140 → 593 LOC), and `extension/entrypoints/background.ts` (1,752 → 1,093 LOC) into focused section/form/helper modules with zero behavior changes.
 - **Verification**: `tsc`, `lint`, `npm test` (73/73 files, 323/323 tests), and `extension` build all passed.

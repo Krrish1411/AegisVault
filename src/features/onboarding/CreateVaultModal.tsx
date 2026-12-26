@@ -154,6 +154,10 @@ export function CreateVaultModal({ open, onOpenChange }: CreateVaultModalProps) 
               allowCopy={false}
             />
 
+            <p className="text-xs text-muted">
+              Pick a memorable passphrase (4+ random words work great). This is the single key that unlocks your vault.
+            </p>
+
             <MasterPasswordMeter validation={validation} isEmpty={password.length === 0} />
           </div>
 

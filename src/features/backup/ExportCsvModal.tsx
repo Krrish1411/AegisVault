@@ -42,8 +42,8 @@ export function ExportCsvModal({ open, onOpenChange }: ExportCsvModalProps) {
     setTimeout(() => revokeTrackedBlobUrl(url), 1000);
 
     addToast({
-      title: 'Unencrypted CSV Downloaded',
-      description: 'Delete this plaintext file securely after importing or reviewing it.',
+      title: 'Readable Spreadsheet (CSV) Downloaded',
+      description: 'Delete this file as soon as you finish using it — anyone who opens it can read your passwords.',
       variant: 'warning',
     });
     onOpenChange(false);
@@ -54,7 +54,7 @@ export function ExportCsvModal({ open, onOpenChange }: ExportCsvModalProps) {
       <Dialog
         open={open}
         onOpenChange={onOpenChange}
-        title="Export Unencrypted CSV"
+        title="Export Readable Spreadsheet (CSV)"
         description="Download all vault items in a spreadsheet-compatible UTF-8 CSV file."
         size="md"
       >
@@ -64,8 +64,8 @@ export function ExportCsvModal({ open, onOpenChange }: ExportCsvModalProps) {
             <div className="space-y-1.5 text-xs text-ink/90 leading-relaxed">
               <p className="font-bold text-danger">Security Warning: Plaintext File</p>
               <p>
-                Unlike <code>.aegisvault</code> encrypted backups, this <strong>.csv</strong> file is{' '}
-                <strong>NOT encrypted</strong>. Anyone who opens it in Excel, Google Sheets, or a text editor
+                Unlike <code>.aegisvault</code> locked backups, this <strong>.csv</strong> file is{' '}
+                <strong>NOT password-protected</strong>. Anyone who opens it in Excel, Google Sheets, or a text editor
                 can read every password, 2FA secret, card number, CVV, and PIN.
               </p>
               <p>
@@ -82,7 +82,7 @@ export function ExportCsvModal({ open, onOpenChange }: ExportCsvModalProps) {
               className="mt-0.5 h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer"
             />
             <span className="text-xs text-ink font-medium leading-relaxed">
-              I understand this CSV file contains unencrypted plaintext secrets and must be kept strictly private.
+              I understand this CSV file shows my passwords in plain readable text and must be kept private and deleted after use.
             </span>
           </label>
 

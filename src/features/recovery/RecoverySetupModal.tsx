@@ -187,7 +187,7 @@ export function RecoverySetupModal({
             <div className="space-y-0.5">
               <p className="font-semibold text-text-primary">Permanent Loss Risk</p>
               <p className="text-text-secondary leading-relaxed">
-                If you forget your master password and lose this 24-word phrase, your encrypted data cannot be decrypted by anyone. Write these words down in order.
+                If you forget your master password and lose these 24 emergency words, nobody — not even AegisVault — can open your vault or recover your passwords. Write them down in order on paper.
               </p>
             </div>
           </div>
@@ -251,7 +251,7 @@ export function RecoverySetupModal({
       ) : (
         <form onSubmit={handleVerify} className="space-y-5 pt-2">
           <div className="rounded-xl border border-border bg-background/80 p-3.5 text-[13px] text-text-secondary leading-relaxed">
-            Please confirm you wrote down your recovery phrase by entering the randomly selected words below:
+            Quick check: enter the matching words from your written list below so you know your emergency backup is accurate:
           </div>
 
           <div className="space-y-3">

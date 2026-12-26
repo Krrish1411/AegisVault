@@ -69,7 +69,7 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
 
       addToast({
         title: 'Backup Exported Successfully',
-        description: 'Encrypted backup (.aegisvault) downloaded. Store in a safe location.',
+        description: 'Password-protected backup (.aegisvault) saved. Keep it in a safe place.',
         variant: 'success',
       });
 
@@ -106,13 +106,13 @@ export function ExportBackupModal({ open, onOpenChange }: ExportBackupModalProps
       open={open}
       onOpenChange={onOpenChange}
       title="Export Encrypted Backup"
-      description="Create a standalone encrypted .aegisvault backup file protected by Argon2id and XChaCha20-Poly1305."
+      description="Create a password-protected .aegisvault backup file you can safely store on a USB drive, cloud storage, or another device."
     >
       <form onSubmit={handleExport} className="space-y-4 pt-2">
         <div className="rounded-xl border border-border bg-background/80 p-3.5 text-[13px] text-text-secondary flex items-start gap-2.5 leading-relaxed">
           <FileArchive className="h-4 w-4 text-accent shrink-0 mt-0.5" />
           <p>
-            This backup file is encrypted end-to-end (minimum 12-character password). It cannot be opened without the backup password specified below.
+            This backup file is locked with strong encryption (minimum 12-character password). Nobody can open it without the backup password you set below.
           </p>
         </div>
 

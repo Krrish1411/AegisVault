@@ -233,7 +233,7 @@ export function UnlockScreen() {
                   No Vault Found
                 </CardTitle>
                 <CardDescription className="text-sm text-text-secondary max-w-xs mx-auto leading-relaxed pt-1">
-                  There is no encrypted vault stored on this device yet. Create a new local vault or restore a backup.
+                  No vault is set up on this device yet. Create a new vault or restore an existing backup file.
                 </CardDescription>
               </CardHeader>
 
@@ -254,7 +254,7 @@ export function UnlockScreen() {
                   className="w-full min-h-[48px] gap-2 text-sm font-semibold"
                 >
                   <Upload className="h-4 w-4" />
-                  <span>Restore from .aegisvault Backup</span>
+                  <span>Restore from Backup File (.aegisvault)</span>
                 </Button>
 
                 <button
@@ -362,7 +362,7 @@ export function UnlockScreen() {
                 className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 text-[13px] font-medium text-text-secondary hover:text-ink transition-colors cursor-pointer"
               >
                 <Upload className="h-4 w-4 text-accent" />
-                <span>Restore from .aegisvault Backup</span>
+                <span>Restore from Backup File (.aegisvault)</span>
               </button>
 
               <button
@@ -450,7 +450,7 @@ export function UnlockScreen() {
           if (!isResettingVault) setShowResetModal(open);
         }}
         title="Delete Vault on This Device?"
-        description="This permanently wipes the local encrypted vault database so you can create a new vault or restore a .aegisvault backup. Your exported backup files are NOT affected."
+        description="This permanently erases the vault saved on this device so you can start fresh or restore a backup file. Your exported .aegisvault backup files are NOT affected."
       >
         {(() => {
           const executePurge = async () => {
@@ -581,7 +581,7 @@ export function UnlockScreen() {
           return (
             <div className="space-y-4 pt-2">
               <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger leading-relaxed">
-                Emergency wipe permanently erases all local encrypted items on this device without password verification. Exported <code className="font-mono">.aegisvault</code> backups are safe.
+                Emergency wipe permanently erases all saved passwords and items on this device without asking for your password. Your exported <code className="font-mono">.aegisvault</code> backup files stay safe.
               </div>
 
               <div className="space-y-1.5">

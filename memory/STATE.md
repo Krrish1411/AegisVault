@@ -3,6 +3,9 @@
 ## Verified Baseline
 - **Repo**: `krrish1411/AegisVault` (`v1.3.0` / `versionCode 29`).
 - **Checks**: `typecheck` 0 errors | `lint` 0 warnings | `tests` 73/73 files (323/323 tests) | `build` passes | `extension` typecheck & Chromium/Firefox builds pass | **Graphify**: AST knowledge graph ignored in `.gitignore`.
+- **Phase 3 Cleanup Completed (Plain-English Copy Polish)**:
+  - Replaced crypto jargon with plain-English guidance in `ExportBackupModal.tsx`, `ExportCsvModal.tsx`, `RecoverySetupModal.tsx`, `CreateVaultModal.tsx`, and `UnlockScreen.tsx`.
+  - Passed all jargon greps, zero `"Chrome"` check, `tsc`, `lint`, `npm test`, web build (`index` `59.03 kB`), and extension build (`1.59 MB`).
 - **Phase 2 Cleanup Completed (Modularized 3 God-Files)**:
   - Split `SettingsScreen.tsx` (2,245 → **664** LOC) into `src/features/settings/sections/` (`SecuritySettingsSection`, `BackupsSettingsSection`, `AppearanceSettingsSection`, `SharingSettingsSection`, `SystemSettingsSection`, `ShortcutEditDialog`).
   - Split `AddEditItemModal.tsx` (2,140 → **593** LOC) into `src/features/items/form-sections/` (`LoginAndCardFields`, `BankingAndPaymentFields`, `IdentityAndDocumentFields`, `SecretAndDeveloperFields`).
